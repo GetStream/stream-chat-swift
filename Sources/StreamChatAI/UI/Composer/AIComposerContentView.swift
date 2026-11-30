@@ -24,6 +24,8 @@ struct AIComposerContentView<ComposerFactory: AIComposerViewFactory>: View {
                     viewModel.sheetShown = true
                 })
             )
+            // A smaller view sits level with the field's last line.
+            .frame(minHeight: layout.buttonVisualHeightLg)
 
             viewFactory.makeComposerInputView(
                 options: .init(
@@ -33,12 +35,14 @@ struct AIComposerContentView<ComposerFactory: AIComposerViewFactory>: View {
                     onStopGenerating: onStopGenerating
                 )
             )
+            // Only the field: a view beside it, such as a filled button, keeps its own colors.
+            .foregroundStyle(Color(colors.composerText))
 
             viewFactory.makeTrailingComposerView(options: .init())
+                .frame(minHeight: layout.buttonVisualHeightLg)
         }
         .padding(.horizontal, layout.spacingMd)
         .padding(.vertical, layout.spacingXs)
-        .foregroundStyle(Color(colors.composerText))
         .sheet(isPresented: $viewModel.sheetShown) {
             let picker = viewFactory.makeComposerPickerView(options: .init(viewModel: viewModel))
             if #available(iOS 16, *) {
