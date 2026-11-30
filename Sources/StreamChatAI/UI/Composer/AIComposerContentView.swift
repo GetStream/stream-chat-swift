@@ -18,7 +18,7 @@ struct AIComposerContentView<ComposerFactory: AIComposerViewFactory>: View {
     @Injected(\.aiAppearance.tokens.layout) private var layout
 
     var body: some View {
-        HStack(spacing: layout.spacingXs) {
+        HStack(alignment: .bottom, spacing: layout.spacingXs) {
             viewFactory.makeLeadingComposerView(
                 options: .init(onTap: {
                     viewModel.sheetShown = true
@@ -36,7 +36,8 @@ struct AIComposerContentView<ComposerFactory: AIComposerViewFactory>: View {
 
             viewFactory.makeTrailingComposerView(options: .init())
         }
-        .padding(.all, layout.spacingXs)
+        .padding(.horizontal, layout.spacingMd)
+        .padding(.vertical, layout.spacingXs)
         .foregroundStyle(Color(colors.composerText))
         .sheet(isPresented: $viewModel.sheetShown) {
             let picker = viewFactory.makeComposerPickerView(options: .init(viewModel: viewModel))

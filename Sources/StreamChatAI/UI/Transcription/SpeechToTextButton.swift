@@ -14,6 +14,7 @@ public struct SpeechToTextButton: View {
     private var silenceTimeout: Double
 
     @Injected(\.aiAppearance.colors) private var colors
+    @Injected(\.aiAppearance.fonts) private var fonts
     @Injected(\.aiAppearance.images) private var images
     @Injected(\.aiAppearance.tokens.layout) private var layout
 
@@ -41,9 +42,13 @@ public struct SpeechToTextButton: View {
                 }
             } label: {
                 (speech.isRecording ? images.composerStopDictation : images.composerStartDictation)
-                    .fontWeightIfAvailable(.semibold)
+                    .font(fonts.composerIcon)
                     .foregroundStyle(Color(colors.composerIcon))
+                    .frame(width: layout.iconSizeMd, height: layout.iconSizeMd)
+                    .padding(layout.buttonPaddingYSm)
+                    .contentShape(Circle())
             }
+            .accessibilityLabel(speech.isRecording ? L10n.Composer.stopDictation : L10n.Composer.startDictation)
         }
         .onAppear {
             speech.silenceTimeout = silenceTimeout

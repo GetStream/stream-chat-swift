@@ -17,8 +17,15 @@ extension AIAppearance {
 
         // MARK: - Composer
 
-        /// The selected chat option above the text field.
-        public lazy var composerChatOption: Font = fonts.headline
+        /// The text field.
+        public lazy var composerInput: Font = fonts.body
+        /// The icons of the attachment, dictation and stop-generating buttons, which keep their
+        /// size so they fit their buttons.
+        public lazy var composerIcon: Font = .system(size: layout.iconSizeMd)
+        /// The arrow of the send button.
+        public lazy var composerSendButtonIcon: Font = .system(size: layout.iconSizeMd, weight: .semibold)
+        /// The chips of the selected chat option and of the message being edited.
+        public lazy var composerChatOption: Font = fonts.footnoteBold
         public lazy var chatOptionTitle: Font = fonts.headline
         public lazy var chatOptionDescription: Font = fonts.subheadline
         public lazy var suggestion: Font = fonts.subheadline
