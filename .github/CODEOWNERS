@@ -4,5 +4,6 @@
 /.github/approved-dependencies.txt @GetStream/sdk-managers
 /.github/scripts/dependency_check.py @GetStream/sdk-managers
 /.github/workflows/dependency-review.yml @GetStream/sdk-managers
-/.github/workflows/dependency-check.yml @GetStream/sdk-managers
+/.github/workflows/vendored-dependencies.yml @GetStream/sdk-managers
+/Scripts/vendored-dependencies.json @GetStream/sdk-managers
 /.github/CODEOWNERS @GetStream/sdk-managers

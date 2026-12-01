@@ -1,8 +1,10 @@
 # Packages approved for this repo, as package URLs without versions, one per line.
-# Dependency Review fails a PR that adds a package not listed here, and the weekly Dependency Check fails if one shows
-# up in the dependency graph. Changes to this file need an SDK manager's approval (see CODEOWNERS).
+# Dependency Review fails a PR that adds a package not listed here, and the weekly Dependency Check in
+# GetStream/apple-internal-testing-pipeline fails if one shows up in the dependency graph.
+# Changes to this file need an SDK manager's approval (see CODEOWNERS).
 # To list the default branch's current dependencies:
 #   GITHUB_REPOSITORY=GetStream/stream-chat-swift GH_TOKEN=$(gh auth token) .github/scripts/dependency_check.py list
+pkg:gem/CFPropertyList
 pkg:gem/activesupport
 pkg:gem/addressable
 pkg:gem/artifactory
@@ -18,7 +20,6 @@ pkg:gem/babosa
 pkg:gem/base64
 pkg:gem/benchmark
 pkg:gem/bigdecimal
-pkg:gem/CFPropertyList
 pkg:gem/claide
 pkg:gem/claide-plugins
 pkg:gem/clamp
@@ -41,7 +42,6 @@ pkg:gem/emoji_regex
 pkg:gem/eventmachine
 pkg:gem/excon
 pkg:gem/faraday
-pkg:gem/faraday_middleware
 pkg:gem/faraday-cookie_jar
 pkg:gem/faraday-em_http
 pkg:gem/faraday-em_synchrony
@@ -54,6 +54,7 @@ pkg:gem/faraday-net_http_persistent
 pkg:gem/faraday-patron
 pkg:gem/faraday-rack
 pkg:gem/faraday-retry
+pkg:gem/faraday_middleware
 pkg:gem/fastimage
 pkg:gem/fastlane
 pkg:gem/fastlane-plugin-lizard

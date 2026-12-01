@@ -12,7 +12,6 @@ jobs:
     runs-on: { group: github-public-amd64 }
     steps:
     - uses: actions/dependency-review-action@v5
-      id: review
       with:
         show-openssf-scorecard: true
         warn-on-openssf-scorecard-level: 3
@@ -26,5 +25,6 @@ jobs:
       if: ${{ !cancelled() }}
       run: .github/scripts/dependency_check.py pr
       env:
-        DEPENDENCY_CHANGES: ${{ steps.review.outputs.dependency-changes }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         GITHUB_TOKEN: ${{ github.token }}

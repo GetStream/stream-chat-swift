@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Checks this repo's dependencies against .github/approved-dependencies.txt and flags low-reputation packages.
+"""Checks a repo's dependencies against its .github/approved-dependencies.txt and flags risky packages.
 
 Usage:
-  dependency_check.py pr       Reads the dependency-review-action `dependency-changes` output from $DEPENDENCY_CHANGES
-                               and fails if a PR adds a package that is not approved.
-  dependency_check.py weekly   Reads the repo's dependency graph and fails on packages that are not approved, and on
-                               approved ones whose source repo or registry entry disappeared, was renamed or was
-                               transferred. Archived repos are listed as notes.
-  dependency_check.py list     Prints the dependency graph as approved-dependencies.txt lines.
+  dependency_check.py pr                  Compares the dependency graphs of $BASE_SHA and $HEAD_SHA in
+                                          $GITHUB_REPOSITORY and fails if the PR adds a package that is not approved.
+  dependency_check.py weekly [REPO ...]   Reads the dependency graph of each REPO (owner/name; default:
+                                          $GITHUB_REPOSITORY with the local approved list) and fails on packages that
+                                          are not approved, and on approved ones whose source repo or registry entry
+                                          disappeared, moved or was recreated. Archived repos are listed as notes.
+  dependency_check.py list                Prints the dependency graph of $GITHUB_REPOSITORY as approved list lines.
 
 A new dependency is approved by adding its package URL, without a version, to .github/approved-dependencies.txt.
 """
@@ -16,7 +17,9 @@ import concurrent.futures
 import datetime
 import json
 import os
+import socket
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -25,36 +28,61 @@ APPROVED_FILE = ".github/approved-dependencies.txt"
 NEW_PACKAGE_DAYS = 90
 MIN_DOWNLOADS = 10_000
 MIN_SCORECARD = 3.0
-REPO = os.environ.get("GITHUB_REPOSITORY", "")
+TRUSTED_OWNERS = {"getstream"}
 API = os.environ.get("GITHUB_API_URL", "https://api.github.com")
 TOKEN = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+RETRIES = 3
+
+
+class CheckError(Exception):
+    pass
 
 
 def normalize(purl):
     """pkg:swift/github.com%2FOwner%2FRepo@1.2.3 -> pkg:swift/github.com/owner/repo"""
-    purl = urllib.parse.unquote(purl.split("#")[0].split("?")[0])
+    purl = purl.split("#")[0].split("?")[0]
     head, at, tail = purl.rpartition("@")
-    purl = head if at and "/" not in tail else purl
+    if at and "/" not in tail and "/" in head:
+        purl = head
+    purl = urllib.parse.unquote(purl)
     # GitHub names are case-insensitive, registry names such as gems are not.
     return purl.lower() if purl.startswith(("pkg:swift/", "pkg:github/", "pkg:githubactions/")) else purl
 
 
-def read_approved():
-    with open(APPROVED_FILE) as file:
-        return {line.strip() for line in file if line.strip() and not line.startswith("#")}
+def parse_approved(text):
+    approved = set()
+    for line in text.splitlines():
+        line = line.split("#", 1)[0].strip()
+        if line:
+            approved.add(normalize(line))
+    return approved
 
 
-def fetch(url, github=False):
-    headers = {"User-Agent": "dependency-check", "Accept": "application/json"}
+def fetch(url, github=False, raw=False):
+    """JSON (or text if raw) at url, None on 404. Retries rate limits, server errors and timeouts."""
+    headers = {"User-Agent": "dependency-check", "Accept": "application/vnd.github.raw" if raw else "application/json"}
     if github and TOKEN:
         headers["Authorization"] = f"Bearer {TOKEN}"
-    try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as response:
-            return json.load(response)
-    except urllib.error.HTTPError as error:
-        if error.code == 404:
-            return None
-        raise
+    for attempt in range(RETRIES + 1):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as response:
+                body = response.read().decode()
+                return body if raw else json.loads(body)
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                return None
+            rate_limited = error.code == 403 and (
+                error.headers.get("Retry-After") or error.headers.get("X-RateLimit-Remaining") == "0"
+            )
+            if not (error.code in (429, 500, 502, 503, 504) or rate_limited) or attempt == RETRIES:
+                raise CheckError(f"HTTP {error.code} from {url}") from error
+            delay = float(error.headers.get("Retry-After") or 5 * 2 ** attempt)
+        except (urllib.error.URLError, socket.timeout, TimeoutError, json.JSONDecodeError) as error:
+            if attempt == RETRIES:
+                raise CheckError(f"{error} from {url}") from error
+            delay = 5 * 2 ** attempt
+        time.sleep(min(delay, 60))
+    raise CheckError(f"no response from {url}")
 
 
 def days_since(timestamp):
@@ -73,8 +101,17 @@ def github_repo(purl):
     return None
 
 
-def name_of(purl):
-    return purl.rstrip("/").rsplit("/", 1)[-1]
+def split_purl(purl):
+    """(type, owner, name). The owner is empty for registries without one, such as gems."""
+    kind, _, path = purl[len("pkg:"):].partition("/")
+    repo = github_repo(purl)
+    if repo:
+        owner, _, name = repo.partition("/")
+        return kind, owner, name
+    if kind == "npm" and path.startswith("@") and "/" in path:
+        owner, _, name = path.partition("/")
+        return kind, owner, name
+    return kind, "", path
 
 
 def distance(a, b):
@@ -88,15 +125,28 @@ def distance(a, b):
 
 
 def look_alikes(purl, approved):
-    name = name_of(purl)
-    return sorted(a for a in approved if a != purl and len(name) > 3 and 0 < distance(name, name_of(a)) <= 2)
+    """Hints for an unapproved package that resembles an approved one of the same type."""
+    kind, owner, name = split_purl(purl)
+    full = f"{owner}/{name}" if owner else name
+    hints = []
+    for other in sorted(approved):
+        other_kind, other_owner, other_name = split_purl(other)
+        if other_kind != kind or other == purl:
+            continue
+        other_full = f"{other_owner}/{other_name}" if other_owner else other_name
+        if owner and name == other_name and owner != other_owner:
+            hints.append(f"same name as approved `{other}` under another owner")
+        elif len(full) > 3 and distance(full, other_full) <= 2:
+            hints.append(f"named like approved `{other}`")
+    return hints
 
 
 def risks(purl, approved):
     """(problems, notes) for a package. `approved` is the approved list if the package is on it, else None.
 
-    An approved package is only checked for what can change after approval. A move to another GitHub owner counts as
-    approved once the new location is on the list too.
+    An approved package is only checked for what can change after approval: its source disappeared, moved to another
+    owner (accepted once the new location is approved too), or was recreated, which is how a repo is hijacked after
+    its owner renames their account.
     """
     problems, notes = [], []
     repo = github_repo(purl)
@@ -109,16 +159,18 @@ def risks(purl, approved):
             problems.append(f"`{repo}` was renamed or transferred to `{info['full_name']}`")
         if info.get("archived"):
             notes.append("repo is archived")
+        age = days_since(info["created_at"])
+        if age < NEW_PACKAGE_DAYS and (approved is None or info["owner"]["login"].lower() not in TRUSTED_OWNERS):
+            problems.append(f"repo created {age} days ago")
         if approved is None:
-            if days_since(info["created_at"]) < NEW_PACKAGE_DAYS:
-                problems.append(f"repo created {days_since(info['created_at'])} days ago")
             score = fetch(f"https://api.securityscorecards.dev/projects/github.com/{repo}")
             if score and score.get("score") is not None and score["score"] < MIN_SCORECARD:
                 problems.append(f"OpenSSF Scorecard {score['score']}")
     elif purl.startswith("pkg:gem/"):
-        versions = fetch(f"https://rubygems.org/api/v1/versions/{name_of(purl)}.json")
+        name = split_purl(purl)[2]
+        versions = fetch(f"https://rubygems.org/api/v1/versions/{urllib.parse.quote(name)}.json")
         if not versions:
-            return [f"gem `{name_of(purl)}` not found on rubygems.org"], notes
+            return [f"gem `{name}` not found on rubygems.org"], notes
         if approved is None:
             if days_since(versions[-1]["created_at"]) < NEW_PACKAGE_DAYS:
                 problems.append(f"first published {days_since(versions[-1]['created_at'])} days ago")
@@ -139,22 +191,37 @@ def risks(purl, approved):
     return problems, notes
 
 
+def safe_risks(purl, approved):
+    try:
+        return risks(purl, approved)
+    except CheckError as error:
+        return [f"couldn't check: {error}"], []
+
+
 def unapproved_reasons(purl, approved):
-    reasons = ["not in the approved list"] + [f"named like approved `{a}`" for a in look_alikes(purl, approved)]
-    problems, notes = risks(purl, None)
-    return reasons + problems + notes
+    problems, notes = safe_risks(purl, None)
+    return ["not in the approved list"] + look_alikes(purl, approved) + problems + notes
 
 
-def graph_packages():
-    sbom = fetch(f"{API}/repos/{REPO}/dependency-graph/sbom", github=True)["sbom"]
-    own = f"pkg:github/{REPO.lower()}"
+def graph_packages(repo):
+    response = fetch(f"{API}/repos/{repo}/dependency-graph/sbom", github=True)
+    if response is None:
+        raise CheckError(f"no dependency graph for {repo}")
+    own = f"pkg:github/{repo.lower()}"
     purls = {
         normalize(ref["referenceLocator"])
-        for package in sbom["packages"]
+        for package in response["sbom"]["packages"]
         for ref in package.get("externalRefs", [])
         if ref.get("referenceType") == "purl"
     }
     return sorted(p for p in purls if p != own)
+
+
+def write(text):
+    print(text)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as file:
+            file.write(text + "\n")
 
 
 def report(title, rows, notes, summary_ok):
@@ -166,17 +233,17 @@ def report(title, rows, notes, summary_ok):
         lines.append(summary_ok)
     if notes:
         lines += ["", "| Package | Note |", "| --- | --- |"] + [f"| `{p}` | {'; '.join(n)} |" for p, n in notes]
-    text = "\n".join(lines) + "\n"
-    print(text)
-    if os.environ.get("GITHUB_STEP_SUMMARY"):
-        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as file:
-            file.write(text)
-    return 1 if rows else 0
+    write("\n".join(lines) + "\n")
+    return bool(rows)
 
 
 def check_pr():
-    approved = read_approved()
-    changes = json.loads(os.environ.get("DEPENDENCY_CHANGES") or "[]")
+    repo, base, head = os.environ["GITHUB_REPOSITORY"], os.environ["BASE_SHA"], os.environ["HEAD_SHA"]
+    with open(APPROVED_FILE) as file:
+        approved = parse_approved(file.read())
+    changes = fetch(f"{API}/repos/{repo}/dependency-graph/compare/{base}...{head}", github=True)
+    if changes is None:
+        raise CheckError(f"no dependency graph comparison for {base}...{head}")
     added = sorted({normalize(c["package_url"]) for c in changes if c["change_type"] == "added" and c.get("package_url")})
     new = [purl for purl in added if purl not in approved]
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
@@ -184,29 +251,49 @@ def check_pr():
     return report("New dependencies", rows, [], f"Every added package is approved ({len(added)} checked).")
 
 
-def check_weekly():
-    approved = read_approved()
-    packages = graph_packages()
+def check_repo(repo, approved):
+    packages = graph_packages(repo)
 
     def check(purl):
         if purl not in approved:
             return unapproved_reasons(purl, approved), []
-        return risks(purl, approved)
+        return safe_risks(purl, approved)
 
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
         results = list(pool.map(check, packages))
     rows = [(purl, problems) for purl, (problems, _) in zip(packages, results) if problems]
     notes = [(purl, package_notes) for purl, (_, package_notes) in zip(packages, results) if package_notes]
-    return report("Dependency check", rows, notes, "Every dependency is approved and none changed owner or disappeared.")
+    return report(repo, rows, notes, f"All {len(packages)} dependencies are approved, and none moved, disappeared or was recreated.")
+
+
+def check_weekly(repos):
+    if not repos:
+        with open(APPROVED_FILE) as file:
+            return check_repo(os.environ["GITHUB_REPOSITORY"], parse_approved(file.read()))
+    failed = False
+    for repo in repos:
+        try:
+            text = fetch(f"{API}/repos/{repo}/contents/{APPROVED_FILE}", github=True, raw=True)
+            if text is None:
+                raise CheckError(f"`{APPROVED_FILE}` not found on the default branch")
+            failed |= check_repo(repo, parse_approved(text))
+        except CheckError as error:
+            write(f"## {repo}\n\nCouldn't check: {error}\n")
+            failed = True
+    return failed
 
 
 if __name__ == "__main__":
-    mode = sys.argv[1] if len(sys.argv) > 1 else ""
-    if mode == "pr":
-        sys.exit(check_pr())
-    if mode == "weekly":
-        sys.exit(check_weekly())
-    if mode == "list":
-        print("\n".join(graph_packages()))
-        sys.exit(0)
+    mode, args = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ("", [])
+    try:
+        if mode == "pr":
+            sys.exit(1 if check_pr() else 0)
+        if mode == "weekly":
+            sys.exit(1 if check_weekly(args) else 0)
+        if mode == "list":
+            print("\n".join(graph_packages(os.environ["GITHUB_REPOSITORY"])))
+            sys.exit(0)
+    except CheckError as error:
+        write(f"Couldn't check: {error}")
+        sys.exit(1)
     sys.exit(__doc__)
