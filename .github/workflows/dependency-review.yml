@@ -12,3 +12,19 @@ jobs:
     runs-on: { group: github-public-amd64 }
     steps:
     - uses: actions/dependency-review-action@v5
+      id: review
+      with:
+        show-openssf-scorecard: true
+        warn-on-openssf-scorecard-level: 3
+
+    - uses: actions/checkout@v7
+      if: ${{ !cancelled() }}
+      with:
+        persist-credentials: false
+
+    - name: Check new dependencies
+      if: ${{ !cancelled() }}
+      run: .github/scripts/dependency_check.py pr
+      env:
+        DEPENDENCY_CHANGES: ${{ steps.review.outputs.dependency-changes }}
+        GITHUB_TOKEN: ${{ github.token }}

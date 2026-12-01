@@ -1,1 +1,8 @@
 * @GetStream/ios-developers
+
+# New dependencies, and the checks that enforce the approved list, need an SDK manager's approval.
+/.github/approved-dependencies.txt @GetStream/sdk-managers
+/.github/scripts/dependency_check.py @GetStream/sdk-managers
+/.github/workflows/dependency-review.yml @GetStream/sdk-managers
+/.github/workflows/dependency-check.yml @GetStream/sdk-managers
+/.github/CODEOWNERS @GetStream/sdk-managers
