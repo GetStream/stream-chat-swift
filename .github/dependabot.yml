@@ -22,6 +22,9 @@ updates:
     groups:
       bundler:
         patterns: ["*"]
+    ignore:
+      # Pinned exactly on purpose: a new version brings new cops that fail the lint.
+      - dependency-name: "rubocop"
 
   - package-ecosystem: swift
     directory: /
