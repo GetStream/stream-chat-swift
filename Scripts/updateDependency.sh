@@ -47,7 +47,7 @@ cd "$dependency_directory"
 ensure_clean_git
 
 git fetch --tags
-git checkout $version
+git checkout "$version" || exit 1
 
 ensure_clean_git
 
@@ -86,3 +86,5 @@ if [[ $output_directory == *"CMark"* ]]; then
     module_name=$(basename $output_directory)
     printf "module $module_name {\n    umbrella header \"cmark_gfm.h\"\n    export *\n}\n" > $output_directory/include/module.modulemap
 fi
+
+./Scripts/setVendoredVersion.sh "$(basename "$dependency_directory")" "$version"
