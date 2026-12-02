@@ -1274,6 +1274,23 @@ public class Chat: @unchecked Sendable {
         try await messageUpdater.translate(messageId: messageId, to: language)
     }
     
+    // MARK: - Voice Transcription
+
+    /// Requests a transcript of the voice recordings of the message.
+    ///
+    /// Transcription runs in the background. Until it finishes, the voice recordings without a transcript have
+    /// a `.pending` ``VoiceTranscript``, and the transcript is delivered with the message update.
+    /// Recordings that already have a transcript are not transcribed again.
+    ///
+    /// The current user needs the ``ChannelCapability/transcribeVoiceMessage`` capability.
+    ///
+    /// - Parameter messageId: The id of the message with voice recordings to transcribe.
+    ///
+    /// - Throws: An error while communicating with the Stream API.
+    public func transcribeMessage(_ messageId: MessageId) async throws {
+        try await messageUpdater.transcribe(messageId: messageId)
+    }
+
     // MARK: - Muting or Hiding the Channel
     
     /// Mutes the channel which disables push notifications and unread count for new messages.

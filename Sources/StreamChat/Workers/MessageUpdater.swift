@@ -1071,6 +1071,64 @@ class MessageUpdater: Worker, @unchecked Sendable {
         })
     }
 
+    func transcribe(messageId: MessageId, completion: (@Sendable (Error?) -> Void)? = nil) {
+        // The server stores no pending state for on-demand requests, so it is set locally until
+        // `message.updated` brings the transcript, and removed if the request fails.
+        database.write(converting: { session in
+            Self.markVoiceRecordingsPendingTranscription(messageId: messageId, session: session)
+        }, completion: { result in
+            let pendingAttachmentIds = (try? result.get()) ?? []
+            self.apiClient.request(endpoint: .transcribeMessage(id: messageId)) { result in
+                switch result {
+                case .success:
+                    completion?(nil)
+                case let .failure(error):
+                    guard !pendingAttachmentIds.isEmpty else {
+                        completion?(error)
+                        return
+                    }
+                    self.database.write({ session in
+                        Self.removePendingTranscription(attachmentIds: pendingAttachmentIds, session: session)
+                    }, completion: { _ in
+                        completion?(error)
+                    })
+                }
+            }
+        })
+    }
+
+    private static func markVoiceRecordingsPendingTranscription(messageId: MessageId, session: DatabaseSession) -> [AttachmentId] {
+        guard let messageDTO = session.message(id: messageId) else { return [] }
+        var pendingAttachmentIds: [AttachmentId] = []
+        for attachmentDTO in messageDTO.attachments where attachmentDTO.attachmentType == .voiceRecording {
+            guard
+                let attachmentId = attachmentDTO.attachmentID,
+                var payload = attachmentDTO.rawPayload,
+                payload[voiceTranscriptKey] == nil
+            else { continue }
+            payload[voiceTranscriptKey] = .dictionary(["status": .string(VoiceTranscript.Status.pending.rawValue)])
+            guard let data = try? JSONEncoder.default.encode(RawJSON.dictionary(payload)) else { continue }
+            attachmentDTO.data = data
+            pendingAttachmentIds.append(attachmentId)
+        }
+        return pendingAttachmentIds
+    }
+
+    private static func removePendingTranscription(attachmentIds: [AttachmentId], session: DatabaseSession) {
+        for attachmentId in attachmentIds {
+            guard
+                let attachmentDTO = session.attachment(id: attachmentId),
+                var payload = attachmentDTO.rawPayload,
+                payload[voiceTranscriptKey]?.dictionaryValue?["status"] == .string(VoiceTranscript.Status.pending.rawValue)
+            else { continue }
+            payload.removeValue(forKey: voiceTranscriptKey)
+            guard let data = try? JSONEncoder.default.encode(RawJSON.dictionary(payload)) else { continue }
+            attachmentDTO.data = data
+        }
+    }
+
+    private static var voiceTranscriptKey: String { StringCodingKey.voiceTranscript.stringValue }
+
     func markThreadRead(
         cid: ChannelId,
         threadId: MessageId,
@@ -1470,6 +1528,14 @@ extension MessageUpdater {
         try await withCheckedThrowingContinuation { continuation in
             translate(messageId: messageId, to: language) { result in
                 continuation.resume(with: result)
+            }
+        }
+    }
+
+    func transcribe(messageId: MessageId) async throws {
+        try await withCheckedThrowingContinuation { continuation in
+            transcribe(messageId: messageId) { error in
+                continuation.resume(with: error)
             }
         }
     }

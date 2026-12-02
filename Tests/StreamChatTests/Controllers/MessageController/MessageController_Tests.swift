@@ -2352,6 +2352,36 @@ final class MessageController_Tests: XCTestCase {
 
     // MARK: - Translate message
 
+    func test_transcribe_callsUpdaterWithMessageId() {
+        controller.transcribe()
+
+        XCTAssertEqual(env.messageUpdater.transcribe_messageId, controller.messageId)
+    }
+
+    func test_transcribe_propagatesError() {
+        nonisolated(unsafe) var completionError: Error?
+        controller.transcribe {
+            completionError = $0
+        }
+
+        let updaterError = TestError()
+        env.messageUpdater.transcribe_completion!(updaterError)
+
+        AssertAsync.willBeEqual(completionError as? TestError, updaterError)
+    }
+
+    func test_transcribe_propagatesNilError() {
+        nonisolated(unsafe) var completionIsCalled = false
+        controller.transcribe { error in
+            XCTAssertNil(error)
+            completionIsCalled = true
+        }
+
+        env.messageUpdater.transcribe_completion!(nil)
+
+        AssertAsync.willBeTrue(completionIsCalled)
+    }
+
     func test_translate_propagatesError() {
         // Simulate `translate` call and catch the completion.
         nonisolated(unsafe) var completionError: Error?
