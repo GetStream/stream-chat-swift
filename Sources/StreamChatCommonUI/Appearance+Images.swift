@@ -646,6 +646,19 @@ public extension Appearance {
             config: UIImage.SymbolConfiguration(pointSize: 13)
         )
 
+        // MARK: - V5 - Voice Transcript Icons
+
+        /// The icon shown next to the transcript of a voice recording.
+        public var voiceTranscript: UIImage = loadSafely(
+            systemName: "sparkles",
+            config: UIImage.SymbolConfiguration(pointSize: 13)
+        )
+        /// The icon that expands or collapses the transcript of a voice recording.
+        public var voiceTranscriptExpand: UIImage = loadSafely(
+            systemName: "chevron.down",
+            config: UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
+        )
+
         // MARK: - V5 - Scheduled Message Icons
 
         /// The icon of the scheduled messages row in the channel info.
