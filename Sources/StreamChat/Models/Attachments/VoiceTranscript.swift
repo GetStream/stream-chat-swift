@@ -88,46 +88,27 @@ extension VoiceTranscript {
     }
 }
 
-// MARK: - Codable
+// MARK: - Payload
 
-extension VoiceTranscript: Codable {
-    enum CodingKeys: String, CodingKey {
-        case status
-        case text
-        case languages
-        case error
-    }
-
-    private enum LanguageCodingKeys: String, CodingKey {
-        case code
-    }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        let text = try container.decodeIfPresent(String.self, forKey: .text)
-        let failureReason = try container.decodeIfPresent(String.self, forKey: .error).map(FailureReason.init(rawValue:))
-        var languages: [Language] = []
-        if var languagesContainer = try? container.nestedUnkeyedContainer(forKey: .languages) {
-            while !languagesContainer.isAtEnd {
-                let languageContainer = try languagesContainer.nestedContainer(keyedBy: LanguageCodingKeys.self)
-                languages.append(Language(code: try languageContainer.decode(String.self, forKey: .code)))
-            }
-        }
+extension VoiceTranscript {
+    init(payload: VoiceTranscriptPayload) {
+        let failureReason = payload.error.map(FailureReason.init(rawValue:))
         // Transcripts stored before the status existed have none and are final.
-        let status = try container.decodeIfPresent(String.self, forKey: .status).map(Status.init(rawValue:))
-            ?? (failureReason != nil ? .failed : .completed)
-        self.init(status: status, text: text, languages: languages, failureReason: failureReason)
+        let status = payload.status.map(Status.init(rawValue:)) ?? (failureReason != nil ? .failed : .completed)
+        self.init(
+            status: status,
+            text: payload.text,
+            languages: payload.languages?.map { Language(code: $0.code) } ?? [],
+            failureReason: failureReason
+        )
     }
 
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(status.rawValue, forKey: .status)
-        try container.encodeIfPresent(text, forKey: .text)
-        var languagesContainer = container.nestedUnkeyedContainer(forKey: .languages)
-        for language in languages {
-            var languageContainer = languagesContainer.nestedContainer(keyedBy: LanguageCodingKeys.self)
-            try languageContainer.encode(language.code, forKey: .code)
-        }
-        try container.encodeIfPresent(failureReason?.rawValue, forKey: .error)
+    var payload: VoiceTranscriptPayload {
+        VoiceTranscriptPayload(
+            error: failureReason?.rawValue,
+            languages: languages.map { VoiceTranscriptLanguagePayload(code: $0.code) },
+            status: status.rawValue,
+            text: text
+        )
     }
 }

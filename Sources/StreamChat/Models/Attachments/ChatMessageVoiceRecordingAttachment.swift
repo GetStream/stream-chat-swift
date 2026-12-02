@@ -73,10 +73,6 @@ extension VoiceRecordingAttachmentPayload {
         case duration
         case waveformData = "waveform_data"
     }
-
-    private enum TranscriptCodingKeys: String, CodingKey {
-        case voiceTranscript = "voice_transcript"
-    }
 }
 
 // MARK: - Local Downloads
@@ -103,8 +99,8 @@ extension VoiceRecordingAttachmentPayload: Encodable {
         values[VoiceRecordingAttachmentPayload.CodingKeys.duration.rawValue] = duration.map { .number(Double($0)) }
         values[VoiceRecordingAttachmentPayload.CodingKeys.waveformData.rawValue] = waveformData.map { waveformData in .array(waveformData.map { .number(Double($0)) }) }
         if let voiceTranscript {
-            let data = try JSONEncoder.stream.encode(voiceTranscript)
-            values[TranscriptCodingKeys.voiceTranscript.rawValue] = try JSONDecoder.stream.decode(RawJSON.self, from: data)
+            let data = try JSONEncoder.stream.encode(voiceTranscript.payload)
+            values[StringCodingKey.voiceTranscript.stringValue] = try JSONDecoder.stream.decode(RawJSON.self, from: data)
         }
         try values.encode(to: encoder)
     }
@@ -118,7 +114,7 @@ extension VoiceRecordingAttachmentPayload: Decodable {
         let voiceRecordingContainer = try decoder.container(keyedBy: CodingKeys.self)
 
         var extraData = try Self.decodeExtraData(from: decoder)
-        extraData?.removeValue(forKey: TranscriptCodingKeys.voiceTranscript.rawValue)
+        extraData?.removeValue(forKey: StringCodingKey.voiceTranscript.stringValue)
         self.init(
             title: try container.decodeIfPresent(String.self, forKey: .title),
             voiceRecordingRemoteURL: try container.decode(URL.self, forKey: .assetURL),
@@ -126,8 +122,9 @@ extension VoiceRecordingAttachmentPayload: Decodable {
             duration: try voiceRecordingContainer.decodeIfPresent(TimeInterval.self, forKey: .duration),
             waveformData: try voiceRecordingContainer.decodeIfPresent([Float].self, forKey: .waveformData),
             extraData: extraData?.isEmpty == true ? nil : extraData,
-            voiceTranscript: try? decoder.container(keyedBy: TranscriptCodingKeys.self)
-                .decodeIfPresent(VoiceTranscript.self, forKey: .voiceTranscript)
+            voiceTranscript: try? decoder.container(keyedBy: StringCodingKey.self)
+                .decodeIfPresent(VoiceTranscriptPayload.self, forKey: .voiceTranscript)
+                .map(VoiceTranscript.init(payload:))
         )
     }
 }
