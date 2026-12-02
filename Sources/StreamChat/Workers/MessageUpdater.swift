@@ -1075,8 +1075,12 @@ class MessageUpdater: Worker, @unchecked Sendable {
         // The server stores no pending state for on-demand requests, so it is set locally until
         // `message.updated` brings the transcript, and removed if the request fails.
         database.write(converting: { session in
-            Self.markVoiceRecordingsPendingTranscription(messageId: messageId, session: session)
+            try Self.markVoiceRecordingsPendingTranscription(messageId: messageId, session: session)
         }, completion: { result in
+            if case let .failure(error) = result, error is ClientError.MessageAlreadyTranscribed {
+                completion?(error)
+                return
+            }
             let pendingAttachmentIds = (try? result.get()) ?? []
             self.apiClient.request(endpoint: .transcribeMessage(id: messageId)) { result in
                 switch result {
@@ -1097,14 +1101,21 @@ class MessageUpdater: Worker, @unchecked Sendable {
         })
     }
 
-    private static func markVoiceRecordingsPendingTranscription(messageId: MessageId, session: DatabaseSession) -> [AttachmentId] {
+    private static func markVoiceRecordingsPendingTranscription(
+        messageId: MessageId,
+        session: DatabaseSession
+    ) throws -> [AttachmentId] {
         guard let messageDTO = session.message(id: messageId) else { return [] }
+        let voiceRecordings = messageDTO.attachments.filter { $0.attachmentType == .voiceRecording }
+        let untranscribed = voiceRecordings.filter { $0.rawPayload?[voiceTranscriptKey] == nil }
+        if !voiceRecordings.isEmpty && untranscribed.isEmpty {
+            throw ClientError.MessageAlreadyTranscribed()
+        }
         var pendingAttachmentIds: [AttachmentId] = []
-        for attachmentDTO in messageDTO.attachments where attachmentDTO.attachmentType == .voiceRecording {
+        for attachmentDTO in untranscribed {
             guard
                 let attachmentId = attachmentDTO.attachmentID,
-                var payload = attachmentDTO.rawPayload,
-                payload[voiceTranscriptKey] == nil
+                var payload = attachmentDTO.rawPayload
             else { continue }
             payload[voiceTranscriptKey] = .dictionary(["status": .string(VoiceTranscript.Status.pending.rawValue)])
             guard let data = try? JSONEncoder.default.encode(RawJSON.dictionary(payload)) else { continue }

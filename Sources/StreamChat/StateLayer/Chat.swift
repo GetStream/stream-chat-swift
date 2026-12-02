@@ -1280,13 +1280,15 @@ public class Chat: @unchecked Sendable {
     ///
     /// Transcription runs in the background. Until it finishes, the voice recordings without a transcript have
     /// a `.pending` ``VoiceTranscript``, and the transcript is delivered with the message update.
-    /// Recordings that already have a transcript are not transcribed again.
+    /// Recordings that already have a transcript are not transcribed again. When every voice recording of the
+    /// message already has one, no request is sent and it fails with ``ClientError/MessageAlreadyTranscribed``.
     ///
     /// The current user needs the ``ChannelCapability/transcribeVoiceMessage`` capability.
     ///
     /// - Parameter messageId: The id of the message with voice recordings to transcribe.
     ///
-    /// - Throws: An error while communicating with the Stream API.
+    /// - Throws: ``ClientError/MessageAlreadyTranscribed`` when every voice recording already has a transcript,
+    ///   or an error while communicating with the Stream API.
     public func transcribeMessage(_ messageId: MessageId) async throws {
         try await messageUpdater.transcribe(messageId: messageId)
     }
