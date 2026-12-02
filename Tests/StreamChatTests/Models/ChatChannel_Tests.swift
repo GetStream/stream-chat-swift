@@ -291,6 +291,14 @@ final class ChatChannel_Tests: XCTestCase {
         XCTAssertEqual(channelWithoutCapability.canCastPollVote, false)
     }
 
+    func test_canTranscribeVoiceMessage() throws {
+        let channel = setupChannel(withCapabilities: [.transcribeVoiceMessage])
+        XCTAssertEqual(channel.canTranscribeVoiceMessage, true)
+
+        let channelWithoutCapability = setupChannel(withCapabilities: [])
+        XCTAssertEqual(channelWithoutCapability.canTranscribeVoiceMessage, false)
+    }
+
     func test_canShareLocation() throws {
         let channel = setupChannel(withCapabilities: [.shareLocation])
         XCTAssertEqual(channel.canShareLocation, true)

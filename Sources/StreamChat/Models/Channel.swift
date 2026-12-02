@@ -743,6 +743,11 @@ public extension ChatChannel {
         ownCapabilities.contains(.castPollVote)
     }
 
+    /// Can the current user request a transcript of a voice recording in this channel.
+    var canTranscribeVoiceMessage: Bool {
+        ownCapabilities.contains(.transcribeVoiceMessage)
+    }
+
     /// Can the current user share location in this channel.
     var canShareLocation: Bool {
         ownCapabilities.contains(.shareLocation)
