@@ -20,7 +20,7 @@ Composite actions use the equivalent `runner.environment` context.
 
 ## Reuse the image
 
-- Ruby setup uses Mise's Ruby 3.1.7 and the warmed Chat gem bundle at
+- Ruby setup uses Mise's Ruby 3.3.9 and the warmed Chat gem bundle at
   `~/.local/share/stream-macos-image/project-caches/stream-chat-swift/bundle`.
   Bundler installs missing dependencies from `Gemfile.lock`.
 - SPM setup links `spm_cache` to `SPM_CACHE_PATH` when that directory exists.
