@@ -29,6 +29,7 @@ final class MessageAttachmentPayload: Sendable, Codable, JSONEncodable {
     let titleLink: String?
     /// MessageAttachmentPayload type (e.g. image, video, url)
     let type: String?
+    let voiceTranscript: VoiceTranscriptPayload?
 
     init(
         actions: [AttachmentActionPayload]? = nil,
@@ -52,7 +53,8 @@ final class MessageAttachmentPayload: Sendable, Codable, JSONEncodable {
         thumbUrl: String? = nil,
         title: String? = nil,
         titleLink: String? = nil,
-        type: String? = nil
+        type: String? = nil,
+        voiceTranscript: VoiceTranscriptPayload? = nil
     ) {
         self.actions = actions
         self.assetUrl = assetUrl
@@ -76,6 +78,7 @@ final class MessageAttachmentPayload: Sendable, Codable, JSONEncodable {
         self.title = title
         self.titleLink = titleLink
         self.type = type
+        self.voiceTranscript = voiceTranscript
     }
 
     init(from decoder: Decoder) throws {
@@ -105,6 +108,10 @@ final class MessageAttachmentPayload: Sendable, Codable, JSONEncodable {
         self.title = try container.decodeIfPresent(String.self, forKey: .title)
         self.titleLink = try container.decodeIfPresent(String.self, forKey: .titleLink)
         self.type = try container.decodeIfPresent(String.self, forKey: .type)
+        self.voiceTranscript = try container.decodeIfPresent(
+            VoiceTranscriptPayload.self,
+            forKey: .voiceTranscript
+        )
     }
 
     func encode(to encoder: Encoder) throws {
@@ -131,5 +138,6 @@ final class MessageAttachmentPayload: Sendable, Codable, JSONEncodable {
         try container.encodeIfPresent(title, forKey: .title)
         try container.encodeIfPresent(titleLink, forKey: .titleLink)
         try container.encodeIfPresent(type, forKey: .type)
+        try container.encodeIfPresent(voiceTranscript, forKey: .voiceTranscript)
     }
 }

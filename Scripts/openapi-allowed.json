@@ -73,6 +73,7 @@
     "showChannel",
     "stopWatchingChannel",
     "sync",
+    "transcribeMessage",
     "translateMessage",
     "truncateChannel",
     "unban",
@@ -180,6 +181,7 @@
     "AddUserGroupMembersRequest",
     "AppResponseFields",
     "Attachment",
+    "AttachmentTranscriptResponse",
     "BanRequest",
     "BanResponse",
     "BlockedUserResponse",
@@ -320,6 +322,7 @@
     "ThreadParticipant",
     "ThreadResponse",
     "ThreadStateResponse",
+    "TranscriptLanguageResponse",
     "TranslateMessageRequest",
     "TranslateMessageResponse",
     "TruncateChannelRequest",
@@ -377,7 +380,9 @@
     "MessageAttachmentPayload",
     "Role",
     "SortParamRequest",
-    "UserPayload"
+    "UserPayload",
+    "VoiceTranscriptLanguagePayload",
+    "VoiceTranscriptPayload"
   ],
   "decodableOnlyModels": [
     "AppSettings",
@@ -722,7 +727,8 @@
       { "originalHeight": "Unused" },
       { "originalWidth": "Unused" },
       { "pretext": "Unused" },
-      { "type": "Unused" }
+      { "type": "Unused" },
+      { "voiceTranscript": "Never set by the backend" }
     ],
     "HealthCheckEventDTO": [
       { "cid": "Unused" },

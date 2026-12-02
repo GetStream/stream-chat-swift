@@ -151,7 +151,13 @@ final class MessageAttachmentPayload_Tests: XCTestCase {
             thumbUrl: "https://getstream.io/thumb.jpg",
             title: "title",
             titleLink: "https://getstream.io",
-            type: "image"
+            type: "image",
+            voiceTranscript: VoiceTranscriptPayload(
+                error: "unavailable",
+                languages: [VoiceTranscriptLanguagePayload(code: "en")],
+                status: "failed",
+                text: "text"
+            )
         )
 
         let encoded = try JSONDecoder.default.decode(RawJSON.self, from: JSONEncoder.default.encode(attachment))
