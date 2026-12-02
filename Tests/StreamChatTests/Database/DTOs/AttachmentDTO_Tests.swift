@@ -52,6 +52,41 @@ final class AttachmentDTO_Tests: XCTestCase {
         XCTAssertEqual(imageAttachmentModel.payload, imagePayload)
     }
 
+    func test_voiceRecordingWithTranscript_isStoredAndLoadedFromDB_andTranscriptIsNotSentBack() throws {
+        let cid: ChannelId = .unique
+        let messageId: MessageId = .unique
+        let attachment: MessageAttachmentPayload = .voiceRecording(
+            voiceTranscript: VoiceTranscriptPayload(
+                languages: [VoiceTranscriptLanguagePayload(code: "en")],
+                status: "completed",
+                text: "Running late"
+            )
+        )
+        let attachmentId = AttachmentId(cid: cid, messageId: messageId, index: 0)
+
+        try database.createChannel(cid: cid, withMessages: false)
+        try database.createMessage(id: messageId, cid: cid)
+        try database.writeSynchronously { session in
+            try session.saveAttachment(payload: attachment, id: attachmentId)
+        }
+
+        let loadedAttachment = try XCTUnwrap(database.viewContext.attachment(id: attachmentId))
+        let voiceRecording = try XCTUnwrap(
+            loadedAttachment
+                .asAnyModel()?
+                .attachment(payloadType: VoiceRecordingAttachmentPayload.self)
+        )
+        XCTAssertEqual(
+            voiceRecording.payload.voiceTranscript,
+            VoiceTranscript(status: .completed, text: "Running late", languages: [.init(code: "en")])
+        )
+
+        let requestPayload = try XCTUnwrap(loadedAttachment.asRequestPayload())
+        XCTAssertNil(requestPayload.voiceTranscript)
+        XCTAssertNil(requestPayload.custom["voice_transcript"])
+        XCTAssertEqual(requestPayload.assetUrl, attachment.assetUrl)
+    }
+
     func test_giphyAttachmentWithActionsPayload_isStoredAndLoadedFromDB() throws {
         let cid: ChannelId = .unique
         let messageId: MessageId = .unique

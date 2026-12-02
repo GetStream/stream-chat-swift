@@ -292,6 +292,10 @@ extension AttachmentDTO {
         )
     }
 
+    var rawPayload: [String: RawJSON]? {
+        (try? JSONDecoder.default.decode(RawJSON.self, from: data))?.dictionaryValue
+    }
+
     /// Snapshots the current state of `AttachmentDTO` and returns its representation for used in API calls.
     /// It's possible to introduce custom attachment types outside the SDK.
     /// That is why `RawJSON` object is used for sending it to backend because SDK doesn't know the structure of custom attachment.
@@ -302,7 +306,10 @@ extension AttachmentDTO {
             var nestedPayload: [String: RawJSON] = [:]
             var custom: [String: RawJSON] = [:]
             for (key, value) in payload.dictionaryValue ?? [:] {
-                if key == StringCodingKey.custom.stringValue {
+                // The transcript is managed by the server.
+                if key == StringCodingKey.voiceTranscript.stringValue {
+                    continue
+                } else if key == StringCodingKey.custom.stringValue {
                     if case let .dictionary(nested) = value {
                         custom.merge(nested) { _, new in new }
                     }
