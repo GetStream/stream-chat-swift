@@ -171,12 +171,14 @@ pkg:githubactions/actions/download-artifact
 pkg:githubactions/actions/github-script
 pkg:githubactions/actions/setup-python
 pkg:githubactions/actions/upload-artifact
+pkg:githubactions/ruby/setup-ruby
 pkg:githubactions/slackapi/slack-github-action
 pkg:githubactions/webfactory/ssh-agent
 pkg:npm/zod
 pkg:swift/github.com/alexiscreuzot/swiftygif
 pkg:swift/github.com/alisoftware/ohhttpstubs
-pkg:swift/github.com/daltoniam/starscream
+pkg:swift/github.com/apple/swift-docc-plugin
+pkg:swift/github.com/daltoniam/starscream  # No longer used. Remove once the dependency graph stops listing it.
 pkg:swift/github.com/dani-gavrilov/gdperformanceview-swift
 pkg:swift/github.com/getsentry/sentry-cocoa
 pkg:swift/github.com/getstream/stream-chat-swift-test-helpers
@@ -185,8 +187,9 @@ pkg:swift/github.com/getstream/stream-logs-ui-swift
 pkg:swift/github.com/gonzalezreal/networkimage
 pkg:swift/github.com/gonzalezreal/swift-markdown-ui
 pkg:swift/github.com/johnsundell/splash
-pkg:swift/github.com/kean/nuke
-pkg:swift/github.com/kirualex/swiftygif
+pkg:swift/github.com/kean/nuke  # No longer used. Remove once the dependency graph stops listing it.
+pkg:swift/github.com/kirualex/swiftygif  # No longer used. Remove once the dependency graph stops listing it.
 pkg:swift/github.com/pointfreeco/swift-snapshot-testing
 pkg:swift/github.com/proxymanapp/atlantis
 pkg:swift/github.com/ra1028/differencekit
+pkg:swift/github.com/swiftlang/swift-docc-plugin  # Where apple/swift-docc-plugin moved to.

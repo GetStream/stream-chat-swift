@@ -3,11 +3,14 @@
 
 Usage:
   dependency_check.py pr                  Compares the dependency graphs of $BASE_SHA and $HEAD_SHA in
-                                          $GITHUB_REPOSITORY and fails if the PR adds a package that is not approved.
+                                          $GITHUB_REPOSITORY and fails if the PR adds a package that is not approved,
+                                          or if the checkout's workflows or vendored libraries use one.
   dependency_check.py weekly [REPO ...]   Reads the dependency graph of each REPO (owner/name; default:
                                           $GITHUB_REPOSITORY with the local approved list) and fails on packages that
                                           are not approved, and on approved ones whose source repo or registry entry
                                           disappeared, moved or was recreated. Archived repos are listed as notes.
+                                          Approved packages are checked even if the graph does not list them, as
+                                          with actions that only composite actions use.
   dependency_check.py list                Prints the dependency graph of $GITHUB_REPOSITORY as approved list lines.
 
 A new dependency is approved by adding its package URL, without a version, to .github/approved-dependencies.txt.
@@ -17,6 +20,7 @@ import concurrent.futures
 import datetime
 import json
 import os
+import re
 import socket
 import sys
 import time
@@ -25,6 +29,9 @@ import urllib.parse
 import urllib.request
 
 APPROVED_FILE = ".github/approved-dependencies.txt"
+VENDORED_FILE = "Scripts/vendored-dependencies.json"
+WORKFLOW_DIRS = (".github/workflows", ".github/actions")
+USES = re.compile(r"""^\s*(?:-\s+)?["']?uses["']?\s*:\s*["']?([^"'\s#]+)""")
 NEW_PACKAGE_DAYS = 90
 MIN_DOWNLOADS = 10_000
 MIN_SCORECARD = 3.0
@@ -41,6 +48,9 @@ class CheckError(Exception):
 def normalize(purl):
     """pkg:swift/github.com%2FOwner%2FRepo@1.2.3 -> pkg:swift/github.com/owner/repo"""
     purl = purl.split("#")[0].split("?")[0]
+    if purl.startswith("pkg:githubactions/"):
+        # An action's ref can hold a slash, such as @release/v1.
+        purl = purl.split("@")[0]
     head, at, tail = purl.rpartition("@")
     if at and "/" not in tail and "/" in head:
         purl = head
@@ -172,8 +182,9 @@ def risks(purl, approved):
         if not versions:
             return [f"gem `{name}` not found on rubygems.org"], notes
         if approved is None:
-            if days_since(versions[-1]["created_at"]) < NEW_PACKAGE_DAYS:
-                problems.append(f"first published {days_since(versions[-1]['created_at'])} days ago")
+            age = days_since(min(v["created_at"] for v in versions))
+            if age < NEW_PACKAGE_DAYS:
+                problems.append(f"first published {age} days ago")
             downloads = sum(v.get("downloads_count", 0) for v in versions)
             if downloads < MIN_DOWNLOADS:
                 problems.append(f"{downloads} downloads")
@@ -217,6 +228,33 @@ def graph_packages(repo):
     return sorted(p for p in purls if p != own)
 
 
+def workflow_actions():
+    """Actions the checkout's workflows and composite actions use.
+
+    GitHub's comparison can leave out the actions of a workflow file that the PR adds, so they are read from the files.
+    """
+    actions = set()
+    for root in WORKFLOW_DIRS:
+        for directory, _, names in os.walk(root):
+            for name in names:
+                if not name.endswith((".yml", ".yaml")):
+                    continue
+                with open(os.path.join(directory, name), encoding="utf-8") as file:
+                    for line in file:
+                        match = USES.match(line)
+                        if match and not match[1].startswith((".", "docker://")):
+                            actions.add(normalize(f"pkg:githubactions/{match[1]}"))
+    return actions
+
+
+def vendored_packages():
+    """Libraries copied into the repo. The dependency graph learns of them only after the PR is merged."""
+    if not os.path.exists(VENDORED_FILE):
+        return set()
+    with open(VENDORED_FILE, encoding="utf-8") as file:
+        return {normalize(library["purl"]) for library in json.load(file).values()}
+
+
 def write(text):
     print(text)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
@@ -244,15 +282,17 @@ def check_pr():
     changes = fetch(f"{API}/repos/{repo}/dependency-graph/compare/{base}...{head}", github=True)
     if changes is None:
         raise CheckError(f"no dependency graph comparison for {base}...{head}")
-    added = sorted({normalize(c["package_url"]) for c in changes if c["change_type"] == "added" and c.get("package_url")})
-    new = [purl for purl in added if purl not in approved]
+    added = {normalize(c["package_url"]) for c in changes if c["change_type"] == "added" and c.get("package_url")}
+    checked = sorted(added | workflow_actions() | vendored_packages())
+    new = [purl for purl in checked if purl not in approved]
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
         rows = list(zip(new, pool.map(lambda purl: unapproved_reasons(purl, approved), new)))
-    return report("New dependencies", rows, [], f"Every added package is approved ({len(added)} checked).")
+    summary = f"Every added package, workflow action and vendored library is approved ({len(checked)} checked)."
+    return report("New dependencies", rows, [], summary)
 
 
 def check_repo(repo, approved):
-    packages = graph_packages(repo)
+    packages = sorted(set(graph_packages(repo)) | approved)
 
     def check(purl):
         if purl not in approved:
