@@ -60,6 +60,13 @@ class AttachmentDTO: NSManagedObject {
     /// An attachment raw `Data`.
     @NSManaged var data: Data
 
+    // The server stores no pending state for requested transcripts, and `data` is replaced on every update.
+    @NSManaged private var localVoiceTranscriptStatusRaw: String?
+    var localVoiceTranscriptStatus: VoiceTranscript.Status? {
+        get { localVoiceTranscriptStatusRaw.map(VoiceTranscript.Status.init(rawValue:)) }
+        set { localVoiceTranscriptStatusRaw = newValue?.rawValue }
+    }
+
     func clearLocalState() {
         localDownloadState = nil
         localRelativePath = nil
@@ -160,7 +167,13 @@ extension AttachmentDTO: EphemeralValuesContainer {
             KeyPath.string(\AttachmentDTO.localProgress): 0,
             KeyPath.string(\AttachmentDTO.localURL): NSNull()
         ]
-        return [request]
+        // A request interrupted by the app being killed would otherwise stay pending.
+        let voiceTranscriptRequest = NSBatchUpdateRequest(entityName: AttachmentDTO.entityName)
+        voiceTranscriptRequest.predicate = NSPredicate(format: "localVoiceTranscriptStatusRaw != nil")
+        voiceTranscriptRequest.propertiesToUpdate = [
+            KeyPath.string(\AttachmentDTO.localVoiceTranscriptStatusRaw): NSNull()
+        ]
+        return [request, voiceTranscriptRequest]
     }
 }
 
@@ -181,9 +194,13 @@ extension NSManagedObjectContext: AttachmentDatabaseSession {
 
         let dto = AttachmentDTO.loadOrCreate(id: id, context: self)
 
+        let rawPayload = payload.payload
         dto.attachmentType = payload.attachmentType
-        dto.data = try JSONEncoder.default.encode(payload.payload)
+        dto.data = try JSONEncoder.default.encode(rawPayload)
         dto.message = messageDTO
+        if rawPayload.hasVoiceTranscript {
+            dto.localVoiceTranscriptStatus = nil
+        }
 
         // Keep local state for downloaded attachments
         if dto.localDownloadState == nil {
@@ -286,14 +303,22 @@ extension AttachmentDTO {
         return .init(
             id: id,
             type: attachmentType,
-            payload: data,
+            payload: payloadWithLocalVoiceTranscript,
             downloadingState: downloadingState,
             uploadingState: uploadingState
         )
     }
 
-    var rawPayload: [String: RawJSON]? {
-        (try? JSONDecoder.default.decode(RawJSON.self, from: data))?.dictionaryValue
+    private var payloadWithLocalVoiceTranscript: Data {
+        guard
+            let localVoiceTranscriptStatus,
+            case var .dictionary(payload) = try? JSONDecoder.default.decode(RawJSON.self, from: data),
+            !RawJSON.dictionary(payload).hasVoiceTranscript
+        else { return data }
+        payload[StringCodingKey.voiceTranscript.stringValue] = .dictionary(
+            [StringCodingKey.status.stringValue: .string(localVoiceTranscriptStatus.rawValue)]
+        )
+        return (try? JSONEncoder.default.encode(RawJSON.dictionary(payload))) ?? data
     }
 
     /// Snapshots the current state of `AttachmentDTO` and returns its representation for used in API calls.
@@ -326,6 +351,17 @@ extension AttachmentDTO {
         } catch {
             log.error("Internal error. Unable to decode attachment `data` for sending to backend with error: \(error)")
             return nil
+        }
+    }
+}
+
+private extension RawJSON {
+    var hasVoiceTranscript: Bool {
+        switch dictionaryValue?[StringCodingKey.voiceTranscript.stringValue] {
+        case .none, .nil:
+            return false
+        default:
+            return true
         }
     }
 }
