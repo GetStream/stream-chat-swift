@@ -8,30 +8,24 @@ updates:
     schedule:
       interval: weekly
     cooldown:
-      default-days: 7
+      default-days: 4
     groups:
       github-actions:
         patterns: ["*"]
 
+  # Version updates are off for Ruby gems: only security updates are proposed.
   - package-ecosystem: bundler
     directory: /
     schedule:
       interval: weekly
-    cooldown:
-      default-days: 7
-    groups:
-      bundler:
-        patterns: ["*"]
-    ignore:
-      # Pinned exactly on purpose: a new version brings new cops that fail the lint.
-      - dependency-name: "rubocop"
+    open-pull-requests-limit: 0
 
   - package-ecosystem: swift
     directory: /
     schedule:
       interval: weekly
     cooldown:
-      default-days: 7
+      default-days: 4
     ignore:
       # Pinned exactly on purpose, see AGENTS.md.
       - dependency-name: "*swift-docc-plugin"
