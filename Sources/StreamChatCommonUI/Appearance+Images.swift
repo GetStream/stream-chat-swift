@@ -650,11 +650,6 @@ public extension Appearance {
 
         /// The icon shown next to the transcript of a voice recording.
         public var voiceTranscript: UIImage = loadImageSafely(with: "icn_sparkle")
-        /// The icon that expands or collapses the transcript of a voice recording.
-        public var voiceTranscriptExpand: UIImage = loadSafely(
-            systemName: "chevron.down",
-            config: UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
-        )
 
         // MARK: - V5 - Scheduled Message Icons
 
