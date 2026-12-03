@@ -14,7 +14,7 @@ extension AIAppearance {
         // MARK: - Composer
 
         public var composerAddAttachment = Image(systemName: "plus")
-        /// Drawn on the send button's filled circle.
+        /// Drawn on the send button's filled circle, scaled to fit it.
         public var composerSend = Image(systemName: "arrow.up")
         public var composerStopGenerating = Image(systemName: "stop.circle")
         public var composerStartDictation = Image(systemName: "mic")

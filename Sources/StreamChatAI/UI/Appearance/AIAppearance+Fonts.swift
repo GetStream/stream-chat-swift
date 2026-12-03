@@ -22,7 +22,7 @@ extension AIAppearance {
         /// The icons of the attachment, dictation and stop-generating buttons, which keep their
         /// size so they fit their buttons.
         public lazy var composerIcon: Font = .system(size: layout.iconSizeMd)
-        /// The arrow of the send button.
+        /// The weight of the send button's arrow, which is scaled to fit the button.
         public lazy var composerSendButtonIcon: Font = .system(size: layout.iconSizeMd, weight: .semibold)
         /// The chips of the selected chat option and of the message being edited.
         public lazy var composerChatOption: Font = fonts.footnoteBold

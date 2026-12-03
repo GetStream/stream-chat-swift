@@ -144,11 +144,14 @@ public struct AIComposerInputView<TrailingView: View>: View {
         ZStack {
             trailingView
                 .opacity(viewModel.isGenerating ? 0 : (canSend ? 0 : 1))
+                .accessibilityHidden(viewModel.isGenerating || canSend)
 
             Button {
                 send()
             } label: {
                 images.composerSend
+                    .resizable()
+                    .scaledToFit()
                     .font(fonts.composerSendButtonIcon)
                     .foregroundStyle(Color(colors.composerSendButtonIcon))
                     .frame(width: layout.iconSizeMd, height: layout.iconSizeMd)
