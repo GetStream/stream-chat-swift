@@ -18,20 +18,22 @@ struct SelectedChatOptionChip: View {
 
     var body: some View {
         HStack {
-            HStack(spacing: layout.spacingXs) {
+            HStack(spacing: layout.spacingXxs) {
                 Image(systemName: option.icon)
                 Text(option.shortTitle)
-                    .font(fonts.composerChatOption)
+                    .lineLimit(1)
                 Button {
                     onRemove()
                 } label: {
                     images.composerRemove
                 }
+                .buttonStyle(.plain)
             }
+            .font(fonts.composerChatOption)
             .foregroundStyle(Color(colors.composerChatOptionText))
-            .padding(.all, layout.spacingXs)
-            .background(Color(colors.composerChatOptionBackground))
-            .cornerRadius(layout.radiusXl)
+            .padding(.horizontal, layout.spacingXs)
+            .padding(.vertical, layout.spacingXxs)
+            .background(Capsule().fill(Color(colors.composerChatOptionBackground)))
             
             Spacer()
         }
