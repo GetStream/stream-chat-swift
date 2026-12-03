@@ -1,16 +1,11 @@
 # CI runners
 
-Smoke Checks uses the `stream-macos` runner group for macOS jobs. Guard and
-E2E result checks use GitHub-hosted Ubuntu runners. Other workflows keep their
-existing runner selection.
-
-If `stream-macos` is unavailable, set the repository variable
-`USE_HOSTED_MACOS` to `true`. Smoke Checks then runs its macOS jobs on the
-GitHub-hosted runners they used before. Delete the variable to switch back.
+macOS jobs run on the self-hosted `scaleway-macos` runner group, in every
+workflow. Ubuntu jobs run on the GitHub-managed `github-public-amd64` group.
 
 ## Run PR checks
 
-1. Give this repository access to the `stream-macos` runner group. The group
+1. Give this repository access to the `scaleway-macos` runner group. The group
    must allow public repositories.
 2. Use the prepared Stream macOS image with an ephemeral VM for each job.
 3. Open a PR, or select **Actions → Smoke Checks → Run workflow** on your branch.
