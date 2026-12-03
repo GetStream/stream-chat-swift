@@ -1106,15 +1106,16 @@ class MessageUpdater: Worker, @unchecked Sendable {
         session: DatabaseSession
     ) throws -> [AttachmentId] {
         guard let messageDTO = session.message(id: messageId) else { return [] }
-        let voiceRecordings = messageDTO.attachments.filter { $0.attachmentType == .voiceRecording }
-        let untranscribed = voiceRecordings.filter { $0.rawPayload?[voiceTranscriptKey] == nil }
-        if !voiceRecordings.isEmpty && untranscribed.isEmpty {
+        let message = try messageDTO.asModel()
+        let untranscribedIds = Set(message.voiceRecordingsWithoutTranscript.map(\.id))
+        if !message.voiceRecordingAttachments.isEmpty && untranscribedIds.isEmpty {
             throw ClientError.MessageAlreadyTranscribed()
         }
         var pendingAttachmentIds: [AttachmentId] = []
-        for attachmentDTO in untranscribed {
+        for attachmentDTO in messageDTO.attachments {
             guard
                 let attachmentId = attachmentDTO.attachmentID,
+                untranscribedIds.contains(attachmentId),
                 var payload = attachmentDTO.rawPayload
             else { continue }
             payload[voiceTranscriptKey] = .dictionary(["status": .string(VoiceTranscript.Status.pending.rawValue)])

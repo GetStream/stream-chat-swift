@@ -748,6 +748,14 @@ public extension ChatChannel {
         ownCapabilities.contains(.transcribeVoiceMessage)
     }
 
+    /// Can the current user request a transcript of the voice recordings of the message in this channel.
+    ///
+    /// It needs the ``ChannelCapability/transcribeVoiceMessage`` capability, and a sent message
+    /// with a voice recording that has no transcript.
+    func canRequestVoiceTranscript(for message: ChatMessage) -> Bool {
+        canTranscribeVoiceMessage && message.isVoiceTranscriptRequestable
+    }
+
     /// Can the current user share location in this channel.
     var canShareLocation: Bool {
         ownCapabilities.contains(.shareLocation)
