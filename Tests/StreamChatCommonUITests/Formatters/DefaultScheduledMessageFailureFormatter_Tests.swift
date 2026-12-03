@@ -4,6 +4,7 @@
 
 @testable import StreamChat
 @testable import StreamChatCommonUI
+import StreamChatTestTools
 import XCTest
 
 final class DefaultScheduledMessageFailureFormatter_Tests: XCTestCase {
@@ -60,5 +61,37 @@ final class DefaultScheduledMessageFailureFormatter_Tests: XCTestCase {
     func test_format_withoutAFailure_returnsTheGenericText() {
         XCTAssertEqual(subject.format(nil), "Something went wrong. Try again")
         XCTAssertEqual(subject.format(.serverFailedPublishing(.init(reason: nil))), "Something went wrong. Try again")
+    }
+
+    // MARK: - Errors
+
+    func test_format_errors() {
+        let channel = ChatChannel.mock(cid: .unique, config: .mock(scheduledMessagesMinLeadTime: 300))
+        let expected: [(Error, String)] = [
+            (ClientError.ScheduledMessageHasACommand(), "Commands can't be scheduled. Remove the / command to continue."),
+            (ClientError.ScheduledMessageIsTooSoon(minLeadTime: 300), "Pick a time at least 5 minutes from now"),
+            (ClientError.ScheduledMessageIsTooFarAhead(maxLeadTime: 3600), "That's further ahead than your app allows"),
+            (ClientError.ScheduledMessageQuotesADeletedMessage(), "The quoted message was deleted"),
+            (ClientError.ScheduledMessagesChannelLimitReached(limit: 10), "You've reached the limit of scheduled messages in this channel."),
+            (ClientError.ScheduledMessagesUserLimitReached(limit: 20), "You've reached your limit of scheduled messages."),
+            (ClientError.ScheduledMessageDoesNotExist(id: "scheduled"), "Something went wrong. Try again")
+        ]
+        for (error, text) in expected {
+            XCTAssertEqual(subject.format(error, channel: channel, editing: false), text, "\(type(of: error))")
+        }
+    }
+
+    func test_format_tooSoon_whenEditing() {
+        let channel = ChatChannel.mock(cid: .unique, config: .mock(scheduledMessagesMinLeadTime: 300))
+
+        let text = subject.format(ClientError.ScheduledMessageIsTooSoon(minLeadTime: 300), channel: channel, editing: true)
+
+        XCTAssertEqual(text, "Pick a later time. Editing can't send a message right away.")
+    }
+
+    func test_format_tooSoon_withoutAChannel_usesAMinute() {
+        let text = subject.format(ClientError.ScheduledMessageIsTooSoon(minLeadTime: 60), channel: nil, editing: false)
+
+        XCTAssertEqual(text, "Pick a time at least 1 minute from now")
     }
 }
