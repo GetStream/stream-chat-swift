@@ -649,10 +649,7 @@ public extension Appearance {
         // MARK: - V5 - Voice Transcript Icons
 
         /// The icon shown next to the transcript of a voice recording.
-        public var voiceTranscript: UIImage = loadSafely(
-            systemName: "sparkles",
-            config: UIImage.SymbolConfiguration(pointSize: 13)
-        )
+        public var voiceTranscript: UIImage = loadImageSafely(with: "icn_sparkle")
         /// The icon that expands or collapses the transcript of a voice recording.
         public var voiceTranscriptExpand: UIImage = loadSafely(
             systemName: "chevron.down",
