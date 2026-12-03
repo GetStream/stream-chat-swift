@@ -303,22 +303,35 @@ extension AttachmentDTO {
         return .init(
             id: id,
             type: attachmentType,
-            payload: payloadWithLocalVoiceTranscript,
+            payload: payloadData,
             downloadingState: downloadingState,
             uploadingState: uploadingState
         )
     }
 
-    private var payloadWithLocalVoiceTranscript: Data {
+    private var payloadData: Data {
+        guard let localVoiceTranscriptStatus else {
+            return data
+        }
+
         guard
-            let localVoiceTranscriptStatus,
-            case var .dictionary(payload) = try? JSONDecoder.default.decode(RawJSON.self, from: data),
-            !RawJSON.dictionary(payload).hasVoiceTranscript
-        else { return data }
-        payload[StringCodingKey.voiceTranscript.stringValue] = .dictionary(
-            [StringCodingKey.status.stringValue: .string(localVoiceTranscriptStatus.rawValue)]
-        )
-        return (try? JSONEncoder.default.encode(RawJSON.dictionary(payload))) ?? data
+            let serverPayload = try? JSONDecoder.default.decode(RawJSON.self, from: data),
+            var payload = serverPayload.dictionaryValue,
+            !serverPayload.hasVoiceTranscript
+        else {
+            return data
+        }
+
+        let localVoiceTranscript: RawJSON = .dictionary([
+            StringCodingKey.status.stringValue: .string(localVoiceTranscriptStatus.rawValue)
+        ])
+        payload[StringCodingKey.voiceTranscript.stringValue] = localVoiceTranscript
+
+        do {
+            return try JSONEncoder.default.encode(RawJSON.dictionary(payload))
+        } catch {
+            return data
+        }
     }
 
     /// Snapshots the current state of `AttachmentDTO` and returns its representation for used in API calls.
