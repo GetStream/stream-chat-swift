@@ -26,8 +26,12 @@ public struct ChannelQuery: Encodable, Sendable {
     /// A query options.
     public var options: QueryOptions = .all
     /// Whether the channel is loaded with the current user's scheduled messages in it,
-    /// available in ``ChatChannel/scheduledMessages``. Defaults to `false`.
-    public var includeScheduledMessages = false
+    /// available in ``ChatChannel/scheduledMessages``. Defaults to `true`.
+    ///
+    /// - Important: Scheduled messages are disabled by default and need to be requested for your app.
+    /// Until they are enabled, the server ignores this option and the channel has no scheduled messages.
+    /// See [Enabling scheduled messages](https://getstream.io/chat/docs/ios-swift/scheduled-messages/#enabling-scheduled-messages).
+    public var includeScheduledMessages = true
     /// Channel data that is needed only when creating channel
     let channelInput: ChannelInput?
     /// A pagination for members for the channel to be retrieved.
