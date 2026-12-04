@@ -413,3 +413,12 @@ Compatibility & distribution
 - Make sure that the PR respects the PR template in `.github/PULL_REQUEST_TEMPLATE.md`.
 - Make sure to fill the template with atomic information, do not mention things that were done and then reverted in this same PR.
 - Do not write "Made with Cursor" in the PR description.
+
+### Review comments
+
+When asked to reply to review comments on GitHub:
+
+- A reply that says a change was made must let the reviewer see it without searching a larger diff: link the commit when it holds only this fix; otherwise link the exact lines in the commit's diff as a bare URL, `https://github.com/GetStream/<repo>/commit/<full sha>#diff-<sha256 of the file path>R<start>-R<end>` (`L` instead of `R` for removed lines), or quote the changed lines. Don't mention the plain SHA as well, since GitHub turns it into a link to the whole commit.
+- Commit each review fix separately, so its reply can link the whole commit.
+- A no-action reply explains the reason with the facts found, and links no commit.
+- To correct a posted reply, edit it with `gh api -X PATCH repos/GetStream/<repo>/pulls/comments/<id>` instead of adding another.
