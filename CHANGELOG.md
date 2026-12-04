@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Add `mentionedHere`, `mentionedChannel`, `mentionedGroupIds`, `mentionedRoles` and `silent` to `ChatChannelController.scheduleMessage()`, `ChatChannelController.updateScheduledMessage()`, `ChatMessageController.scheduleReply()`, `ChatMessageController.updateScheduledReply()`, `Chat.scheduleMessage()`, `Chat.scheduleReply()` and `Chat.updateScheduledMessage()` [#4430](https://github.com/GetStream/stream-chat-swift/pull/4430)
 - Add `skipPush` to `ChatChannelController.scheduleMessage()` and `ChatMessageController.scheduleReply()`, and `skipPushNotification` to `Chat.scheduleMessage()` and `Chat.scheduleReply()` [#4430](https://github.com/GetStream/stream-chat-swift/pull/4430)
 - Add `validateForScheduling()` to `ChatChannelController` and `Chat` for checking a message on the device before scheduling it [#4431](https://github.com/GetStream/stream-chat-swift/pull/4431)
+- Add message marks for played receipts: `ChatMessage.markGroups`, `ChatMessage.currentUserMarks`, `markPlayed()` and `loadMarks()` on `ChatMessageController` and `Chat`, and `MessageMarkAddedEvent` [#4456](https://github.com/GetStream/stream-chat-swift/pull/4456)
 ### 🐞 Fixed
 - Fix scheduled messages going out of sync with the server [#4426](https://github.com/GetStream/stream-chat-swift/pull/4426)
 - Fix rescheduling and editing a scheduled message the server failed to send, by scheduling it again as a new message with a new id [#4431](https://github.com/GetStream/stream-chat-swift/pull/4431)
@@ -20,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## StreamChatCommonUI
 ### ✅ Added
 - Add scheduled message date and failure formatters, icons and colors [#4427](https://github.com/GetStream/stream-chat-swift/pull/4427)
+- Add `ColorPalette.chatTextRead` [#4456](https://github.com/GetStream/stream-chat-swift/pull/4456)
 ### 🎭 New Localizations
 - Add `scheduled-message.date.day-at-time` and `scheduled-message.failure.*` keys [#4427](https://github.com/GetStream/stream-chat-swift/pull/4427)
 
