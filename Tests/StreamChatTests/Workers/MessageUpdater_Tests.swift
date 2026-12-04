@@ -2974,7 +2974,7 @@ final class MessageUpdater_Tests: XCTestCase {
 
         messageUpdater.transcribe(messageId: messageId)
 
-        AssertAsync.willBeEqual(apiClient.request_endpoint, AnyEndpoint(.transcribeMessage(id: messageId)))
+        XCTAssertEqual(apiClient.waitForRequest(), AnyEndpoint(.transcribeMessage(id: messageId)))
         let transcripts = try voiceTranscripts(messageId: messageId)
         XCTAssertEqual(transcripts[0]?.status, .pending)
         XCTAssertEqual(transcripts[1]?.status, .completed)
@@ -2984,17 +2984,10 @@ final class MessageUpdater_Tests: XCTestCase {
     func test_transcribe_whenSuccess_thenKeepsPendingTranscripts() throws {
         let messageId: MessageId = .unique
         try createMessageWithVoiceRecordings(messageId: messageId)
+        apiClient.test_mockResponseResult(Result<EmptyResponse, Error>.success(EmptyResponse()))
 
-        nonisolated(unsafe) var completionError: Error?
-        nonisolated(unsafe) var completionCalled = false
-        messageUpdater.transcribe(messageId: messageId) { error in
-            completionError = error
-            completionCalled = true
-        }
-        AssertAsync.willBeTrue(apiClient.request_completion != nil)
-        apiClient.test_simulateResponse(Result<EmptyResponse, Error>.success(EmptyResponse()))
+        let completionError = try waitFor { messageUpdater.transcribe(messageId: messageId, completion: $0) }
 
-        AssertAsync.willBeTrue(completionCalled)
         XCTAssertNil(completionError)
         XCTAssertEqual(try voiceTranscripts(messageId: messageId)[0]?.status, .pending)
     }
@@ -3002,18 +2995,11 @@ final class MessageUpdater_Tests: XCTestCase {
     func test_transcribe_whenFailure_thenRemovesPendingTranscriptsAndPropagatesError() throws {
         let messageId: MessageId = .unique
         try createMessageWithVoiceRecordings(messageId: messageId)
-
-        nonisolated(unsafe) var completionError: Error?
-        nonisolated(unsafe) var completionCalled = false
-        messageUpdater.transcribe(messageId: messageId) { error in
-            completionError = error
-            completionCalled = true
-        }
-        AssertAsync.willBeTrue(apiClient.request_completion != nil)
         let testError = TestError()
-        apiClient.test_simulateResponse(Result<EmptyResponse, Error>.failure(testError))
+        apiClient.test_mockResponseResult(Result<EmptyResponse, Error>.failure(testError))
 
-        AssertAsync.willBeTrue(completionCalled)
+        let completionError = try waitFor { messageUpdater.transcribe(messageId: messageId, completion: $0) }
+
         XCTAssertEqual(completionError as? TestError, testError)
         let transcripts = try voiceTranscripts(messageId: messageId)
         XCTAssertNil(transcripts[0])
@@ -3022,18 +3008,12 @@ final class MessageUpdater_Tests: XCTestCase {
 
     func test_transcribe_whenMessageIsNotStored_thenMakesAPICall() throws {
         let messageId: MessageId = .unique
-
-        nonisolated(unsafe) var completionError: Error?
-        nonisolated(unsafe) var completionCalled = false
-        messageUpdater.transcribe(messageId: messageId) { error in
-            completionError = error
-            completionCalled = true
-        }
-        AssertAsync.willBeEqual(apiClient.request_endpoint, AnyEndpoint(.transcribeMessage(id: messageId)))
         let testError = TestError()
-        apiClient.test_simulateResponse(Result<EmptyResponse, Error>.failure(testError))
+        apiClient.test_mockResponseResult(Result<EmptyResponse, Error>.failure(testError))
 
-        AssertAsync.willBeTrue(completionCalled)
+        let completionError = try waitFor { messageUpdater.transcribe(messageId: messageId, completion: $0) }
+
+        XCTAssertEqual(apiClient.request_endpoint, AnyEndpoint(.transcribeMessage(id: messageId)))
         XCTAssertEqual(completionError as? TestError, testError)
     }
 
@@ -3042,21 +3022,15 @@ final class MessageUpdater_Tests: XCTestCase {
         try createMessageWithVoiceRecordings(
             messageId: messageId,
             attachments: [
-                .voiceRecording(voiceTranscript: VoiceTranscriptPayload(status: "completed", text: "Already transcribed")),
-                .voiceRecording(voiceTranscript: VoiceTranscriptPayload(status: "pending")),
-                .voiceRecording(voiceTranscript: VoiceTranscriptPayload(error: "too_large", status: "failed")),
+                .voiceRecording(voiceTranscript: AttachmentTranscriptResponse(status: "completed", text: "Already transcribed")),
+                .voiceRecording(voiceTranscript: AttachmentTranscriptResponse(status: "pending")),
+                .voiceRecording(voiceTranscript: AttachmentTranscriptResponse(error: "too_large", status: "failed")),
                 .audio()
             ]
         )
 
-        nonisolated(unsafe) var completionError: Error?
-        nonisolated(unsafe) var completionCalled = false
-        messageUpdater.transcribe(messageId: messageId) { error in
-            completionError = error
-            completionCalled = true
-        }
+        let completionError = try waitFor { messageUpdater.transcribe(messageId: messageId, completion: $0) }
 
-        AssertAsync.willBeTrue(completionCalled)
         XCTAssertTrue(completionError is ClientError.MessageAlreadyTranscribed)
         XCTAssertNil(apiClient.request_endpoint)
         let transcripts = try voiceTranscripts(messageId: messageId)
@@ -3067,7 +3041,7 @@ final class MessageUpdater_Tests: XCTestCase {
         let messageId: MessageId = .unique
         try createMessageWithVoiceRecordings(
             messageId: messageId,
-            attachments: [.voiceRecording(voiceTranscript: VoiceTranscriptPayload(status: "completed", text: "Done"))]
+            attachments: [.voiceRecording(voiceTranscript: AttachmentTranscriptResponse(status: "completed", text: "Done"))]
         )
 
         await XCTAssertAsyncFailure(
@@ -3083,14 +3057,14 @@ final class MessageUpdater_Tests: XCTestCase {
 
         messageUpdater.transcribe(messageId: messageId)
 
-        AssertAsync.willBeEqual(apiClient.request_endpoint, AnyEndpoint(.transcribeMessage(id: messageId)))
+        XCTAssertEqual(apiClient.waitForRequest(), AnyEndpoint(.transcribeMessage(id: messageId)))
     }
 
     private func createMessageWithVoiceRecordings(
         messageId: MessageId,
         attachments: [MessageAttachmentPayload] = [
             .voiceRecording(),
-            .voiceRecording(voiceTranscript: VoiceTranscriptPayload(status: "completed", text: "Already transcribed")),
+            .voiceRecording(voiceTranscript: AttachmentTranscriptResponse(status: "completed", text: "Already transcribed")),
             .audio()
         ]
     ) throws {

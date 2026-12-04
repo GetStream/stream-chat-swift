@@ -2350,7 +2350,7 @@ final class MessageController_Tests: XCTestCase {
         AssertAsync.staysTrue(weakController() != nil)
     }
 
-    // MARK: - Translate message
+    // MARK: - Transcribe message
 
     func test_transcribe_callsUpdaterWithMessageId() {
         controller.transcribe()
@@ -2358,29 +2358,27 @@ final class MessageController_Tests: XCTestCase {
         XCTAssertEqual(env.messageUpdater.transcribe_messageId, controller.messageId)
     }
 
-    func test_transcribe_propagatesError() {
-        nonisolated(unsafe) var completionError: Error?
-        controller.transcribe {
-            completionError = $0
-        }
-
+    func test_transcribe_propagatesError() throws {
         let updaterError = TestError()
-        env.messageUpdater.transcribe_completion!(updaterError)
 
-        AssertAsync.willBeEqual(completionError as? TestError, updaterError)
-    }
-
-    func test_transcribe_propagatesNilError() {
-        nonisolated(unsafe) var completionIsCalled = false
-        controller.transcribe { error in
-            XCTAssertNil(error)
-            completionIsCalled = true
+        let completionError = try waitFor { done in
+            controller.transcribe(completion: done)
+            env.messageUpdater.transcribe_completion!(updaterError)
         }
 
-        env.messageUpdater.transcribe_completion!(nil)
-
-        AssertAsync.willBeTrue(completionIsCalled)
+        XCTAssertEqual(completionError as? TestError, updaterError)
     }
+
+    func test_transcribe_propagatesNilError() throws {
+        let completionError = try waitFor { done in
+            controller.transcribe(completion: done)
+            env.messageUpdater.transcribe_completion!(nil)
+        }
+
+        XCTAssertNil(completionError)
+    }
+
+    // MARK: - Translate message
 
     func test_translate_propagatesError() {
         // Simulate `translate` call and catch the completion.

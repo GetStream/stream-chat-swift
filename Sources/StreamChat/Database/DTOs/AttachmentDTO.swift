@@ -344,7 +344,7 @@ extension AttachmentDTO {
             var nestedPayload: [String: RawJSON] = [:]
             var custom: [String: RawJSON] = [:]
             for (key, value) in payload.dictionaryValue ?? [:] {
-                // The transcript is managed by the server.
+                // The server keeps a transcript sent by the client, so sending it back would overwrite the stored one.
                 if key == StringCodingKey.voiceTranscript.stringValue {
                     continue
                 } else if key == StringCodingKey.custom.stringValue {

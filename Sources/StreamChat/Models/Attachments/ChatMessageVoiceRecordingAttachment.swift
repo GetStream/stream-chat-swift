@@ -122,8 +122,9 @@ extension VoiceRecordingAttachmentPayload: Decodable {
             duration: try voiceRecordingContainer.decodeIfPresent(TimeInterval.self, forKey: .duration),
             waveformData: try voiceRecordingContainer.decodeIfPresent([Float].self, forKey: .waveformData),
             extraData: extraData?.isEmpty == true ? nil : extraData,
+            // A malformed transcript must not fail decoding the voice recording.
             voiceTranscript: try? decoder.container(keyedBy: StringCodingKey.self)
-                .decodeIfPresent(VoiceTranscriptPayload.self, forKey: .voiceTranscript)
+                .decodeIfPresent(AttachmentTranscriptResponse.self, forKey: .voiceTranscript)
                 .map(VoiceTranscript.init(payload:))
         )
     }

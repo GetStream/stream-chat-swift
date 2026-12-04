@@ -4,7 +4,7 @@
 
 import Foundation
 
-final class VoiceTranscriptLanguagePayload: Sendable, Codable, JSONEncodable {
+final class TranscriptLanguageResponse: Sendable, Codable, JSONEncodable {
     /// Language code, e.g. en
     let code: String
 

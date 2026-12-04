@@ -56,8 +56,8 @@ final class AttachmentDTO_Tests: XCTestCase {
         let cid: ChannelId = .unique
         let messageId: MessageId = .unique
         let attachment: MessageAttachmentPayload = .voiceRecording(
-            voiceTranscript: VoiceTranscriptPayload(
-                languages: [VoiceTranscriptLanguagePayload(code: "en")],
+            voiceTranscript: AttachmentTranscriptResponse(
+                languages: [TranscriptLanguageResponse(code: "en")],
                 status: "completed",
                 text: "Running late"
             )
@@ -127,7 +127,7 @@ final class AttachmentDTO_Tests: XCTestCase {
 
         try database.writeSynchronously { session in
             try session.saveAttachment(
-                payload: .voiceRecording(voiceTranscript: VoiceTranscriptPayload(status: "completed", text: "Running late")),
+                payload: .voiceRecording(voiceTranscript: AttachmentTranscriptResponse(status: "completed", text: "Running late")),
                 id: attachmentId
             )
         }
@@ -138,7 +138,7 @@ final class AttachmentDTO_Tests: XCTestCase {
 
     func test_localVoiceTranscriptStatus_whenTheServerSentATranscript_showsTheServerTranscript() throws {
         let attachmentId = try saveVoiceRecording(
-            .voiceRecording(voiceTranscript: VoiceTranscriptPayload(error: "too_large", status: "failed"))
+            .voiceRecording(voiceTranscript: AttachmentTranscriptResponse(error: "too_large", status: "failed"))
         )
 
         try database.writeSynchronously { session in

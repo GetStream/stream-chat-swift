@@ -1075,7 +1075,19 @@ class MessageUpdater: Worker, @unchecked Sendable {
         // The server stores no pending state for on-demand requests, so it is kept locally until
         // the server sends the transcript, and removed if the request fails.
         database.write(converting: { session in
-            try Self.markVoiceRecordingsPendingTranscription(messageId: messageId, session: session)
+            guard let messageDTO = session.message(id: messageId) else { return [AttachmentId]() }
+            let message = try messageDTO.asModel()
+            let untranscribedIds = Set(message.voiceRecordingsWithoutTranscript.map(\.id))
+            if !message.voiceRecordingAttachments.isEmpty && untranscribedIds.isEmpty {
+                throw ClientError.MessageAlreadyTranscribed()
+            }
+            var pendingAttachmentIds: [AttachmentId] = []
+            for attachmentDTO in messageDTO.attachments {
+                guard let attachmentId = attachmentDTO.attachmentID, untranscribedIds.contains(attachmentId) else { continue }
+                attachmentDTO.localVoiceTranscriptStatus = .pending
+                pendingAttachmentIds.append(attachmentId)
+            }
+            return pendingAttachmentIds
         }, completion: { result in
             if case let .failure(error) = result, error is ClientError.MessageAlreadyTranscribed {
                 completion?(error)
@@ -1092,39 +1104,15 @@ class MessageUpdater: Worker, @unchecked Sendable {
                         return
                     }
                     self.database.write({ session in
-                        Self.removePendingTranscription(attachmentIds: pendingAttachmentIds, session: session)
+                        for attachmentId in pendingAttachmentIds {
+                            session.attachment(id: attachmentId)?.localVoiceTranscriptStatus = nil
+                        }
                     }, completion: { _ in
                         completion?(error)
                     })
                 }
             }
         })
-    }
-
-    private static func markVoiceRecordingsPendingTranscription(
-        messageId: MessageId,
-        session: DatabaseSession
-    ) throws -> [AttachmentId] {
-        guard let messageDTO = session.message(id: messageId) else { return [] }
-        let message = try messageDTO.asModel()
-        let untranscribedIds = Set(message.voiceRecordingsWithoutTranscript.map(\.id))
-        if !message.voiceRecordingAttachments.isEmpty && untranscribedIds.isEmpty {
-            throw ClientError.MessageAlreadyTranscribed()
-        }
-        var pendingAttachmentIds: [AttachmentId] = []
-        for attachmentDTO in messageDTO.attachments {
-            guard let attachmentId = attachmentDTO.attachmentID, untranscribedIds.contains(attachmentId) else { continue }
-            attachmentDTO.localVoiceTranscriptStatus = .pending
-            pendingAttachmentIds.append(attachmentId)
-        }
-        return pendingAttachmentIds
-    }
-
-    private static func removePendingTranscription(attachmentIds: [AttachmentId], session: DatabaseSession) {
-        for attachmentId in attachmentIds {
-            guard let attachmentDTO = session.attachment(id: attachmentId) else { continue }
-            attachmentDTO.localVoiceTranscriptStatus = nil
-        }
     }
 
     func markThreadRead(

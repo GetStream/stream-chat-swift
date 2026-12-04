@@ -29,7 +29,7 @@ final class MessageAttachmentPayload: Sendable, Codable, JSONEncodable {
     let titleLink: String?
     /// MessageAttachmentPayload type (e.g. image, video, url)
     let type: String?
-    let voiceTranscript: VoiceTranscriptPayload?
+    let voiceTranscript: AttachmentTranscriptResponse?
 
     init(
         actions: [AttachmentActionPayload]? = nil,
@@ -54,7 +54,7 @@ final class MessageAttachmentPayload: Sendable, Codable, JSONEncodable {
         title: String? = nil,
         titleLink: String? = nil,
         type: String? = nil,
-        voiceTranscript: VoiceTranscriptPayload? = nil
+        voiceTranscript: AttachmentTranscriptResponse? = nil
     ) {
         self.actions = actions
         self.assetUrl = assetUrl
@@ -109,7 +109,7 @@ final class MessageAttachmentPayload: Sendable, Codable, JSONEncodable {
         self.titleLink = try container.decodeIfPresent(String.self, forKey: .titleLink)
         self.type = try container.decodeIfPresent(String.self, forKey: .type)
         self.voiceTranscript = try container.decodeIfPresent(
-            VoiceTranscriptPayload.self,
+            AttachmentTranscriptResponse.self,
             forKey: .voiceTranscript
         )
     }

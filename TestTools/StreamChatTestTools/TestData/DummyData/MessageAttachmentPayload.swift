@@ -166,7 +166,7 @@ extension MessageAttachmentPayload {
         title: String = .unique,
         audioURL: URL = URL(string: "https://getstream.io/recording.aac")!,
         file: AttachmentFile = .init(type: .mov, size: 1024, mimeType: "audio/aac"),
-        voiceTranscript: VoiceTranscriptPayload? = nil
+        voiceTranscript: AttachmentTranscriptResponse? = nil
     ) -> MessageAttachmentPayload {
         MessageAttachmentPayload(
             assetUrl: audioURL.absoluteString,

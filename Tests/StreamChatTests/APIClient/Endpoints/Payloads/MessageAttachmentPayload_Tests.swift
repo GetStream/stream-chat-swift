@@ -152,9 +152,9 @@ final class MessageAttachmentPayload_Tests: XCTestCase {
             title: "title",
             titleLink: "https://getstream.io",
             type: "image",
-            voiceTranscript: VoiceTranscriptPayload(
+            voiceTranscript: AttachmentTranscriptResponse(
                 error: "unavailable",
-                languages: [VoiceTranscriptLanguagePayload(code: "en")],
+                languages: [TranscriptLanguageResponse(code: "en")],
                 status: "failed",
                 text: "text"
             )

@@ -373,6 +373,7 @@
   "codableModels": [
     "AttachmentActionPayload",
     "AttachmentFieldPayload",
+    "AttachmentTranscriptResponse",
     "ChannelCapability",
     "GiphyImageData",
     "GiphyImages",
@@ -380,9 +381,8 @@
     "MessageAttachmentPayload",
     "Role",
     "SortParamRequest",
-    "UserPayload",
-    "VoiceTranscriptLanguagePayload",
-    "VoiceTranscriptPayload"
+    "TranscriptLanguageResponse",
+    "UserPayload"
   ],
   "decodableOnlyModels": [
     "AppSettings",

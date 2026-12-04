@@ -4,11 +4,11 @@
 
 import Foundation
 
-final class VoiceTranscriptPayload: Sendable, Codable, JSONEncodable {
+final class AttachmentTranscriptResponse: Sendable, Codable, JSONEncodable {
     /// Why the recording could not be transcribed: too_large, unsupported_format or unavailable. Treat unknown values as unavailable
     let error: String?
     /// Languages detected in the recording
-    let languages: [VoiceTranscriptLanguagePayload]?
+    let languages: [TranscriptLanguageResponse]?
     /// pending while the recording is queued for transcription, then completed (with text) or failed (with error). Transcripts stored before the status existed have none
     let status: String?
     /// Transcribed text of the recording
@@ -16,7 +16,7 @@ final class VoiceTranscriptPayload: Sendable, Codable, JSONEncodable {
 
     init(
         error: String? = nil,
-        languages: [VoiceTranscriptLanguagePayload]? = nil,
+        languages: [TranscriptLanguageResponse]? = nil,
         status: String? = nil,
         text: String? = nil
     ) {
@@ -30,7 +30,7 @@ final class VoiceTranscriptPayload: Sendable, Codable, JSONEncodable {
         let container = try decoder.container(keyedBy: StringCodingKey.self)
         self.error = try container.decodeIfPresent(String.self, forKey: .error)
         self.languages = try container.decodeIfPresent(
-            [VoiceTranscriptLanguagePayload].self,
+            [TranscriptLanguageResponse].self,
             forKey: .languages
         )
         self.status = try container.decodeIfPresent(String.self, forKey: .status)

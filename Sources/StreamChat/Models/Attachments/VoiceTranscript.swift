@@ -91,7 +91,7 @@ extension VoiceTranscript {
 // MARK: - Payload
 
 extension VoiceTranscript {
-    init(payload: VoiceTranscriptPayload) {
+    init(payload: AttachmentTranscriptResponse) {
         let failureReason = payload.error.map(FailureReason.init(rawValue:))
         // Transcripts stored before the status existed have none and are final.
         let status = payload.status.map(Status.init(rawValue:)) ?? (failureReason != nil ? .failed : .completed)
@@ -103,10 +103,10 @@ extension VoiceTranscript {
         )
     }
 
-    var payload: VoiceTranscriptPayload {
-        VoiceTranscriptPayload(
+    var payload: AttachmentTranscriptResponse {
+        AttachmentTranscriptResponse(
             error: failureReason?.rawValue,
-            languages: languages.map { VoiceTranscriptLanguagePayload(code: $0.code) },
+            languages: languages.map { TranscriptLanguageResponse(code: $0.code) },
             status: status.rawValue,
             text: text
         )
