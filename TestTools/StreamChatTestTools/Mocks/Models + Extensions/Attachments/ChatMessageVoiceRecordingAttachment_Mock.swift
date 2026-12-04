@@ -16,7 +16,8 @@ public extension ChatMessageVoiceRecordingAttachment {
         localDownloadState: LocalAttachmentDownloadState? = nil,
         duration: TimeInterval? = nil,
         waveformData: [Float] = [],
-        extraData: [String: RawJSON]? = nil
+        extraData: [String: RawJSON]? = nil,
+        voiceTranscript: VoiceTranscript? = nil
     ) -> Self {
         .init(
             id: id,
@@ -27,7 +28,8 @@ public extension ChatMessageVoiceRecordingAttachment {
                 file: file,
                 duration: duration,
                 waveformData: waveformData,
-                extraData: extraData
+                extraData: extraData,
+                voiceTranscript: voiceTranscript
             ),
             downloadingState: localDownloadState.map {
                 .init(
