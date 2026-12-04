@@ -15,7 +15,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Add `validateForScheduling()` to `ChatChannelController` and `Chat` for checking a message on the device before scheduling it [#4431](https://github.com/GetStream/stream-chat-swift/pull/4431)
 - Add `VoiceRecordingAttachmentPayload.voiceTranscript` for the transcripts of voice messages [#4450](https://github.com/GetStream/stream-chat-swift/pull/4450)
 - Add `ChatMessageController.transcribe()` and `Chat.transcribeMessage(_:)` for requesting voice message transcripts [#4450](https://github.com/GetStream/stream-chat-swift/pull/4450)
-- Add `ChatChannel.canRequestVoiceTranscript(for:)` and `ChatChannelConfig.voiceTranscriptionEnabled` [#4450](https://github.com/GetStream/stream-chat-swift/pull/4450)
 ### 🐞 Fixed
 - Fix scheduled messages going out of sync with the server [#4426](https://github.com/GetStream/stream-chat-swift/pull/4426)
 - Fix rescheduling and editing a scheduled message the server failed to send, by scheduling it again as a new message with a new id [#4431](https://github.com/GetStream/stream-chat-swift/pull/4431)
