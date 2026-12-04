@@ -13,15 +13,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Add `mentionedHere`, `mentionedChannel`, `mentionedGroupIds`, `mentionedRoles` and `silent` to `ChatChannelController.scheduleMessage()`, `ChatChannelController.updateScheduledMessage()`, `ChatMessageController.scheduleReply()`, `ChatMessageController.updateScheduledReply()`, `Chat.scheduleMessage()`, `Chat.scheduleReply()` and `Chat.updateScheduledMessage()` [#4430](https://github.com/GetStream/stream-chat-swift/pull/4430)
 - Add `skipPush` to `ChatChannelController.scheduleMessage()` and `ChatMessageController.scheduleReply()`, and `skipPushNotification` to `Chat.scheduleMessage()` and `Chat.scheduleReply()` [#4430](https://github.com/GetStream/stream-chat-swift/pull/4430)
 - Add `validateForScheduling()` to `ChatChannelController` and `Chat` for checking a message on the device before scheduling it [#4431](https://github.com/GetStream/stream-chat-swift/pull/4431)
+- Add `ScheduledMessageChannel.isDirectMessageChannel` [#4453](https://github.com/GetStream/stream-chat-swift/pull/4453)
 ### 🐞 Fixed
 - Fix scheduled messages going out of sync with the server [#4426](https://github.com/GetStream/stream-chat-swift/pull/4426)
 - Fix rescheduling and editing a scheduled message the server failed to send, by scheduling it again as a new message with a new id [#4431](https://github.com/GetStream/stream-chat-swift/pull/4431)
+### 🔄 Changed
+- Change the default of `ChannelQuery.includeScheduledMessages` to `true` [#4453](https://github.com/GetStream/stream-chat-swift/pull/4453)
 
 ## StreamChatCommonUI
 ### ✅ Added
 - Add scheduled message date and failure formatters, icons and colors [#4427](https://github.com/GetStream/stream-chat-swift/pull/4427)
+- Add `ChannelNameFormatter.format(channel:forCurrentUserId:)` for naming the channel of a scheduled message [#4453](https://github.com/GetStream/stream-chat-swift/pull/4453)
+- Add `ScheduledMessageFailureFormatter.format(_:channel:editing:)` for scheduling errors [#4453](https://github.com/GetStream/stream-chat-swift/pull/4453)
 ### 🎭 New Localizations
 - Add `scheduled-message.date.day-at-time` and `scheduled-message.failure.*` keys [#4427](https://github.com/GetStream/stream-chat-swift/pull/4427)
+- Add `scheduled-message.failure.command`, `scheduled-message.failure.quote-deleted`, `scheduled-message.failure.too-soon-edit` and `scheduled-message.failure.too-soon-lead-time` keys [#4453](https://github.com/GetStream/stream-chat-swift/pull/4453)
 
 ## StreamChatAI
 ### ✅ Added
