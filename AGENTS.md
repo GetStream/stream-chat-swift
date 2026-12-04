@@ -418,6 +418,7 @@ Compatibility & distribution
 
 When asked to reply to review comments on GitHub:
 
+- Keep replies clear and concise: state the outcome and the fact that decides it in a sentence or two, without restating the comment.
 - A reply that says a change was made must let the reviewer see it without searching a larger diff: link the commit when it holds only this fix; otherwise link the exact lines in the commit's diff as a bare URL, `https://github.com/GetStream/<repo>/commit/<full sha>#diff-<sha256 of the file path>R<start>-R<end>` (`L` instead of `R` for removed lines), or quote the changed lines. Don't mention the plain SHA as well, since GitHub turns it into a link to the whole commit.
 - Commit each review fix separately, so its reply can link the whole commit.
 - A no-action reply explains the reason with the facts found, and links no commit.
