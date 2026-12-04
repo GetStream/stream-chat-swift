@@ -1,0 +1,47 @@
+name: Update Package.resolved
+
+on:
+  schedule:
+    # Runs "At 07:00 every Monday"
+    - cron: '0 7 * * 1'
+
+  workflow_dispatch:
+
+env:
+  HOMEBREW_NO_INSTALL_CLEANUP: 1 # Disable cleanup for homebrew, we don't need it on CI
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update-package-resolved:
+    name: Update Package.resolved
+    runs-on: { group: scaleway-macos }
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - uses: ./.github/actions/ruby-cache
+    - name: Generate release bot token
+      id: app-token
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      with:
+        client-id: ${{ vars.IOS_RELEASE_BOT_CLIENT_ID }}
+        private-key: ${{ secrets.IOS_RELEASE_BOT_PRIVATE_KEY }}
+        permission-contents: read
+        permission-pull-requests: write
+    - run: bundle exec fastlane update_package_resolved
+      timeout-minutes: 15
+      env:
+        GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+    - uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
+      if: failure()
+      with:
+        webhook: ${{ secrets.SLACK_WEBHOOK_IOS_BOTS }}
+        webhook-type: incoming-webhook
+        payload: |
+          text: ${{ toJSON('You shall not pass!') }}
+          attachments:
+            - color: danger
+              title: ${{ toJSON(format('{0}: {1} ({2})', github.workflow, github.job, job.status)) }}
+              text: ${{ toJSON(format('Repository: {0} | Commit: {1} | Actor: {2}', github.repository, github.sha, github.actor)) }}
+              footer: ${{ toJSON(format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id)) }}

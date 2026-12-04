@@ -21,7 +21,7 @@ jobs:
     name: Test Backend Integration
     runs-on: { group: scaleway-macos }
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - uses: ./.github/actions/bootstrap
       env:
         INSTALL_YEETD: true
@@ -31,7 +31,7 @@ jobs:
       timeout-minutes: 100
     - name: Upload raw Xcode logs
       if: always()
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: xcode-logs-${{ github.job }}-${{ github.run_attempt }}
         path: ~/Library/Logs/scan/*.log
@@ -43,7 +43,7 @@ jobs:
           CI=1 HOMEBREW_NO_AUTO_UPDATE=1 brew install chargepoint/xcparse/xcparse
         fi
         xcparse logs fastlane/test_output/StreamChatUITestsApp.xcresult fastlane/test_output/logs/
-    - uses: actions/upload-artifact@v7
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: failure()
       with:
         name: Test Data Backend Integration
