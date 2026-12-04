@@ -378,6 +378,8 @@
 "scheduled-message.failure.channel-frozen" = "This channel is frozen.";
 /// Shown on a scheduled message which was rejected because the channel has too many scheduled messages.
 "scheduled-message.failure.channel-limit" = "You've reached the limit of scheduled messages in this channel.";
+/// Shown when a message starting with a slash command is scheduled.
+"scheduled-message.failure.command" = "Commands can't be scheduled. Remove the / command to continue.";
 /// Shown on a scheduled message which the server could not send in time.
 "scheduled-message.failure.expired" = "Not sent: the service was delayed.";
 /// Shown on a scheduled message which failed for a reason without its own text.
@@ -392,11 +394,17 @@
 "scheduled-message.failure.no-permission" = "You're no longer allowed to post here.";
 /// Shown on a scheduled message which failed because messages of the channel now need an approval.
 "scheduled-message.failure.pending-not-supported" = "This channel now needs approval. Schedule it again.";
+/// Shown when a scheduled message quotes a message that was deleted.
+"scheduled-message.failure.quote-deleted" = "The quoted message was deleted";
 /// Shown on a scheduled message which failed because the request did not reach the server.
 "scheduled-message.failure.request-failed" = "Couldn't send. Try again";
 /// Shown on a scheduled message which was rejected because its date is too far ahead.
 "scheduled-message.failure.too-far" = "That's further ahead than your app allows";
 /// Shown on a scheduled message which was rejected because its date is too soon.
 "scheduled-message.failure.too-soon" = "Pick a later time";
+/// Shown when an edited scheduled message is too soon. An edit can't send the message right away.
+"scheduled-message.failure.too-soon-edit" = "Pick a later time. Editing can't send a message right away.";
+/// Shown when a message is scheduled sooner than the minimum lead time of the app, for example "Pick a time at least 1 minute from now".
+"scheduled-message.failure.too-soon-lead-time" = "Pick a time at least %@ from now";
 /// Shown on a scheduled message which was rejected because the user has too many scheduled messages.
 "scheduled-message.failure.user-limit" = "You've reached your limit of scheduled messages.";

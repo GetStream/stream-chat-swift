@@ -201,7 +201,7 @@ public final class ChatChannel: @unchecked Sendable {
 
     /// The current user's scheduled messages in the channel, pending ones first, each sorted by `scheduledAt`.
     ///
-    /// Loaded with the channel when the channel query or the channel list query has `includeScheduledMessages`.
+    /// A channel query loads them by default. A channel list query loads them when it has `includeScheduledMessages`.
     /// Use a `ScheduledMessageListController` to load them when the channel has more than 100.
     public let scheduledMessages: [ScheduledMessage]
 
@@ -472,7 +472,7 @@ extension ChatChannel {
     /// Returns `true` when the channel is a direct-message channel.
     /// A "direct message" channel is created when client sends only the user id's for the channel and not an explicit `cid`,
     /// so backend creates a `cid` based on member's `id`s
-    public var isDirectMessageChannel: Bool { cid.id.hasPrefix("!members") }
+    public var isDirectMessageChannel: Bool { cid.isDirectMessageChannel }
 
     /// Returns `true` if the channel has one or more unread messages for the current user.
     public var isUnread: Bool { unreadCount != .noUnread }

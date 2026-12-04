@@ -45,6 +45,7 @@ final class ChannelQuery_Tests: XCTestCase {
         let json = try JSONEncoder.default.encode(request)
 
         AssertJSONEqual(json, [
+            "include_scheduled_messages": true,
             "messages": ["limit": 25],
             "presence": true,
             "state": true,
@@ -91,21 +92,21 @@ final class ChannelQuery_Tests: XCTestCase {
         XCTAssertEqual(query.type, .messaging)
     }
 
-    func test_endpoint_includesScheduledMessages_onlyWhenRequested() throws {
+    func test_endpoint_includesScheduledMessages_unlessTurnedOff() throws {
         var query = ChannelQuery(cid: .unique)
         let defaultBody = try AnyEndpoint(query.endpoint).bodyAsDictionary()
 
-        query.includeScheduledMessages = true
+        query.includeScheduledMessages = false
         let body = try AnyEndpoint(query.endpoint).bodyAsDictionary()
 
-        XCTAssertEqual(body["include_scheduled_messages"] as? Bool, true)
-        XCTAssertNil(defaultBody["include_scheduled_messages"])
+        XCTAssertEqual(defaultBody["include_scheduled_messages"] as? Bool, true)
+        XCTAssertNil(body["include_scheduled_messages"])
     }
 
     func test_initWithNewCid_keepsIncludeScheduledMessages() {
         var query = ChannelQuery(cid: .unique)
-        query.includeScheduledMessages = true
+        query.includeScheduledMessages = false
 
-        XCTAssertTrue(ChannelQuery(cid: .unique, channelQuery: query).includeScheduledMessages)
+        XCTAssertFalse(ChannelQuery(cid: .unique, channelQuery: query).includeScheduledMessages)
     }
 }

@@ -202,4 +202,45 @@ final class ChatChannelNamer_Tests: XCTestCase {
 
         XCTAssertEqual(nameForChannel, "Darth Bane | Darth Maul | Darth Vader | Kylo Ren")
     }
+
+    // MARK: - Scheduled Message Channel
+
+    @MainActor func test_defaultChannelNameFormatter_scheduledMessageChannel_whenChannelHasName_showsChannelName() {
+        let channel = ScheduledMessage.mock(channelName: "Darth Channel", channelMembers: defaultMembers).channel
+
+        XCTAssertEqual(DefaultChannelNameFormatter().format(channel: channel, forCurrentUserId: .unique), "Darth Channel")
+    }
+
+    @MainActor func test_defaultChannelNameFormatter_scheduledMessageChannel_directChannel_showsMembers() {
+        let currentUser: ChatChannelMember = .mock(id: .unique, name: "Luke Skywalker")
+        let formatter = DefaultChannelNameFormatter()
+        func name(members: [ChatChannelMember]) -> String? {
+            let channel = ScheduledMessage.mock(cid: .directMessage, channelMembers: [currentUser] + members).channel
+            return formatter.format(channel: channel, forCurrentUserId: currentUser.id)
+        }
+
+        XCTAssertEqual(name(members: []), "Luke Skywalker")
+        XCTAssertEqual(name(members: Array(defaultMembers.prefix(1))), "Darth Vader")
+        XCTAssertEqual(name(members: Array(defaultMembers.prefix(2))), "Darth Maul and Darth Vader")
+        XCTAssertEqual(name(members: defaultMembers), "Darth Maul, Darth Vader and 1 more")
+    }
+
+    @MainActor func test_defaultChannelNameFormatter_scheduledMessageChannel_whenChannelHasNoName_andNotDM_returnsNil() {
+        let channel = ScheduledMessage.mock(channelMembers: defaultMembers).channel
+
+        XCTAssertNil(DefaultChannelNameFormatter().format(channel: channel, forCurrentUserId: .unique))
+    }
+
+    @MainActor func test_customChannelNameFormatter_scheduledMessageChannel_usesDefaultName() {
+        struct CustomFormatter: ChannelNameFormatter {
+            func format(channel: ChatChannel, forCurrentUserId currentUserId: UserId?) -> String? { "Custom" }
+        }
+        let channel = ScheduledMessage.mock(cid: .directMessage, channelMembers: Array(defaultMembers.prefix(2))).channel
+
+        XCTAssertEqual(CustomFormatter().format(channel: channel, forCurrentUserId: .unique), "Darth Maul and Darth Vader")
+    }
+}
+
+private extension ChannelId {
+    static var directMessage: ChannelId { ChannelId(type: .messaging, id: "!members-" + .unique) }
 }

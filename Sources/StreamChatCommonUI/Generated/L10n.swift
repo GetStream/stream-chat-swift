@@ -549,6 +549,8 @@ public enum L10n {
       public static var channelFrozen: String { L10n.tr("Localizable", "scheduled-message.failure.channel-frozen") }
       /// You've reached the limit of scheduled messages in this channel.
       public static var channelLimit: String { L10n.tr("Localizable", "scheduled-message.failure.channel-limit") }
+      /// Commands can't be scheduled. Remove the / command to continue.
+      public static var command: String { L10n.tr("Localizable", "scheduled-message.failure.command") }
       /// Not sent: the service was delayed.
       public static var expired: String { L10n.tr("Localizable", "scheduled-message.failure.expired") }
       /// Something went wrong. Try again
@@ -563,12 +565,20 @@ public enum L10n {
       public static var noPermission: String { L10n.tr("Localizable", "scheduled-message.failure.no-permission") }
       /// This channel now needs approval. Schedule it again.
       public static var pendingNotSupported: String { L10n.tr("Localizable", "scheduled-message.failure.pending-not-supported") }
+      /// The quoted message was deleted
+      public static var quoteDeleted: String { L10n.tr("Localizable", "scheduled-message.failure.quote-deleted") }
       /// Couldn't send. Try again
       public static var requestFailed: String { L10n.tr("Localizable", "scheduled-message.failure.request-failed") }
       /// That's further ahead than your app allows
       public static var tooFar: String { L10n.tr("Localizable", "scheduled-message.failure.too-far") }
       /// Pick a later time
       public static var tooSoon: String { L10n.tr("Localizable", "scheduled-message.failure.too-soon") }
+      /// Pick a later time. Editing can't send a message right away.
+      public static var tooSoonEdit: String { L10n.tr("Localizable", "scheduled-message.failure.too-soon-edit") }
+      /// Pick a time at least %@ from now
+      public static func tooSoonLeadTime(_ p1: Any) -> String {
+        return L10n.tr("Localizable", "scheduled-message.failure.too-soon-lead-time", String(describing: p1))
+      }
       /// You've reached your limit of scheduled messages.
       public static var userLimit: String { L10n.tr("Localizable", "scheduled-message.failure.user-limit") }
     }
