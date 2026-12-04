@@ -153,10 +153,13 @@ extension MessageResponse {
                     extraData: $0.custom ?? [:]
                 )
             },
-            markGroups: (markGroups ?? [:])
-                .compactMapValues { $0?.asModel() }
-                .mapKeys { MessageMarkType(rawValue: $0) },
-            currentUserMarks: Set((ownMarks ?? []).map { MessageMarkType(rawValue: $0.type) })
+            markGroups: (markGroups ?? [:]).reduce(into: [:]) { groups, group in
+                let type = MessageMarkType(rawValue: group.key)
+                groups[type] = group.value?.asModel(type: type, messageId: id)
+            },
+            currentUserMarks: (ownMarks ?? []).compactMap { mark in
+                currentUserId.map { mark.asModel(messageId: id, userId: $0) }
+            }
         )
     }
 }

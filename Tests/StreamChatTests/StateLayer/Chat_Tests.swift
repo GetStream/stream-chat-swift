@@ -1867,17 +1867,17 @@ final class Chat_Tests: XCTestCase {
 
     // MARK: - Message Marks
 
-    func test_markPlayed_whenMessageUpdaterSucceeds_thenMarkPlayedSucceeds() async throws {
+    func test_sendMark_whenMessageUpdaterSucceeds_thenSendMarkSucceeds() async throws {
         let messageId: MessageId = .unique
         env.messageUpdaterMock.addMark_completion_result = .success(())
-        try await chat.markPlayed(messageId: messageId)
+        try await chat.sendMark(to: messageId, with: .played)
         XCTAssertEqual(messageId, env.messageUpdaterMock.addMark_messageId)
         XCTAssertEqual(.played, env.messageUpdaterMock.addMark_type)
     }
 
-    func test_markPlayed_whenMessageUpdaterFails_thenMarkPlayedFails() async throws {
+    func test_sendMark_whenMessageUpdaterFails_thenSendMarkFails() async throws {
         env.messageUpdaterMock.addMark_completion_result = .failure(expectedTestError)
-        await XCTAssertAsyncFailure(try await chat.markPlayed(messageId: .unique), expectedTestError)
+        await XCTAssertAsyncFailure(try await chat.sendMark(to: .unique, with: .played), expectedTestError)
     }
 
     func test_loadMarks_whenMessageUpdaterSucceeds_thenReturnsPage() async throws {

@@ -176,7 +176,9 @@ public final class ChatMessage: Identifiable, @unchecked Sendable {
     public let markGroups: [MessageMarkType: MessageMarkGroup]
 
     /// The marks the current user put on this message, such as playing it.
-    public let currentUserMarks: Set<MessageMarkType>
+    ///
+    /// - Note: Only messages authored by other users have them.
+    public let currentUserMarks: [MessageMark]
 
     /// `true` if the author of the message is the currently logged-in user.
     public let isSentByCurrentUser: Bool
@@ -279,7 +281,7 @@ public final class ChatMessage: Identifiable, @unchecked Sendable {
         sharedLocation: SharedLocation?,
         member: MemberInfo? = nil,
         markGroups: [MessageMarkType: MessageMarkGroup] = [:],
-        currentUserMarks: Set<MessageMarkType> = []
+        currentUserMarks: [MessageMark] = []
     ) {
         self.id = id
         self.cid = cid

@@ -1612,6 +1612,7 @@
       "scheduled_messages_max_per_user": 100,
       "scheduled_messages_max_lead_time_seconds": 2592000,
       "scheduled_messages_min_lead_time_seconds": 60,
+      "mark_types": ["played"],
       "commands" : [
         {
           "set" : "fun_set",

@@ -36,7 +36,12 @@ final class MessageMarkUpdaterMiddleware_Tests: XCTestCase {
         let message = try XCTUnwrap(database.viewContext.message(id: messageId)?.asModel())
         XCTAssertEqual(
             message.markGroups,
-            [.played: MessageMarkGroup(count: 1, latestMarkers: [MessageMarker(userId: otherUserId, createdAt: playedAt)])]
+            [
+                .played: MessageMarkGroup(
+                    count: 1,
+                    latestMarks: [MessageMark(type: .played, messageId: messageId, userId: otherUserId, createdAt: playedAt)]
+                )
+            ]
         )
         XCTAssertEqual(message.currentUserMarks, [])
     }
@@ -54,11 +59,25 @@ final class MessageMarkUpdaterMiddleware_Tests: XCTestCase {
     func test_markByCurrentUser_addsOwnMark() throws {
         try saveMessage(authorId: otherUserId)
 
+        let playedAt = Date(timeIntervalSince1970: 10)
+
+        try handle(markBy: currentUserId, at: playedAt)
+
+        let message = try XCTUnwrap(database.viewContext.message(id: messageId)?.asModel())
+        XCTAssertEqual(
+            message.currentUserMarks,
+            [MessageMark(type: .played, messageId: messageId, userId: currentUserId, createdAt: playedAt)]
+        )
+        XCTAssertEqual(message.markGroups, [:])
+    }
+
+    func test_markByCurrentUser_onOwnMessage_isIgnored() throws {
+        try saveMessage(authorId: currentUserId)
+
         try handle(markBy: currentUserId, at: Date(timeIntervalSince1970: 10))
 
         let message = try XCTUnwrap(database.viewContext.message(id: messageId)?.asModel())
-        XCTAssertEqual(message.currentUserMarks, [.played])
-        XCTAssertEqual(message.markGroups, [:])
+        XCTAssertEqual(message.currentUserMarks, [])
     }
 
     func test_markByOtherUser_onMessageOfAnotherAuthor_isIgnored() throws {

@@ -3092,6 +3092,7 @@ final class MessageUpdater_Tests: XCTestCase {
     func test_addMark_whenSuccess_savesOwnMark() throws {
         let currentUserId: UserId = .unique
         let messageId: MessageId = .unique
+        let markedAt = Date(timeIntervalSince1970: 100)
         try database.createCurrentUser(id: currentUserId)
         try database.createMessage(id: messageId)
 
@@ -3101,6 +3102,32 @@ final class MessageUpdater_Tests: XCTestCase {
                 Result<CreateMessageMarkResponse, Error>.success(
                     CreateMessageMarkResponse(
                         created: true,
+                        mark: MessageMarkResponse(createdAt: markedAt, messageId: messageId, type: "played", userId: currentUserId)
+                    )
+                )
+            )
+        }
+
+        XCTAssertNil(error)
+        let message = try XCTUnwrap(database.viewContext.message(id: messageId)?.asModel())
+        XCTAssertEqual(
+            message.currentUserMarks,
+            [MessageMark(type: .played, messageId: messageId, userId: currentUserId, createdAt: markedAt)]
+        )
+    }
+
+    func test_addMark_whenMessageIsSentByCurrentUser_savesNoMark() throws {
+        let currentUserId: UserId = .unique
+        let messageId: MessageId = .unique
+        try database.createCurrentUser(id: currentUserId)
+        try database.createMessage(id: messageId, authorId: currentUserId)
+
+        let error = try waitFor { done in
+            messageUpdater.addMark(.played, messageId: messageId, completion: done)
+            apiClient.test_simulateResponse(
+                Result<CreateMessageMarkResponse, Error>.success(
+                    CreateMessageMarkResponse(
+                        created: false,
                         mark: MessageMarkResponse(createdAt: .unique, messageId: messageId, type: "played", userId: currentUserId)
                     )
                 )
@@ -3109,7 +3136,8 @@ final class MessageUpdater_Tests: XCTestCase {
 
         XCTAssertNil(error)
         let message = try XCTUnwrap(database.viewContext.message(id: messageId)?.asModel())
-        XCTAssertEqual(message.currentUserMarks, [.played])
+        XCTAssertEqual(message.currentUserMarks, [])
+        XCTAssertEqual(message.markGroups, [:])
     }
 
     func test_addMark_whenFailure_propagatesError() throws {
@@ -3123,7 +3151,7 @@ final class MessageUpdater_Tests: XCTestCase {
         }
 
         XCTAssertEqual(error as? TestError, testError)
-        XCTAssertEqual(database.viewContext.message(id: messageId)?.ownMarkTypes ?? [], [])
+        XCTAssertEqual(database.viewContext.message(id: messageId)?.ownMarks, [])
     }
 
     func test_loadMarks_makesCorrectAPICall() {
@@ -3172,7 +3200,8 @@ final class MessageUpdater_Tests: XCTestCase {
 
         let page = try result.get()
         XCTAssertEqual(page.next, "next-page")
-        XCTAssertEqual(page.marks.map(\.user.id), ["listener"])
+        XCTAssertEqual(page.marks.map(\.user?.id), ["listener"])
+        XCTAssertEqual(page.marks.map(\.userId), ["listener"])
         XCTAssertEqual(page.marks.first?.type, .played)
         XCTAssertEqual(page.marks.first?.createdAt, playedAt)
     }

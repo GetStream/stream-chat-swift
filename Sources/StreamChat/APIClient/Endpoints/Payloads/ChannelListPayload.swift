@@ -36,6 +36,7 @@ public final class ChannelConfig: Codable, Sendable {
         case scheduledMessagesMaxPerUser = "scheduled_messages_max_per_user"
         case scheduledMessagesMaxLeadTime = "scheduled_messages_max_lead_time_seconds"
         case scheduledMessagesMinLeadTime = "scheduled_messages_min_lead_time_seconds"
+        case markTypes = "mark_types"
     }
 
     /// If users are allowed to add reactions to messages. Enabled by default.
@@ -95,6 +96,10 @@ public final class ChannelConfig: Codable, Sendable {
     ///
     /// `nil` when scheduled messages are disabled for the app.
     public let scheduledMessagesMinLeadTime: TimeInterval?
+    /// The mark types members can put on messages in channels of this type, such as ``MessageMarkType/played``.
+    ///
+    /// Empty when message marks are off for the channel type.
+    public let markTypes: [MessageMarkType]
 
     public required init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -127,6 +132,7 @@ public final class ChannelConfig: Codable, Sendable {
         scheduledMessagesMaxPerUser = try container.decodeIfPresent(Int.self, forKey: .scheduledMessagesMaxPerUser)
         scheduledMessagesMaxLeadTime = try container.decodeIfPresent(TimeInterval.self, forKey: .scheduledMessagesMaxLeadTime)
         scheduledMessagesMinLeadTime = try container.decodeIfPresent(TimeInterval.self, forKey: .scheduledMessagesMinLeadTime)
+        markTypes = try container.decodeIfPresent([MessageMarkType].self, forKey: .markTypes) ?? []
     }
 
     internal required init(
@@ -149,6 +155,7 @@ public final class ChannelConfig: Codable, Sendable {
         scheduledMessagesMaxPerUser: Int? = nil,
         scheduledMessagesMaxLeadTime: TimeInterval? = nil,
         scheduledMessagesMinLeadTime: TimeInterval? = nil,
+        markTypes: [MessageMarkType] = [],
         messageRetention: String = "",
         maxMessageLength: Int = 0,
         commands: [Command] = [],
@@ -179,5 +186,6 @@ public final class ChannelConfig: Codable, Sendable {
         self.scheduledMessagesMaxPerUser = scheduledMessagesMaxPerUser
         self.scheduledMessagesMaxLeadTime = scheduledMessagesMaxLeadTime
         self.scheduledMessagesMinLeadTime = scheduledMessagesMinLeadTime
+        self.markTypes = markTypes
     }
 }

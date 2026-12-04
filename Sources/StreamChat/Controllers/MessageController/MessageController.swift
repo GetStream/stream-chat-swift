@@ -900,14 +900,18 @@ public class ChatMessageController: DataController, DelegateCallable, DataStoreP
         }
     }
 
-    /// Marks the message played by the current user, after they play its audio, voice recording or video attachment.
+    /// Marks the message for the current user, such as ``MessageMarkType/played`` after they play its audio,
+    /// voice recording or video attachment.
     ///
-    /// The author of the message sees who played it in ``ChatMessage/markGroups``. Only the first play counts, and
-    /// the author's own play is ignored. It needs the ``ChannelCapability/sendMessageMark`` capability.
-    /// - Parameter completion: The completion. Will be called on a **callbackQueue** when the operation is finished.
-    ///                         If operation fails, the completion is called with the error.
-    public func markPlayed(completion: (@MainActor (Error?) -> Void)? = nil) {
-        messageUpdater.addMark(.played, messageId: messageId) { error in
+    /// The author of the message sees who marked it in ``ChatMessage/markGroups``. A mark is written once, and
+    /// the author's own mark is ignored. The channel type must list the mark type in ``ChannelConfig/markTypes``,
+    /// and the user needs the ``ChannelCapability/sendMessageMark`` capability.
+    /// - Parameters:
+    ///   - type: The type of the mark.
+    ///   - completion: The completion. Will be called on a **callbackQueue** when the operation is finished.
+    ///                 If operation fails, the completion is called with the error.
+    public func addMark(_ type: MessageMarkType, completion: (@MainActor (Error?) -> Void)? = nil) {
+        messageUpdater.addMark(type, messageId: messageId) { error in
             self.callback {
                 completion?(error)
             }

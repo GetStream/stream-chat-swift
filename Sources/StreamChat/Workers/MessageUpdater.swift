@@ -1084,11 +1084,13 @@ class MessageUpdater: Worker, @unchecked Sendable {
             switch result {
             case let .success(response):
                 self.database.write { session in
+                    // The server answers a mark on the current user's own message without writing it.
                     guard
                         let currentUserId = session.currentUser?.user.id,
-                        response.mark.userId == currentUserId
+                        let messageDTO = session.message(id: messageId),
+                        messageDTO.user.id != currentUserId
                     else { return }
-                    session.message(id: messageId)?.addOwnMark(type: type)
+                    messageDTO.addMark(response.mark.asModel(), currentUserId: currentUserId)
                 } completion: { error in
                     completion?(error)
                 }

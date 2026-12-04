@@ -1274,16 +1274,20 @@ public class Chat: @unchecked Sendable {
         try await messageUpdater.translate(messageId: messageId, to: language)
     }
 
-    /// Marks the message played by the current user, after they play its audio, voice recording or video attachment.
+    /// Marks a message for the current user, such as ``MessageMarkType/played`` after they play its audio,
+    /// voice recording or video attachment.
     ///
-    /// The author of the message sees who played it in ``ChatMessage/markGroups``. Only the first play counts, and
-    /// the author's own play is ignored. It needs the ``ChannelCapability/sendMessageMark`` capability.
+    /// The author of the message sees who marked it in ``ChatMessage/markGroups``. A mark is written once, and
+    /// the author's own mark is ignored. The channel type must list the mark type in ``ChannelConfig/markTypes``,
+    /// and the user needs the ``ChannelCapability/sendMessageMark`` capability.
     ///
-    /// - Parameter messageId: The id of the played message.
+    /// - Parameters:
+    ///   - messageId: The id of the message to mark.
+    ///   - type: The type of the mark.
     ///
     /// - Throws: An error while communicating with the Stream API.
-    public func markPlayed(messageId: MessageId) async throws {
-        try await messageUpdater.addMark(.played, messageId: messageId)
+    public func sendMark(to messageId: MessageId, with type: MessageMarkType) async throws {
+        try await messageUpdater.addMark(type, messageId: messageId)
     }
 
     /// Loads one page of the marks on a message, newest first, such as the users who played it.

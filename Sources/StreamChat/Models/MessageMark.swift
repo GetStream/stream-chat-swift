@@ -32,33 +32,9 @@ public extension MessageMarkType {
     static let played: Self = "played"
 }
 
-/// The marks of one type on a message authored by the current user.
-public struct MessageMarkGroup: Codable, Hashable, Sendable {
-    /// The number of users who marked the message.
-    public let count: Int
-    /// The users who marked the message, newest first, at most 100.
-    public let latestMarkers: [MessageMarker]
-
-    public init(count: Int, latestMarkers: [MessageMarker]) {
-        self.count = count
-        self.latestMarkers = latestMarkers
-    }
-}
-
-/// A user who marked a message, and when.
-public struct MessageMarker: Codable, Hashable, Sendable {
-    /// The id of the user who marked the message.
-    public let userId: UserId
-    /// The date when the user marked the message.
-    public let createdAt: Date
-
-    public init(userId: UserId, createdAt: Date) {
-        self.userId = userId
-        self.createdAt = createdAt
-    }
-}
-
-/// A mark one user put on one message.
+/// A mark a user put on a message, such as ``MessageMarkType/played`` when they played its audio or video.
+///
+/// There is at most one mark per message, user and type, and a mark cannot be removed.
 public struct MessageMark: Hashable, Sendable {
     /// The type of the mark.
     public let type: MessageMarkType
@@ -66,47 +42,56 @@ public struct MessageMark: Hashable, Sendable {
     public let messageId: MessageId
     /// The id of the user who marked the message.
     public let userId: UserId
-    /// The date when the mark was written.
+    /// The date when the user marked the message.
     public let createdAt: Date
+    /// The user who marked the message, when the source includes it.
+    public let user: ChatUser?
 
-    public init(type: MessageMarkType, messageId: MessageId, userId: UserId, createdAt: Date) {
+    public init(
+        type: MessageMarkType,
+        messageId: MessageId,
+        userId: UserId,
+        createdAt: Date,
+        user: ChatUser? = nil
+    ) {
         self.type = type
         self.messageId = messageId
         self.userId = userId
         self.createdAt = createdAt
+        self.user = user
     }
 }
 
-/// A mark one user put on one message, with that user.
-public struct ChatMessageMark: Hashable, Sendable {
-    /// The type of the mark.
-    public let type: MessageMarkType
-    /// The id of the marked message.
-    public let messageId: MessageId
-    /// The user who marked the message.
-    public let user: ChatUser
-    /// The date when the mark was written.
-    public let createdAt: Date
+/// The marks of one type on a message authored by the current user.
+public struct MessageMarkGroup: Hashable, Sendable {
+    /// The number of users who marked the message.
+    public let count: Int
+    /// The marks of the latest users who marked the message, newest first.
+    ///
+    /// The server sends up to 100, so it can hold fewer marks than ``count``.
+    public let latestMarks: [MessageMark]
 
-    public init(type: MessageMarkType, messageId: MessageId, user: ChatUser, createdAt: Date) {
-        self.type = type
-        self.messageId = messageId
-        self.user = user
-        self.createdAt = createdAt
+    public init(count: Int, latestMarks: [MessageMark]) {
+        self.count = count
+        self.latestMarks = latestMarks
     }
 }
 
 /// One page of the marks on a message, newest first.
 public struct MessageMarksPage: Sendable {
     /// The marks of this page, newest first.
-    public let marks: [ChatMessageMark]
+    public let marks: [MessageMark]
     /// The cursor of the next page, or `nil` on the last page.
     public let next: String?
 
-    public init(marks: [ChatMessageMark], next: String?) {
+    public init(marks: [MessageMark], next: String?) {
         self.marks = marks
         self.next = next
     }
+}
+
+extension MessageMarkGroup {
+    static let latestMarksLimit = 100
 }
 
 extension MessageMarkResponse {
@@ -115,27 +100,37 @@ extension MessageMarkResponse {
     }
 }
 
+extension MessageMarkWithUserResponse {
+    func asModel() -> MessageMark {
+        MessageMark(
+            type: MessageMarkType(rawValue: type),
+            messageId: messageId,
+            userId: userId,
+            createdAt: createdAt,
+            user: user.asModel()
+        )
+    }
+}
+
 extension MarkGroupResponse {
-    func asModel() -> MessageMarkGroup {
+    func asModel(type: MessageMarkType, messageId: MessageId) -> MessageMarkGroup {
         MessageMarkGroup(
             count: count,
-            latestMarkers: latestBy.map { MessageMarker(userId: $0.userId, createdAt: $0.createdAt) }
+            latestMarks: latestBy.map {
+                MessageMark(type: type, messageId: messageId, userId: $0.userId, createdAt: $0.createdAt)
+            }
         )
+    }
+}
+
+extension OwnMarkResponse {
+    func asModel(messageId: MessageId, userId: UserId) -> MessageMark {
+        MessageMark(type: MessageMarkType(rawValue: type), messageId: messageId, userId: userId, createdAt: createdAt)
     }
 }
 
 extension QueryMessageMarksResponse {
     func asModel() -> MessageMarksPage {
-        MessageMarksPage(
-            marks: marks.map {
-                ChatMessageMark(
-                    type: MessageMarkType(rawValue: $0.type),
-                    messageId: $0.messageId,
-                    user: $0.user.asModel(),
-                    createdAt: $0.createdAt
-                )
-            },
-            next: next
-        )
+        MessageMarksPage(marks: marks.map { $0.asModel() }, next: next)
     }
 }

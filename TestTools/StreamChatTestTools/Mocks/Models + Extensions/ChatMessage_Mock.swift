@@ -61,7 +61,7 @@ public extension ChatMessage {
         member: ChatMemberInfo? = nil,
         deletedForMe: Bool = false,
         markGroups: [MessageMarkType: MessageMarkGroup] = [:],
-        currentUserMarks: Set<MessageMarkType> = [],
+        currentUserMarks: [MessageMark] = [],
         // Kept for source compatibility with existing call sites; prefer `member`.
         channelRole: MemberRole? = nil
     ) -> Self {

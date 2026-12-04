@@ -14,12 +14,7 @@ struct MessageMarkUpdaterMiddleware: EventMiddleware {
             let messageDTO = session.message(id: event.messageId)
         else { return event }
 
-        let mark = event.mark.asModel()
-        if mark.userId == currentUserId {
-            messageDTO.addOwnMark(type: mark.type)
-        } else if messageDTO.user.id == currentUserId {
-            messageDTO.addMarker(MessageMarker(userId: mark.userId, createdAt: mark.createdAt), type: mark.type)
-        }
+        messageDTO.addMark(event.mark.asModel(), currentUserId: currentUserId)
         return event
     }
 }

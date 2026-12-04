@@ -2414,17 +2414,17 @@ final class MessageController_Tests: XCTestCase {
 
     // MARK: - Marks
 
-    func test_markPlayed_callsUpdater_withCorrectValues() {
-        controller.markPlayed()
+    func test_addMark_callsUpdater_withCorrectValues() {
+        controller.addMark(.played)
 
         XCTAssertEqual(env.messageUpdater.addMark_messageId, controller.messageId)
         XCTAssertEqual(env.messageUpdater.addMark_type, .played)
     }
 
-    func test_markPlayed_propagatesError() {
-        let exp = expectation(description: "mark played completion")
+    func test_addMark_propagatesError() {
+        let exp = expectation(description: "add mark completion")
         let updaterError = TestError()
-        controller.markPlayed { error in
+        controller.addMark(.played) { error in
             XCTAssertEqual(error as? TestError, updaterError)
             exp.fulfill()
         }
@@ -2434,9 +2434,9 @@ final class MessageController_Tests: XCTestCase {
         wait(for: [exp], timeout: defaultTimeout)
     }
 
-    func test_markPlayed_whenSuccess() {
-        let exp = expectation(description: "mark played completion")
-        controller.markPlayed { error in
+    func test_addMark_whenSuccess() {
+        let exp = expectation(description: "add mark completion")
+        controller.addMark(.played) { error in
             XCTAssertNil(error)
             exp.fulfill()
         }
