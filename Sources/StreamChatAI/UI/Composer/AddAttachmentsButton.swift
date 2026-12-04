@@ -13,6 +13,7 @@ import SwiftUI
 @available(iOS 15.0, macOS 12.0, *)
 public struct AddAttachmentsButton: View {
     @Injected(\.aiAppearance.colors) private var colors
+    @Injected(\.aiAppearance.fonts) private var fonts
     @Injected(\.aiAppearance.images) private var images
     @Injected(\.aiAppearance.tokens.layout) private var layout
 
@@ -27,11 +28,18 @@ public struct AddAttachmentsButton: View {
             onTap()
         } label: {
             images.composerAddAttachment
+                .font(fonts.composerIcon)
                 .foregroundStyle(Color(colors.composerAttachmentButtonIcon))
-                .fontWeightIfAvailable(.semibold)
+                .frame(width: layout.iconSizeMd, height: layout.iconSizeMd)
+                .padding(layout.buttonPaddingYLg)
+                .background(
+                    Circle()
+                        .fill(Color(colors.composerAttachmentButtonBackground))
+                        .elevation(light: layout.lightElevation1, dark: layout.darkElevation1)
+                )
+                .overlay(Circle().strokeBorder(Color(colors.composerBorder)))
+                .contentShape(Circle())
         }
-        .padding(.all, layout.spacingSm)
-        .background(Color(colors.composerAttachmentButtonBackground))
-        .clipShape(.circle)
+        .accessibilityLabel(L10n.Composer.addAttachments)
     }
 }

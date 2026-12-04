@@ -20,6 +20,24 @@
 
 This is the official iOS SDK for [Stream Chat](https://getstream.io/chat/sdk/ios/), a service for building chat and messaging applications. This library includes both a low-level SDK and a set of reusable UI components.
 
+## Current Version
+
+**v5** is the current major version. Read the [v5 documentation](https://getstream.io/chat/docs/sdk/ios/), find the latest release on the [releases page](https://github.com/GetStream/stream-chat-swift/releases), and follow the [migration guide](https://getstream.io/chat/docs/sdk/ios/guides/migrating-from-4-to-5/) to upgrade from v4.
+
+Newer features include:
+
+- **Polls**: create polls, vote and show the results in the message list
+- **Pinned messages**: pin messages and list a channel's pinned messages
+- **Voice messages**: record, send and play back voice recordings
+- **Threads**: reply in threads and browse them in a thread list
+- **Drafts**: keep unsent messages and replies as drafts
+- **Message reminders**: get reminded about a message, or save it for later
+- **Scheduled messages**: schedule a message to be sent later
+- **Location sharing**: share a static or a live location
+- **Delivery and read receipts**: show when a message was delivered and read
+- **Message translation**: translate messages automatically into each user's language
+- **AI components**: StreamChatAI for AI assistants (streaming responses, reasoning and tool call steps), plus StreamChatA2UI and StreamChatOpenUI for generative UI
+
 ## Low Level Client (LLC)
 
 The **StreamChat SDK** is a low level client for Stream chat service that doesn't contain any UI components. It is meant to be used when you want to build a fully custom UI. For the majority of use cases though, we recommend using our highly customizable UI SDK's. It runs on iOS 13+, macOS 11+ and tvOS 15+.
@@ -32,7 +50,7 @@ The **StreamChatUI SDK** is our UI SDK for UIKit components. If your application
 
 The **StreamChatSwiftUI SDK** is our UI SDK for SwiftUI components. If your application only needs to support iOS 14 and above, this is the right UI SDK for you. This SDK is available in another repository **[stream-chat-swiftui](https://github.com/GetStream/stream-chat-swiftui)**.
 
-Our SwiftUI SDK has a brand new design, please check our [docs](https://getstream.io/chat/docs/sdk/ios/v5/) for more details.
+Our SwiftUI SDK has a brand new design, please check our [docs](https://getstream.io/chat/docs/sdk/ios/) for more details.
 
 ---
 
@@ -51,6 +69,8 @@ Our SwiftUI SDK has a brand new design, please check our [docs](https://getstrea
 
 - [UIKit Chat Tutorial](https://getstream.io/tutorials/ios-uikit-chat/): Learn how to use the SDK by following our simple tutorial with UIKit (or [SwiftUI](https://getstream.io/tutorials/swiftui-chat/)).
 - [Register](https://getstream.io/chat/trial/): Register to get an API key for Stream Chat.
+- [AI Agent Skills](https://getstream.io/agent-skills/docs/skills/stream-swift/) for Claude Code, Cursor, and Codex
+- [MCP Server](https://mcp.getstream.io/mcp)
 - [Installation](https://getstream.io/chat/docs/sdk/ios/basics/integration): Learn more about how to install the SDK using SPM.
 - [Documentation](https://getstream.io/chat/docs/sdk/ios/): An extensive documentation is available to help with you integration.
 - [SwiftUI](https://github.com/GetStream/stream-chat-swiftui): Check our SwiftUI SDK if you are developing with SwiftUI.
