@@ -49,6 +49,9 @@ class MessageDTO: NSManagedObject {
     @NSManaged var latestReactions: [ReactionString]
     @NSManaged var ownReactions: [ReactionString]
 
+    @NSManaged var markGroupsData: Data?
+    @NSManaged var ownMarkTypes: [String]?
+
     @NSManaged var translations: [String: String]?
     @NSManaged var originalLanguage: String?
     
@@ -1167,6 +1170,11 @@ extension NSManagedObjectContext: MessageDatabaseSession {
                 .ownReactions
                 .compactMap { try? saveReaction(payload: $0, query: nil, cache: cache) }
                 .map(\.id)
+            // Like own reactions, events leave out the marks, since they depend on who views the message.
+            dto.markGroups = (payload.markGroups ?? [:])
+                .compactMapValues { $0?.asModel() }
+                .mapKeys { MessageMarkType(rawValue: $0) }
+            dto.ownMarkTypes = payload.ownMarks?.map(\.type)
         }
 
         let attachments: Set<AttachmentDTO> = try Set(
@@ -1841,6 +1849,8 @@ private extension ChatMessage {
         let translations = dto.translations?.mapKeys { TranslationLanguage(languageCode: $0) }
         let originalLanguage = dto.originalLanguage.map { TranslationLanguage(languageCode: $0) }
         let moderationDetails = dto.moderationDetails.map { MessageModerationDetails(fromDTO: $0) }
+        let markGroups = dto.markGroups
+        let currentUserMarks = Set((dto.ownMarkTypes ?? []).map(MessageMarkType.init(rawValue:)))
         let textUpdatedAt = dto.textUpdatedAt?.bridgeDate
         let chatClientConfig = context.chatClientConfig
 
@@ -2000,7 +2010,9 @@ private extension ChatMessage {
                 updatedAt: $0.updatedAt.bridgeDate
             ) },
             sharedLocation: location,
-            member: member
+            member: member,
+            markGroups: markGroups,
+            currentUserMarks: currentUserMarks
         )
 
         if let transformer = chatClientConfig?.modelsTransformer {
@@ -2011,6 +2023,45 @@ private extension ChatMessage {
     }
 
     // swiftlint:enable function_body_length
+}
+
+extension MessageDTO {
+    var markGroups: [MessageMarkType: MessageMarkGroup] {
+        get {
+            guard let markGroupsData else { return [:] }
+            do {
+                return try JSONDecoder.default
+                    .decode([String: MessageMarkGroup].self, from: markGroupsData)
+                    .mapKeys { MessageMarkType(rawValue: $0) }
+            } catch {
+                log.error("Failed to decode the mark groups of the message with id: <\(id)>. Error: \(error)")
+                return [:]
+            }
+        }
+        set {
+            guard !newValue.isEmpty else {
+                markGroupsData = nil
+                return
+            }
+            markGroupsData = try? JSONEncoder.default.encode(newValue.mapKeys(\.rawValue))
+        }
+    }
+
+    /// Adds a mark of another user to the mark groups. The same mark arrives more than once, so a repeat changes nothing.
+    func addMarker(_ marker: MessageMarker, type: MessageMarkType) {
+        var groups = markGroups
+        let group = groups[type] ?? MessageMarkGroup(count: 0, latestMarkers: [])
+        guard !group.latestMarkers.contains(where: { $0.userId == marker.userId }) else { return }
+        groups[type] = MessageMarkGroup(count: group.count + 1, latestMarkers: [marker] + group.latestMarkers)
+        markGroups = groups
+    }
+
+    func addOwnMark(type: MessageMarkType) {
+        var types = ownMarkTypes ?? []
+        guard !types.contains(type.rawValue) else { return }
+        types.append(type.rawValue)
+        ownMarkTypes = types
+    }
 }
 
 extension ClientError {

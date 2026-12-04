@@ -5104,6 +5104,79 @@ final class MessageDTO_Tests: XCTestCase {
             XCTAssertFalse(earlier.addingTimeInterval(0.000_000_238).isLaterAtServerPrecision(than: earlier), "\(microseconds)")
         }
     }
+
+    // MARK: - Marks
+
+    func test_saveMessage_withOwnReactionsSync_savesMarks() throws {
+        let cid: ChannelId = .unique
+        let messageId: MessageId = .unique
+        let playedAt = Date(timeIntervalSince1970: 100)
+        let payload: MessagePayload = .dummy(
+            messageId: messageId,
+            cid: cid,
+            markGroups: ["played": MarkGroupResponse(count: 3, latestBy: [MessageMarkerResponse(createdAt: playedAt, userId: "u1")])],
+            ownMarks: [OwnMarkResponse(createdAt: playedAt, type: "played")]
+        )
+
+        try saveMessage(payload, cid: cid, syncOwnReactions: true)
+
+        let message = try XCTUnwrap(database.viewContext.message(id: messageId)?.asModel())
+        XCTAssertEqual(
+            message.markGroups,
+            [.played: MessageMarkGroup(count: 3, latestMarkers: [MessageMarker(userId: "u1", createdAt: playedAt)])]
+        )
+        XCTAssertEqual(message.currentUserMarks, [.played])
+    }
+
+    func test_saveMessage_withoutOwnReactionsSync_keepsMarks() throws {
+        let cid: ChannelId = .unique
+        let messageId: MessageId = .unique
+        let markedPayload: MessagePayload = .dummy(
+            messageId: messageId,
+            cid: cid,
+            markGroups: ["played": MarkGroupResponse(count: 1, latestBy: [MessageMarkerResponse(createdAt: .unique, userId: "u1")])],
+            ownMarks: [OwnMarkResponse(createdAt: .unique, type: "played")]
+        )
+        try saveMessage(markedPayload, cid: cid, syncOwnReactions: true)
+
+        try saveMessage(.dummy(messageId: messageId, cid: cid), cid: cid, syncOwnReactions: false)
+
+        let message = try XCTUnwrap(database.viewContext.message(id: messageId)?.asModel())
+        XCTAssertEqual(message.markGroups[.played]?.count, 1)
+        XCTAssertEqual(message.currentUserMarks, [.played])
+    }
+
+    func test_addMarker_addsEachUserOnce() throws {
+        let cid: ChannelId = .unique
+        let messageId: MessageId = .unique
+        try saveMessage(.dummy(messageId: messageId, cid: cid), cid: cid, syncOwnReactions: true)
+        let first = MessageMarker(userId: "u1", createdAt: Date(timeIntervalSince1970: 1))
+        let second = MessageMarker(userId: "u2", createdAt: Date(timeIntervalSince1970: 2))
+
+        try database.writeSynchronously { session in
+            let dto = try XCTUnwrap(session.message(id: messageId))
+            dto.addMarker(first, type: .played)
+            dto.addMarker(second, type: .played)
+            dto.addMarker(first, type: .played)
+        }
+
+        let message = try XCTUnwrap(database.viewContext.message(id: messageId)?.asModel())
+        XCTAssertEqual(message.markGroups, [.played: MessageMarkGroup(count: 2, latestMarkers: [second, first])])
+    }
+
+    func test_addOwnMark_addsTypeOnce() throws {
+        let cid: ChannelId = .unique
+        let messageId: MessageId = .unique
+        try saveMessage(.dummy(messageId: messageId, cid: cid), cid: cid, syncOwnReactions: true)
+
+        try database.writeSynchronously { session in
+            let dto = try XCTUnwrap(session.message(id: messageId))
+            dto.addOwnMark(type: .played)
+            dto.addOwnMark(type: .played)
+        }
+
+        XCTAssertEqual(database.viewContext.message(id: messageId)?.ownMarkTypes, ["played"])
+    }
 }
 
 private extension MessageDTO_Tests {
@@ -5134,5 +5207,12 @@ private extension MessageDTO_Tests {
         }
 
         return try XCTUnwrap(database.viewContext.message(id: messageId))
+    }
+
+    func saveMessage(_ payload: MessagePayload, cid: ChannelId, syncOwnReactions: Bool) throws {
+        try database.writeSynchronously { session in
+            let channel = try session.saveChannel(payload: .dummy(channel: .dummy(cid: cid)))
+            try session.saveMessage(payload: payload, channelDTO: channel, syncOwnReactions: syncOwnReactions, cache: nil)
+        }
     }
 }

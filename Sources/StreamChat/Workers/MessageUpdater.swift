@@ -1071,6 +1071,54 @@ class MessageUpdater: Worker, @unchecked Sendable {
         })
     }
 
+    func addMark(
+        _ type: MessageMarkType,
+        messageId: MessageId,
+        completion: (@Sendable (Error?) -> Void)? = nil
+    ) {
+        let endpoint: Endpoint<CreateMessageMarkResponse> = .createMessageMark(
+            id: messageId,
+            createMessageMarkRequest: CreateMessageMarkRequest(type: type.rawValue)
+        )
+        apiClient.request(endpoint: endpoint) { result in
+            switch result {
+            case let .success(response):
+                self.database.write { session in
+                    guard
+                        let currentUserId = session.currentUser?.user.id,
+                        response.mark.userId == currentUserId
+                    else { return }
+                    session.message(id: messageId)?.addOwnMark(type: type)
+                } completion: { error in
+                    completion?(error)
+                }
+            case let .failure(error):
+                completion?(error)
+            }
+        }
+    }
+
+    func loadMarks(
+        messageId: MessageId,
+        type: MessageMarkType?,
+        limit: Int?,
+        next: String?,
+        completion: @escaping (@Sendable (Result<MessageMarksPage, Error>) -> Void)
+    ) {
+        let request = QueryMessageMarksRequest(
+            filter: type.map { QueryMessageMarksFilter(type: $0.rawValue) },
+            limit: limit,
+            next: next
+        )
+        let endpoint: Endpoint<QueryMessageMarksResponse> = .queryMessageMarks(
+            id: messageId,
+            queryMessageMarksRequest: request
+        )
+        apiClient.request(endpoint: endpoint) { result in
+            completion(result.map { $0.asModel() })
+        }
+    }
+
     func markThreadRead(
         cid: ChannelId,
         threadId: MessageId,
@@ -1469,6 +1517,27 @@ extension MessageUpdater {
     func translate(messageId: MessageId, to language: TranslationLanguage) async throws -> ChatMessage {
         try await withCheckedThrowingContinuation { continuation in
             translate(messageId: messageId, to: language) { result in
+                continuation.resume(with: result)
+            }
+        }
+    }
+
+    func addMark(_ type: MessageMarkType, messageId: MessageId) async throws {
+        try await withCheckedThrowingContinuation { continuation in
+            addMark(type, messageId: messageId) { error in
+                continuation.resume(with: error)
+            }
+        }
+    }
+
+    func loadMarks(
+        messageId: MessageId,
+        type: MessageMarkType?,
+        limit: Int?,
+        next: String?
+    ) async throws -> MessageMarksPage {
+        try await withCheckedThrowingContinuation { continuation in
+            loadMarks(messageId: messageId, type: type, limit: limit, next: next) { result in
                 continuation.resume(with: result)
             }
         }

@@ -66,6 +66,8 @@ public final class ChannelCapability: RawRepresentable, Codable, Hashable, Senda
     public static let sendLinks = ChannelCapability(rawValue: "send-links")
     /// Ability to send a message.
     public static let sendMessage = ChannelCapability(rawValue: "send-message")
+    /// Ability to send a message mark, for example played on a voice note.
+    public static let sendMessageMark = ChannelCapability(rawValue: "send-message-mark")
     /// Ability to send a poll.
     public static let sendPoll = ChannelCapability(rawValue: "send-poll")
     /// Ability to send reactions.

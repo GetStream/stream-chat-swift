@@ -152,7 +152,11 @@ extension MessageResponse {
                     notificationsMuted: $0.notificationsMuted,
                     extraData: $0.custom ?? [:]
                 )
-            }
+            },
+            markGroups: (markGroups ?? [:])
+                .compactMapValues { $0?.asModel() }
+                .mapKeys { MessageMarkType(rawValue: $0) },
+            currentUserMarks: Set((ownMarks ?? []).map { MessageMarkType(rawValue: $0.type) })
         )
     }
 }

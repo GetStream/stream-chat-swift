@@ -1864,6 +1864,37 @@ final class Chat_Tests: XCTestCase {
         XCTAssertEqual(messageId, env.messageUpdaterMock.translate_messageId)
         XCTAssertEqual(language, env.messageUpdaterMock.translate_language)
     }
+
+    // MARK: - Message Marks
+
+    func test_markPlayed_whenMessageUpdaterSucceeds_thenMarkPlayedSucceeds() async throws {
+        let messageId: MessageId = .unique
+        env.messageUpdaterMock.addMark_completion_result = .success(())
+        try await chat.markPlayed(messageId: messageId)
+        XCTAssertEqual(messageId, env.messageUpdaterMock.addMark_messageId)
+        XCTAssertEqual(.played, env.messageUpdaterMock.addMark_type)
+    }
+
+    func test_markPlayed_whenMessageUpdaterFails_thenMarkPlayedFails() async throws {
+        env.messageUpdaterMock.addMark_completion_result = .failure(expectedTestError)
+        await XCTAssertAsyncFailure(try await chat.markPlayed(messageId: .unique), expectedTestError)
+    }
+
+    func test_loadMarks_whenMessageUpdaterSucceeds_thenReturnsPage() async throws {
+        let messageId: MessageId = .unique
+        env.messageUpdaterMock.loadMarks_completion_result = .success(MessageMarksPage(marks: [], next: "next-page"))
+        let page = try await chat.loadMarks(for: messageId, type: .played, limit: 5, next: "cursor")
+        XCTAssertEqual("next-page", page.next)
+        XCTAssertEqual(messageId, env.messageUpdaterMock.loadMarks_messageId)
+        XCTAssertEqual(.played, env.messageUpdaterMock.loadMarks_type)
+        XCTAssertEqual(5, env.messageUpdaterMock.loadMarks_limit)
+        XCTAssertEqual("cursor", env.messageUpdaterMock.loadMarks_next)
+    }
+
+    func test_loadMarks_whenMessageUpdaterFails_thenLoadMarksFails() async throws {
+        env.messageUpdaterMock.loadMarks_completion_result = .failure(expectedTestError)
+        await XCTAssertAsyncFailure(_ = try await chat.loadMarks(for: .unique), expectedTestError)
+    }
     
     // MARK: - Muting or Hiding the Channel
     

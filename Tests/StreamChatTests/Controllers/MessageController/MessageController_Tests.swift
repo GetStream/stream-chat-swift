@@ -2412,6 +2412,62 @@ final class MessageController_Tests: XCTestCase {
         AssertAsync.staysTrue(weakController() != nil)
     }
 
+    // MARK: - Marks
+
+    func test_markPlayed_callsUpdater_withCorrectValues() {
+        controller.markPlayed()
+
+        XCTAssertEqual(env.messageUpdater.addMark_messageId, controller.messageId)
+        XCTAssertEqual(env.messageUpdater.addMark_type, .played)
+    }
+
+    func test_markPlayed_propagatesError() {
+        let exp = expectation(description: "mark played completion")
+        let updaterError = TestError()
+        controller.markPlayed { error in
+            XCTAssertEqual(error as? TestError, updaterError)
+            exp.fulfill()
+        }
+
+        env.messageUpdater.addMark_completion?(updaterError)
+
+        wait(for: [exp], timeout: defaultTimeout)
+    }
+
+    func test_markPlayed_whenSuccess() {
+        let exp = expectation(description: "mark played completion")
+        controller.markPlayed { error in
+            XCTAssertNil(error)
+            exp.fulfill()
+        }
+
+        env.messageUpdater.addMark_completion?(nil)
+
+        wait(for: [exp], timeout: defaultTimeout)
+    }
+
+    func test_loadMarks_callsUpdater_withCorrectValues() {
+        controller.loadMarks(type: .played, limit: 5, next: "cursor") { _ in }
+
+        XCTAssertEqual(env.messageUpdater.loadMarks_messageId, controller.messageId)
+        XCTAssertEqual(env.messageUpdater.loadMarks_type, .played)
+        XCTAssertEqual(env.messageUpdater.loadMarks_limit, 5)
+        XCTAssertEqual(env.messageUpdater.loadMarks_next, "cursor")
+    }
+
+    func test_loadMarks_propagatesResult() {
+        let exp = expectation(description: "load marks completion")
+        let page = MessageMarksPage(marks: [], next: "next-page")
+        controller.loadMarks { result in
+            XCTAssertEqual(result.value?.next, "next-page")
+            exp.fulfill()
+        }
+
+        env.messageUpdater.loadMarks_completion?(.success(page))
+
+        wait(for: [exp], timeout: defaultTimeout)
+    }
+
     // MARK: - Mark thread read
 
     func test_markThreadRead_whenSuccess() {

@@ -60,6 +60,8 @@ public extension ChatMessage {
         sharedLocation: SharedLocation? = nil,
         member: ChatMemberInfo? = nil,
         deletedForMe: Bool = false,
+        markGroups: [MessageMarkType: MessageMarkGroup] = [:],
+        currentUserMarks: Set<MessageMarkType> = [],
         // Kept for source compatibility with existing call sites; prefer `member`.
         channelRole: MemberRole? = nil
     ) -> Self {
@@ -111,7 +113,9 @@ public extension ChatMessage {
             draftReply: draftReply,
             reminder: reminder,
             sharedLocation: sharedLocation,
-            member: member ?? channelRole.map { ChatMemberInfo(channelRole: $0) }
+            member: member ?? channelRole.map { ChatMemberInfo(channelRole: $0) },
+            markGroups: markGroups,
+            currentUserMarks: currentUserMarks
         )
     }
 }

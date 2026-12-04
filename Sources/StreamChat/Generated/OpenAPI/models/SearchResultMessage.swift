@@ -19,6 +19,7 @@ final class SearchResultMessage: Sendable, Decodable {
     let i18n: [String: String]?
     let id: String
     let latestReactions: [MessageReactionPayload]
+    let markGroups: [String: MarkGroupResponse?]?
     let member: MemberInfoPayload?
     let mentionedChannel: Bool
     let mentionedChannelMembers: [String: MemberInfoPayload]?
@@ -29,6 +30,7 @@ final class SearchResultMessage: Sendable, Decodable {
     let mentionedUsers: [UserPayload]
     let messageTextUpdatedAt: Date?
     let moderation: MessageModerationDetailsPayload?
+    let ownMarks: [OwnMarkResponse]?
     let ownReactions: [MessageReactionPayload]
     let parentId: String?
     let pinExpires: Date?
@@ -72,6 +74,7 @@ final class SearchResultMessage: Sendable, Decodable {
         i18n: [String: String]? = nil,
         id: String,
         latestReactions: [MessageReactionPayload],
+        markGroups: [String: MarkGroupResponse?]? = nil,
         member: MemberInfoPayload? = nil,
         mentionedChannel: Bool,
         mentionedChannelMembers: [String: MemberInfoPayload]? = nil,
@@ -82,6 +85,7 @@ final class SearchResultMessage: Sendable, Decodable {
         mentionedUsers: [UserPayload],
         messageTextUpdatedAt: Date? = nil,
         moderation: MessageModerationDetailsPayload? = nil,
+        ownMarks: [OwnMarkResponse]? = nil,
         ownReactions: [MessageReactionPayload],
         parentId: String? = nil,
         pinExpires: Date? = nil,
@@ -121,6 +125,7 @@ final class SearchResultMessage: Sendable, Decodable {
         self.i18n = i18n
         self.id = id
         self.latestReactions = latestReactions
+        self.markGroups = markGroups
         self.member = member
         self.mentionedChannel = mentionedChannel
         self.mentionedChannelMembers = mentionedChannelMembers
@@ -131,6 +136,7 @@ final class SearchResultMessage: Sendable, Decodable {
         self.mentionedUsers = mentionedUsers
         self.messageTextUpdatedAt = messageTextUpdatedAt
         self.moderation = moderation
+        self.ownMarks = ownMarks
         self.ownReactions = ownReactions
         self.parentId = parentId
         self.pinExpires = pinExpires
@@ -179,6 +185,10 @@ final class SearchResultMessage: Sendable, Decodable {
             [MessageReactionPayload].self,
             forKey: .latestReactions
         )
+        self.markGroups = try container.decodeIfPresent(
+            [String: MarkGroupResponse?].self,
+            forKey: .markGroups
+        )
         self.member = try container.decodeIfPresent(MemberInfoPayload.self, forKey: .member)
         self.mentionedChannel = try container.decode(Bool.self, forKey: .mentionedChannel)
         self.mentionedChannelMembers = try container.decodeIfPresent(
@@ -210,6 +220,7 @@ final class SearchResultMessage: Sendable, Decodable {
             MessageModerationDetailsPayload.self,
             forKey: .moderation
         )
+        self.ownMarks = try container.decodeIfPresent([OwnMarkResponse].self, forKey: .ownMarks)
         self.ownReactions = try container.decodeArrayIgnoringFailures(
             [MessageReactionPayload].self,
             forKey: .ownReactions
