@@ -3,7 +3,7 @@ description: 'Cache Ruby dependencies'
 inputs:
   ruby-version:
     description: 'Ruby version on both GitHub-hosted and self-hosted runners'
-    default: '3.3.14'
+    default: '3.1.7'
 runs:
   using: "composite"
   steps:
