@@ -30,10 +30,10 @@ jobs:
   deploy:
     runs-on: { group: scaleway-macos }
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Generate bot token
       id: bot-token
-      uses: actions/create-github-app-token@v3
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
       with:
         client-id: ${{ vars.IOS_RELEASE_BOT_CLIENT_ID }}
         private-key: ${{ secrets.IOS_RELEASE_BOT_PRIVATE_KEY }}
@@ -50,7 +50,7 @@ jobs:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         GITHUB_PR_NUM: ${{ github.event.number }}
       run: bundle exec fastlane uikit_testflight_build configuration:"${{ github.event.inputs.release }}"
-    - uses: slackapi/slack-github-action@v4
+    - uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
       if: failure()
       with:
         webhook: ${{ secrets.SLACK_WEBHOOK_IOS_BOTS }}
