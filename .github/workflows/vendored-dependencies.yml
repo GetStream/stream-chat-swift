@@ -1,0 +1,21 @@
+name: Vendored Dependencies
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  submit:
+    name: Submit
+    runs-on: { group: github-public-amd64 }
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - run: ./Scripts/vendoredDependencies.sh | gh api --method POST "repos/$GITHUB_REPOSITORY/dependency-graph/snapshots" --input -
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

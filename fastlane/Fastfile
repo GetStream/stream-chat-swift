@@ -10,6 +10,7 @@ import 'Allurefile'
 
 xcode_version = ENV['XCODE_VERSION'] || '26.6'
 xcode_project = 'StreamChat.xcodeproj'
+package_resolved = "#{xcode_project}/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
 sdk_names = ['StreamChat', 'StreamChatUI', 'StreamChatCommonUI', 'StreamChatAI', 'StreamChatA2UI', 'StreamChatOpenUI']
 github_repo = ENV['GITHUB_REPOSITORY'] || 'GetStream/stream-chat-swift'
 stress_tests_cycles = 50
@@ -938,11 +939,11 @@ end
 lane :impact_analysis do
   {
     e2e: {
-      sources: ['Sources', 'DemoApp', 'StreamChatUITestsAppUITests', 'StreamChatUITestsApp', 'TestTools/StreamChatTestMockServer', 'Package.swift'],
+      sources: ['Sources', 'DemoApp', 'StreamChatUITestsAppUITests', 'StreamChatUITestsApp', 'TestTools/StreamChatTestMockServer', 'Package.swift', package_resolved],
       checks: ['Test E2E UI (Debug) Result']
     },
     llc: {
-      sources: ['Sources/StreamChat', 'Tests/StreamChatTests', 'Tests/Shared', 'TestTools/StreamChatTestTools', 'Package.swift'],
+      sources: ['Sources/StreamChat', 'Tests/StreamChatTests', 'Tests/Shared', 'TestTools/StreamChatTestTools', 'Package.swift', package_resolved],
       checks: ['Test LLC (Debug)', 'Build SDKs (Old Xcode)']
     },
     tvos: {
@@ -950,23 +951,23 @@ lane :impact_analysis do
       checks: ['Build LLC (tvOS)']
     },
     ui: {
-      sources: ['Sources', 'Tests/StreamChatUITests', 'Tests/Shared', 'Package.swift'],
+      sources: ['Sources', 'Tests/StreamChatUITests', 'Tests/Shared', 'Package.swift', package_resolved],
       checks: ['Test UI (Debug)', 'Build SDKs (Old Xcode)']
     },
     common_ui: {
-      sources: ['Sources', 'Tests/StreamChatCommonUITests', 'Tests/Shared', 'Package.swift'],
+      sources: ['Sources', 'Tests/StreamChatCommonUITests', 'Tests/Shared', 'Package.swift', package_resolved],
       checks: ['Test Common UI (Debug)', 'Build SDKs (Old Xcode)']
     },
     ai: {
-      sources: ['Sources/StreamChatAI', 'Tests/StreamChatAITests', 'Package.swift'],
+      sources: ['Sources/StreamChatAI', 'Tests/StreamChatAITests', 'Package.swift', package_resolved],
       checks: ['Test AI (Debug)', 'Build SDKs (Old Xcode)']
     },
     a2ui: {
-      sources: ['Sources/StreamChatAI', 'Sources/StreamChatA2UI', 'Tests/StreamChatA2UITests', 'Package.swift'],
+      sources: ['Sources/StreamChatAI', 'Sources/StreamChatA2UI', 'Tests/StreamChatA2UITests', 'Package.swift', package_resolved],
       checks: ['Test A2UI (Debug)', 'Build SDKs (Old Xcode)']
     },
     openui: {
-      sources: ['Sources/StreamChatAI', 'Sources/StreamChatOpenUI', 'Tests/StreamChatOpenUITests', 'Package.swift'],
+      sources: ['Sources/StreamChatAI', 'Sources/StreamChatOpenUI', 'Tests/StreamChatOpenUITests', 'Package.swift', package_resolved],
       checks: ['Test OpenUI (Debug)', 'Build SDKs (Old Xcode)']
     },
     sample_apps: {
@@ -1026,6 +1027,33 @@ lane :copyright do
   pr_create(
     title: '[CI] Update Copyright',
     head_branch: "ci/update-copyright-#{Time.now.to_i}"
+  )
+end
+
+desc 'Updates the packages pinned in the Xcode project to the newest versions their requirements allow'
+lane :update_package_resolved do
+  head_branch_prefix = 'ci/update-package-resolved-'
+  if is_ci
+    pulls = github_api(api_bearer: ENV.fetch('GITHUB_TOKEN'), path: "/repos/#{github_repo}/pulls?state=open&per_page=100")[:json]
+    if pulls.any? { |pull| pull['head']['ref'].start_with?(head_branch_prefix) }
+      UI.important('A pull request that updates Package.resolved is already open.')
+      next
+    end
+  end
+
+  # Empty directories, so that no cached checkout hides a new release.
+  Dir.mktmpdir do |dir|
+    Dir.chdir('..') do
+      FileUtils.rm_f(package_resolved)
+      sh("xcodebuild -resolvePackageDependencies -project #{xcode_project} -clonedSourcePackagesDirPath #{dir}/sources -packageCachePath #{dir}/cache")
+    end
+  end
+  next unless is_ci
+
+  pr_create(
+    title: '[CI] Update Package.resolved',
+    head_branch: "#{head_branch_prefix}#{Time.now.to_i}",
+    git_add: package_resolved
   )
 end
 

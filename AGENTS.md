@@ -25,7 +25,7 @@ Agents should prioritize backwards compatibility, API stability, and high test c
 - Formatting: SwiftFormat (v0.58.2) — config in `.swiftformat`
 - Code generation: SwiftGen (v6.5.1) — generates `L10n.swift` for localization strings
 - Git hooks: lefthook (`lefthook.yml`) — runs SwiftLint fix + SwiftFormat on pre-commit, SwiftLint strict on pre-push
-- Tool versions are pinned in `Githubfile`
+- Tool versions are pinned in `Githubfile`, each with the SHA-256 of its download, which `Scripts/bootstrap.sh` verifies. When changing a version, update its checksums too (`shasum -a 256 <file>`)
 
 ### Dependencies
 
