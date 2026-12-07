@@ -4,6 +4,11 @@
 "composer.photos_failed.message" = "Some photos couldn't be loaded. If they're in iCloud, check your internet connection and try again.";
 "composer.editing" = "Editing message";
 "composer.button.cancel_editing" = "Cancel editing";
+"composer.button.add_attachments" = "Add attachments";
+"composer.button.send" = "Send";
+"composer.button.stop_generating" = "Stop generating";
+"composer.button.start_dictation" = "Dictate";
+"composer.button.stop_dictation" = "Stop dictation";
 "streaming.code_block.language_fallback" = "plain text";
 "streaming.image_link" = "Image: %@";
 "conversation.button.scroll_to_latest" = "Scroll to latest";
