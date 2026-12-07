@@ -6,19 +6,22 @@ bootstrap:
 generate:
 	sourcery --config Sources/StreamChat/.sourcery.yml
 
+# Versions live in Scripts/vendored-dependencies.json, which each update target writes.
+vendored_version = $(shell jq -r '.["$(1)"].version' Scripts/vendored-dependencies.json)
+
 update_dependencies:
 	echo "👉 Updating SwiftyGif"
-	make update_swiftygif version=5.4.2
+	make update_swiftygif version=$(call vendored_version,SwiftyGif)
 	echo "👉 Updating DifferenceKit"
-	make update_differencekit version=1.3.0
+	make update_differencekit version=$(call vendored_version,DifferenceKit)
 	echo "👉 Updating Splash"
-	make update_splash version=0.16.0
+	make update_splash version=$(call vendored_version,Splash)
 	echo "👉 Updating MarkdownUI"
-	make update_markdownui version=2.4.0
+	make update_markdownui version=$(call vendored_version,MarkdownUI)
 	echo "👉 Updating cmark-gfm"
-	make update_cmark version=0.29.0.gfm.14
+	make update_cmark version=$(call vendored_version,cmark-gfm)
 	echo "👉 Updating NetworkImage"
-	make update_networkimage version=6.0.1
+	make update_networkimage version=$(call vendored_version,NetworkImage)
 
 update_swiftygif: check_version_parameter
 	./Scripts/updateDependency.sh $(version) Dependencies/SwiftyGif Sources/StreamChatUI/StreamSwiftyGif SwiftyGif

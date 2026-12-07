@@ -49,8 +49,14 @@ fi
 OS="$(uname -s)"
 
 if [[ ${GITHUB_ACTIONS:-} == true && $OS != Linux ]] && ! command -v xcbeautify >/dev/null; then
-  puts "Install xcbeautify for Xcode test output"
-  CI=1 HOMEBREW_NO_AUTO_UPDATE=1 brew install xcbeautify
+  puts "Install xcbeautify v${XCBEAUTIFY_VERSION} for Xcode test output"
+  DOWNLOAD_URL="https://github.com/cpisciotta/xcbeautify/releases/download/${XCBEAUTIFY_VERSION}/xcbeautify-${XCBEAUTIFY_VERSION}-universal-apple-macosx.zip"
+  DOWNLOAD_PATH="/tmp/xcbeautify-${XCBEAUTIFY_VERSION}.zip"
+  wget "$DOWNLOAD_URL" -O "$DOWNLOAD_PATH"
+  shasum -a 256 -c - <<< "$XCBEAUTIFY_SHA256  $DOWNLOAD_PATH"
+  unzip -o "$DOWNLOAD_PATH" -d "/tmp/xcbeautify-${XCBEAUTIFY_VERSION}"
+  sudo install -m 755 "/tmp/xcbeautify-${XCBEAUTIFY_VERSION}/release/xcbeautify" /usr/local/bin/xcbeautify
+  xcbeautify --version
 fi
 
 # Linux runners only lint the code. SwiftGen and Sourcery have no Linux build.
@@ -59,6 +65,7 @@ if [[ $OS == Linux && ${SKIP_SWIFT_BOOTSTRAP:-} != true ]]; then
   DOWNLOAD_URL="https://github.com/realm/SwiftLint/releases/download/${SWIFT_LINT_VERSION}/swiftlint_linux.zip"
   DOWNLOAD_PATH="/tmp/swiftlint-${SWIFT_LINT_VERSION}.zip"
   wget "$DOWNLOAD_URL" -O "$DOWNLOAD_PATH"
+  shasum -a 256 -c - <<< "$SWIFT_LINT_LINUX_SHA256  $DOWNLOAD_PATH"
   unzip -o "$DOWNLOAD_PATH" -d "/tmp/swiftlint-${SWIFT_LINT_VERSION}"
   sudo install -m 755 "/tmp/swiftlint-${SWIFT_LINT_VERSION}/swiftlint" /usr/local/bin/swiftlint
   swiftlint version
@@ -67,6 +74,7 @@ if [[ $OS == Linux && ${SKIP_SWIFT_BOOTSTRAP:-} != true ]]; then
   DOWNLOAD_URL="https://github.com/nicklockwood/SwiftFormat/releases/download/${SWIFT_FORMAT_VERSION}/swiftformat_linux.zip"
   DOWNLOAD_PATH="/tmp/swiftformat-${SWIFT_FORMAT_VERSION}.zip"
   wget "$DOWNLOAD_URL" -O "$DOWNLOAD_PATH"
+  shasum -a 256 -c - <<< "$SWIFT_FORMAT_LINUX_SHA256  $DOWNLOAD_PATH"
   unzip -o "$DOWNLOAD_PATH" -d "/tmp/swiftformat-${SWIFT_FORMAT_VERSION}"
   sudo install -m 755 "/tmp/swiftformat-${SWIFT_FORMAT_VERSION}/swiftformat_linux" /usr/local/bin/swiftformat
   swiftformat --version
@@ -78,6 +86,7 @@ if [[ $OS != Linux && ${SKIP_SWIFT_BOOTSTRAP:-} != true ]]; then
     DOWNLOAD_URL="https://github.com/realm/SwiftLint/releases/download/${SWIFT_LINT_VERSION}/SwiftLint.pkg"
     DOWNLOAD_PATH="/tmp/SwiftLint-${SWIFT_LINT_VERSION}.pkg"
     wget "$DOWNLOAD_URL" -O "$DOWNLOAD_PATH"
+    shasum -a 256 -c - <<< "$SWIFT_LINT_SHA256  $DOWNLOAD_PATH"
     sudo installer -pkg "$DOWNLOAD_PATH" -target /
     swiftlint version
   fi
@@ -91,6 +100,7 @@ if [[ $OS != Linux && ${SKIP_SWIFT_BOOTSTRAP:-} != true ]]; then
       brew uninstall swiftformat
     fi
     wget "$DOWNLOAD_URL" -O "$DOWNLOAD_PATH"
+    shasum -a 256 -c - <<< "$SWIFT_FORMAT_SHA256  $DOWNLOAD_PATH"
     unzip -o "$DOWNLOAD_PATH" -d "/tmp/swiftformat-${SWIFT_FORMAT_VERSION}"
     sudo mv "/tmp/swiftformat-${SWIFT_FORMAT_VERSION}/swiftformat" "$BIN_PATH"
     sudo chmod +x "$BIN_PATH"
@@ -104,6 +114,7 @@ if [[ $OS != Linux && ${SKIP_SWIFT_BOOTSTRAP:-} != true ]]; then
     INSTALL_DIR="/usr/local/lib/swiftgen"
     BIN_PATH="/usr/local/bin/swiftgen"
     wget "$DOWNLOAD_URL" -O "$DOWNLOAD_PATH"
+    shasum -a 256 -c - <<< "$SWIFT_GEN_SHA256  $DOWNLOAD_PATH"
     sudo rm -rf "$INSTALL_DIR"
     sudo install -d -m 755 /usr/local/lib "$INSTALL_DIR"
     sudo unzip -o "$DOWNLOAD_PATH" -d "$INSTALL_DIR"
@@ -120,6 +131,7 @@ if [[ $OS != Linux && ${SKIP_SWIFT_BOOTSTRAP:-} != true ]]; then
     INSTALL_DIR="/usr/local/lib/sourcery"
     BIN_PATH="/usr/local/bin/sourcery"
     wget "$DOWNLOAD_URL" -O "$DOWNLOAD_PATH"
+    shasum -a 256 -c - <<< "$SOURCERY_SHA256  $DOWNLOAD_PATH"
     sudo rm -rf "$INSTALL_DIR"
     sudo install -d -m 755 /usr/local/lib "$INSTALL_DIR"
     sudo unzip -o "$DOWNLOAD_PATH" -d "$INSTALL_DIR"
@@ -140,9 +152,11 @@ if [[ ${INSTALL_SONAR-default} == true ]]; then
   else
     puts "Install sonar scanner v${SONAR_VERSION}"
     SONAR_PLATFORM="macosx-x64"
-    if [[ $OS == Linux ]]; then SONAR_PLATFORM="linux-x64"; fi
+    SONAR_CHECKSUM="$SONAR_SHA256"
+    if [[ $OS == Linux ]]; then SONAR_PLATFORM="linux-x64"; SONAR_CHECKSUM="$SONAR_LINUX_SHA256"; fi
     DOWNLOAD_URL="https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-${SONAR_VERSION}-${SONAR_PLATFORM}.zip"
     wget "${DOWNLOAD_URL}" -O ./fastlane/sonar.zip
+    shasum -a 256 -c - <<< "$SONAR_CHECKSUM  ./fastlane/sonar.zip"
     cd fastlane
     unzip sonar.zip
     rm sonar.zip
@@ -163,6 +177,7 @@ if [[ ${INSTALL_ALLURE-default} == true ]]; then
     puts "Install allurectl v${ALLURECTL_VERSION}"
     DOWNLOAD_URL="https://github.com/allure-framework/allurectl/releases/download/${ALLURECTL_VERSION}/allurectl_darwin_amd64"
     wget "${DOWNLOAD_URL}" -O ./fastlane/allurectl
+    shasum -a 256 -c - <<< "$ALLURECTL_SHA256  ./fastlane/allurectl"
     chmod +x ./fastlane/allurectl
   fi
 
@@ -182,6 +197,7 @@ if [[ ${INSTALL_YEETD-default} == true ]]; then
     PACKAGE="yeetd-normal.pkg"
     puts "Install yeetd v${YEETD_VERSION}"
     wget "https://github.com/biscuitehh/yeetd/releases/download/${YEETD_VERSION}/${PACKAGE}" -O "${PACKAGE}"
+    shasum -a 256 -c - <<< "$YEETD_SHA256  ${PACKAGE}"
     sudo installer -pkg ${PACKAGE} -target /
   fi
   if ! pgrep -x yeetd >/dev/null; then
@@ -191,9 +207,20 @@ if [[ ${INSTALL_YEETD-default} == true ]]; then
 fi
 
 if [[ ${INSTALL_GCLOUD-default} == true ]]; then
-  if [[ ${RUNNER_ENVIRONMENT:-} != self-hosted ]] || ! command -v gcloud >/dev/null; then
-    puts "Install gcloud"
-    CI=1 HOMEBREW_NO_AUTO_UPDATE=1 brew install --cask google-cloud-sdk
+  if ! reuse_version gcloud "$GCLOUD_VERSION" gcloud --version; then
+    puts "Install gcloud v${GCLOUD_VERSION}"
+    # The Apple silicon build: every runner that needs gcloud is arm64.
+    DOWNLOAD_URL="https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-${GCLOUD_VERSION}-darwin-arm.tar.gz"
+    wget "$DOWNLOAD_URL" -O ./fastlane/gcloud.tar.gz
+    shasum -a 256 -c - <<< "$GCLOUD_SHA256  ./fastlane/gcloud.tar.gz"
+    rm -rf ./fastlane/google-cloud-sdk
+    tar -xzf ./fastlane/gcloud.tar.gz -C ./fastlane
+    rm ./fastlane/gcloud.tar.gz
+    export PATH="$PWD/fastlane/google-cloud-sdk/bin:$PATH"
+    if [[ -n ${GITHUB_PATH:-} ]]; then
+      echo "$PWD/fastlane/google-cloud-sdk/bin" >> "$GITHUB_PATH"
+    fi
+    gcloud --version
   fi
 
   # Editor access required: https://console.cloud.google.com/iam-admin/iam
@@ -207,6 +234,7 @@ if [[ ${INSTALL_IPSW-default} == true ]] && ! reuse_version ipsw "$IPSW_VERSION"
   puts "Install ipsw v${IPSW_VERSION}"
   FILE="ipsw_${IPSW_VERSION}_macOS_universal.tar.gz"
   wget "https://github.com/blacktop/ipsw/releases/download/v${IPSW_VERSION}/${FILE}" -O "${FILE}"
+  shasum -a 256 -c - <<< "$IPSW_SHA256  ${FILE}"
   tar -xzf "$FILE"
   chmod +x ipsw
   sudo mv ipsw /usr/local/bin/
