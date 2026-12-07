@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### 🐞 Fixed
 - Fix scheduled messages going out of sync with the server [#4426](https://github.com/GetStream/stream-chat-swift/pull/4426)
 - Fix rescheduling and editing a scheduled message the server failed to send, by scheduling it again as a new message with a new id [#4431](https://github.com/GetStream/stream-chat-swift/pull/4431)
+- Fix a scheduled message sent now moving to the top of the list without a sending status [#4453](https://github.com/GetStream/stream-chat-swift/pull/4453)
 ### 🔄 Changed
 - Change the default of `ChannelQuery.includeScheduledMessages` to `true` [#4453](https://github.com/GetStream/stream-chat-swift/pull/4453)
 
