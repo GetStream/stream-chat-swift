@@ -16,7 +16,7 @@ Composite actions use the equivalent `runner.environment` context.
 ## Reuse the image
 
 - Ruby setup uses `ruby/setup-ruby` on every runner. The image has no Ruby
-  runtimes or gem bundle, so self-hosted jobs download Ruby 3.1.7 like
+  runtimes or gem bundle, so self-hosted jobs download Ruby 3.3.14 like
   GitHub-hosted jobs.
 - SPM setup links `spm_cache` to `SPM_CACHE_PATH` when that directory exists.
   Otherwise, it creates an empty checkout-local cache. It does not replace

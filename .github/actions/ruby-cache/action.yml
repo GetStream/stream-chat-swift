@@ -1,13 +1,9 @@
 name: 'Ruby Cache'
 description: 'Cache Ruby dependencies'
-inputs:
-  ruby-version:
-    description: 'Ruby version on both GitHub-hosted and self-hosted runners'
-    default: '3.1.7'
 runs:
   using: "composite"
   steps:
-    - uses: ruby/setup-ruby@v1
+    - uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
       with:
-        ruby-version: ${{ inputs.ruby-version }}
+        ruby-version: 3.3.14
         bundler-cache: true
