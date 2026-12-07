@@ -20,16 +20,18 @@ public struct ScheduledMessageStatus: RawRepresentable, Hashable, Sendable, Expr
     }
 
     /// The latest changes are not on the server yet: the attachments are uploading, the device is offline,
-    /// or the changes are being sent to schedule, edit, reschedule or send now the message.
+    /// or the changes are being sent to schedule, edit or reschedule the message. A message sent now with such
+    /// changes is `preparingToSchedule` until they are on the server.
     public static let preparingToSchedule: Self = "preparing_to_schedule"
 
     /// The server has the latest changes and sends the message at `scheduledAt`.
     public static let scheduled: Self = "scheduled"
 
-    /// The server started sending the message to the channel, at its scheduled date or after a send now,
-    /// including while it retries a failed attempt.
+    /// The message is being sent to the channel: the server started sending it at its scheduled date, including
+    /// while it retries a failed attempt, or the message is sent now.
     ///
-    /// This happens on the server, not on the device: changes the device has not sent yet are `preparingToSchedule`.
+    /// A message sent now is `sending` from the time it is sent now, while the request is in flight and while the
+    /// server queues it. Its `scheduledAt` stays the date it was scheduled at.
     /// The message can no longer be edited, rescheduled or deleted, and it leaves the list once it is sent.
     public static let sending: Self = "sending"
 
@@ -45,9 +47,8 @@ extension ScheduledMessageStatus {
         case .sendingFailed, .syncingFailed:
             self = .failed
         default:
-            // Sending it now is a change the server does not have yet.
             if isPendingSendNow {
-                self = .preparingToSchedule
+                self = .sending
                 return
             }
             switch ScheduledMessageServerStatus(rawValue: serverStatus) {

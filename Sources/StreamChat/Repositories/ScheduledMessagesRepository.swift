@@ -227,8 +227,9 @@ final class ScheduledMessagesRepository: @unchecked Sendable {
     /// Sends the local changes of a scheduled message to the server: schedules a new one, updates an existing one, or,
     /// once they are on the server, sends it right away.
     ///
-    /// Called by the `MessageScheduler` once the attachments of the message are uploaded. Completes with `nil` when the
-    /// server sent it right away because its date passed while offline. Completes with
+    /// Called by the `MessageScheduler` once the attachments of the message are uploaded. A message sent now with
+    /// local changes is sent right away once its changes are on the server, and completes with the result of that.
+    /// Completes with `nil` when the server sent it right away because its date passed while offline. Completes with
     /// `ClientError.ScheduledMessageAlreadySent` or `ClientError.ScheduledMessageDoesNotExist` when it was already sent,
     /// or deleted on this or another device, and removes it locally.
     func sendPendingChanges(
@@ -237,8 +238,8 @@ final class ScheduledMessagesRepository: @unchecked Sendable {
         completion: @escaping @Sendable (Result<ScheduledMessage?, Error>) -> Void
     ) {
         enum Request {
-            case schedule(cid: ChannelId, request: SendMessageRequest)
-            case update(UpdateScheduledMessageRequest)
+            case schedule(cid: ChannelId, request: SendMessageRequest, sendsNowNext: Bool)
+            case update(UpdateScheduledMessageRequest, sendsNowNext: Bool)
             case sendNow
         }
 
@@ -251,18 +252,20 @@ final class ScheduledMessagesRepository: @unchecked Sendable {
             case .pendingSend:
                 message.localMessageState = .sending
                 let cid = try ChannelId(cid: dto.cid)
-                return .schedule(cid: cid, request: SendMessageRequest(
+                let request = SendMessageRequest(
                     message: message.asMessageRequest(),
                     scheduledAt: scheduledAt,
                     skipPush: message.skipPush
-                ))
+                )
+                return .schedule(cid: cid, request: request, sendsNowNext: dto.isPendingSendNow)
             case .pendingSync:
                 message.localMessageState = .syncing
                 // The backend ignores the id of the message.
-                return .update(UpdateScheduledMessageRequest(
+                let request = UpdateScheduledMessageRequest(
                     message: message.asMessageRequest(),
                     scheduledAt: dto.hasPendingScheduledAt ? scheduledAt : nil
-                ))
+                )
+                return .update(request, sendsNowNext: dto.isPendingSendNow)
             case nil where dto.isPendingSendNow:
                 return .sendNow
             default:
@@ -271,7 +274,8 @@ final class ScheduledMessagesRepository: @unchecked Sendable {
         }, completion: { [weak self] result in
             guard let self else { return }
             switch result {
-            case let .success(.schedule(cid, request)):
+            case let .success(.schedule(cid, request, sendsNowNext)):
+                let completion = sendingNow(id: id, after: sendsNowNext, didSendNow: didSendNow, completion: completion)
                 let endpoint: Endpoint<SendMessageResponsePayload> = .sendMessage(
                     type: cid.type.rawValue,
                     id: cid.id,
@@ -299,7 +303,8 @@ final class ScheduledMessagesRepository: @unchecked Sendable {
                         completion: completion
                     )
                 }
-            case let .success(.update(request)):
+            case let .success(.update(request, sendsNowNext)):
+                let completion = sendingNow(id: id, after: sendsNowNext, didSendNow: didSendNow, completion: completion)
                 let endpoint: Endpoint<UpdateScheduledMessageResponse> = .updateScheduledMessage(
                     id: id,
                     updateScheduledMessageRequest: request
@@ -325,6 +330,23 @@ final class ScheduledMessagesRepository: @unchecked Sendable {
 
     // MARK: - Helpers
 
+    // Sends the message now once its changes are on the server, and completes with the result of that.
+    private func sendingNow(
+        id: String,
+        after sendsNowNext: Bool,
+        didSendNow: (@Sendable (ScheduledMessageSentEvent) -> Void)?,
+        completion: @escaping @Sendable (Result<ScheduledMessage?, Error>) -> Void
+    ) -> @Sendable (Result<ScheduledMessage?, Error>) -> Void {
+        guard sendsNowNext else { return completion }
+        return { [weak self] result in
+            guard case .success(.some) = result, let self else {
+                completion(result)
+                return
+            }
+            sendPendingChanges(id: id, didSendNow: didSendNow, completion: completion)
+        }
+    }
+
     private func completeSendNow(
         id: String,
         with result: Result<ScheduledMessageResponse, Error>,
@@ -336,8 +358,13 @@ final class ScheduledMessagesRepository: @unchecked Sendable {
             return
         }
         database.write(converting: { session -> ScheduledMessage? in
-            session.scheduledMessage(id: id)?.isPendingSendNow = false
-            return try session.saveScheduledMessage(payload: payload).asModel()
+            let dto = try session.saveScheduledMessage(payload: payload)
+            // The server queues it and tells nothing until it is sent.
+            if ScheduledMessageServerStatus(rawValue: dto.status) == .scheduled {
+                dto.status = ScheduledMessageServerStatus.sending.rawValue
+            }
+            dto.isPendingSendNow = false
+            return try dto.asModel()
         }, completion: completion)
     }
 

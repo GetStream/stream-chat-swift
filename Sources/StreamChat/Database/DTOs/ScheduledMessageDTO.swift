@@ -319,9 +319,18 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
     func saveScheduledMessage(payload: ScheduledMessageResponse) throws -> ScheduledMessageDTO {
         let cid = try ChannelId(cid: payload.cid)
         let dto = ScheduledMessageDTO.loadOrCreate(id: payload.id, context: self)
+        // The server moves the date of a message sent now to now, and reports it scheduled until it starts sending.
+        // The message keeps its date and stays sending, so it keeps its place in the list until it is sent.
+        let isSendingNow = dto.isPendingSendNow || ScheduledMessageServerStatus(rawValue: dto.status) == .sending
+        let scheduledAt = isSendingNow ? dto.scheduledAt.bridgeDate : payload.scheduledAt
 
         dto.cid = cid.rawValue
-        dto.status = payload.status.rawValue
+        if !isSendingNow || payload.status != .scheduled {
+            dto.status = payload.status.rawValue
+        }
+        if payload.status == .failed {
+            dto.isPendingSendNow = false
+        }
         dto.failureReason = payload.failureReason?.rawValue
         dto.createdAt = payload.createdAt.bridgeDate
         dto.updatedAt = payload.updatedAt.bridgeDate
@@ -344,7 +353,7 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
         dto.syncErrorReason = nil
         dto.syncErrorMessage = nil
         dto.isSyncErrorLocal = false
-        dto.scheduledAt = payload.scheduledAt.bridgeDate
+        dto.scheduledAt = scheduledAt.bridgeDate
         dto.hasPendingScheduledAt = false
         dto.quotedMessageId = content.quotedMessageId
 
@@ -376,9 +385,9 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
         message.poll = content.pollId.flatMap { try? poll(id: $0) }
         message.pinned = content.pinned ?? false
         message.pinnedBy = message.pinned ? user : nil
-        message.pinnedAt = message.pinned ? payload.scheduledAt.bridgeDate : nil
+        message.pinnedAt = message.pinned ? scheduledAt.bridgeDate : nil
         message.pinExpires = message.pinned ? content.pinExpires?.bridgeDate : nil
-        message.createdAt = payload.scheduledAt.bridgeDate
+        message.createdAt = scheduledAt.bridgeDate
         message.updatedAt = payload.updatedAt.bridgeDate
 
         let attachments = try (content.attachments ?? []).enumerated().map { index, attachment in

@@ -965,6 +965,12 @@ final class ScheduledMessagesRepository_Tests: XCTestCase {
         }
     }
 
+    func test_status_whenSentNow_isSendingOnceTheLocalChangesAreOnTheServer() {
+        XCTAssertEqual(ScheduledMessageStatus(localState: nil, serverStatus: "scheduled", isPendingSendNow: true), .sending)
+        XCTAssertEqual(ScheduledMessageStatus(localState: .pendingSync, serverStatus: "scheduled", isPendingSendNow: true), .preparingToSchedule)
+        XCTAssertEqual(ScheduledMessageStatus(localState: .syncingFailed, serverStatus: "scheduled", isPendingSendNow: true), .failed)
+    }
+
     func test_asModel_exposesTheStatusAndTheFailureReason() throws {
         let response = ScheduledMessageResponse.dummy(cid: cid, status: .failed, failureReason: .channelFrozen)
 
@@ -1299,7 +1305,7 @@ final class ScheduledMessagesRepository_Tests: XCTestCase {
         XCTAssertNil(error)
         XCTAssertNil(apiClient.request_endpoint)
         XCTAssertEqual(try isPendingSendNow(id: "scheduled-id"), true)
-        XCTAssertEqual(try storedMessage(id: "scheduled-id")?.status, .preparingToSchedule)
+        XCTAssertEqual(try storedMessage(id: "scheduled-id")?.status, .sending)
     }
 
     func test_sendNow_whenTheMessageDoesNotExist_fails() throws {
@@ -1325,20 +1331,73 @@ final class ScheduledMessagesRepository_Tests: XCTestCase {
         try saveOnServer(id: "scheduled-id")
         _ = try waitFor { repository.update(id: "scheduled-id", content: content(text: "Edited"), scheduledAt: nil, completion: $0) }
         _ = try waitFor { repository.sendNow(id: "scheduled-id", completion: $0) }
+        XCTAssertEqual(try storedMessage(id: "scheduled-id")?.status, .preparingToSchedule)
         apiClient.test_mockResponseResult(.success(updateResponse(
             .dummy(id: "scheduled-id", cid: cid, user: .dummy(userId: userId), message: .dummy(text: "Edited"))
         )))
-
-        _ = try waitFor { repository.sendPendingChanges(id: "scheduled-id", completion: $0) }
-
-        XCTAssertEqual(apiClient.request_endpoint?.path.value, EndpointPath.updateScheduledMessage(id: "scheduled-id").value)
-        XCTAssertEqual(try isPendingSendNow(id: "scheduled-id"), true, "Sent once the changes are on the server")
-
         apiClient.test_mockResponseResult(.success(sendNowResponse(id: "scheduled-id")))
-        _ = try waitFor { repository.sendPendingChanges(id: "scheduled-id", completion: $0) }
+
+        let result = try waitFor { repository.sendPendingChanges(id: "scheduled-id", completion: $0) }
 
         let expectedSendNow: Endpoint<SendScheduledMessageNowResponse> = .sendScheduledMessageNow(id: "scheduled-id")
-        XCTAssertEqual(apiClient.request_endpoint, AnyEndpoint(expectedSendNow))
+        XCTAssertEqual(
+            apiClient.request_allRecordedCalls.map(\.endpoint.path.value),
+            [EndpointPath.updateScheduledMessage(id: "scheduled-id").value, expectedSendNow.path.value]
+        )
+        XCTAssertEqual(try result.get()?.status, .sending)
+        XCTAssertEqual(try isPendingSendNow(id: "scheduled-id"), false)
+    }
+
+    func test_sendPendingChanges_whenSentNow_keepsTheDateAndStaysSendingUntilSent() throws {
+        try saveOnServer(id: "scheduled-id")
+        let scheduledAt = try XCTUnwrap(storedMessage(id: "scheduled-id")?.scheduledAt)
+        _ = try waitFor { repository.sendNow(id: "scheduled-id", completion: $0) }
+        // The server moves the date to now and reports it scheduled until it starts sending.
+        apiClient.test_mockResponseResult(.success(sendNowResponse(id: "scheduled-id", status: .scheduled, scheduledAt: Date())))
+
+        let result = try waitFor { repository.sendPendingChanges(id: "scheduled-id", completion: $0) }
+
+        XCTAssertEqual(try result.get()?.status, .sending)
+        XCTAssertEqual(try result.get()?.scheduledAt, scheduledAt)
+        XCTAssertEqual(try storedMessage(id: "scheduled-id")?.status, .sending)
+        XCTAssertEqual(try storedMessage(id: "scheduled-id")?.scheduledAt, scheduledAt)
+    }
+
+    func test_saveScheduledMessage_whileSendingNow_keepsTheDateAndTheSendingStatus() throws {
+        try saveOnServer(id: "scheduled-id")
+        let scheduledAt = try XCTUnwrap(storedMessage(id: "scheduled-id")?.scheduledAt)
+        _ = try waitFor { repository.sendNow(id: "scheduled-id", completion: $0) }
+        let movedToNow = ScheduledMessageResponse.dummy(id: "scheduled-id", cid: cid, user: .dummy(userId: userId), scheduledAt: Date())
+
+        // The event of the server can come before the response.
+        try database.writeSynchronously { _ = try $0.saveScheduledMessage(payload: movedToNow) }
+        XCTAssertEqual(try storedMessage(id: "scheduled-id")?.status, .sending)
+        XCTAssertEqual(try storedMessage(id: "scheduled-id")?.scheduledAt, scheduledAt)
+
+        apiClient.test_mockResponseResult(.success(sendNowResponse(id: "scheduled-id", status: .scheduled, scheduledAt: Date())))
+        _ = try waitFor { repository.sendPendingChanges(id: "scheduled-id", completion: $0) }
+        try database.writeSynchronously { _ = try $0.saveScheduledMessage(payload: movedToNow) }
+
+        XCTAssertEqual(try storedMessage(id: "scheduled-id")?.status, .sending)
+        XCTAssertEqual(try storedMessage(id: "scheduled-id")?.scheduledAt, scheduledAt)
+    }
+
+    func test_saveScheduledMessage_whenSendingNowFails_isFailed() throws {
+        try saveOnServer(id: "scheduled-id")
+        _ = try waitFor { repository.sendNow(id: "scheduled-id", completion: $0) }
+
+        try database.writeSynchronously { [cid, userId] in
+            _ = try $0.saveScheduledMessage(payload: .dummy(
+                id: "scheduled-id",
+                cid: cid!,
+                user: .dummy(userId: userId!),
+                status: .failed,
+                failureReason: .banned
+            ))
+        }
+
+        XCTAssertEqual(try storedMessage(id: "scheduled-id")?.status, .failed)
+        XCTAssertEqual(try isPendingSendNow(id: "scheduled-id"), false)
     }
 
     func test_sendPendingChanges_whenSendingNowIsRejected_keepsItMarkedToSendNowOnRetry() throws {
@@ -1726,8 +1785,14 @@ final class ScheduledMessagesRepository_Tests: XCTestCase {
         try database.readSynchronously { $0.scheduledMessage(id: id)?.isPendingSendNow }
     }
 
-    private func sendNowResponse(id: String) -> SendScheduledMessageNowResponse {
-        SendScheduledMessageNowResponse(scheduledMessage: .dummy(id: id, cid: cid, user: .dummy(userId: userId), status: .sending))
+    private func sendNowResponse(
+        id: String,
+        status: ScheduledMessageServerStatus = .sending,
+        scheduledAt: Date = Date().addingTimeInterval(3600)
+    ) -> SendScheduledMessageNowResponse {
+        SendScheduledMessageNowResponse(
+            scheduledMessage: .dummy(id: id, cid: cid, user: .dummy(userId: userId), scheduledAt: scheduledAt, status: status)
+        )
     }
 
     private func channelSummary(

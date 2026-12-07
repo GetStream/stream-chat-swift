@@ -186,6 +186,26 @@ final class MessageScheduler_Tests: XCTestCase {
         })
     }
 
+    func test_scheduler_afterSendingNow_doesNotSendItAgainWhenTheServerUpdatesIt() throws {
+        try database.writeSynchronously { [cid, userId] session in
+            let dto = try session.saveScheduledMessage(payload: .dummy(id: "scheduled-id", cid: cid!, user: .dummy(userId: userId!)))
+            dto.isPendingSendNow = true
+        }
+        apiClient.test_mockResponseResult(.success(SendScheduledMessageNowResponse(
+            scheduledMessage: .dummy(id: "scheduled-id", cid: cid, user: .dummy(userId: userId), scheduledAt: Date())
+        )))
+        wait(until: { [self] in
+            (try? database.readSynchronously { $0.scheduledMessage(id: "scheduled-id")?.isPendingSendNow }) == false
+        })
+
+        try database.writeSynchronously { [cid, userId] session in
+            _ = try session.saveScheduledMessage(payload: .dummy(id: "scheduled-id", cid: cid!, user: .dummy(userId: userId!), scheduledAt: Date()))
+        }
+
+        waitWhile { [self] in apiClient.request_allRecordedCalls.count == 1 }
+        XCTAssertEqual(try database.readSynchronously { try $0.scheduledMessage(id: "scheduled-id")?.asModel().status }, .sending)
+    }
+
     func test_scheduler_waitsForTheAttachmentsBeforeSendingNow() throws {
         try scheduleLocally(id: "scheduled-id", attachments: [.mockFile])
         try database.writeSynchronously { session in

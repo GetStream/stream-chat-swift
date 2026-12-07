@@ -121,9 +121,6 @@ class MessageScheduler: Worker, @unchecked Sendable {
         }) { [weak self] result in
             guard let self else { return }
             switch result {
-            case let .success(message) where message?.status == .preparingToSchedule:
-                // Sending it now follows in another request once its changes are on the server.
-                break
             case let .failure(error) where ClientError.isEphemeral(error: error):
                 isWaitingForConnection = true
                 log.debug("Message scheduler started waiting for connection")
