@@ -457,6 +457,20 @@ final class DatabaseContainer_Tests: XCTestCase {
         // Assert `resetEphemeralValues` is not called on DatabaseContainer
         XCTAssertFalse(database.resetEphemeralValues_called)
     }
+
+    func test_messageEntity_hasFetchIndexesForLocalStates() throws {
+        let container = DatabaseContainer(kind: .inMemory)
+        let entity = try XCTUnwrap(container.managedObjectModel.entitiesByName[MessageDTO.entityName])
+        let indexes = Dictionary(uniqueKeysWithValues: entity.indexes.map { ($0.name, $0) })
+
+        let localStateIndex = try XCTUnwrap(indexes["localMessageStateRaw"])
+        XCTAssertEqual(localStateIndex.elements.map(\.propertyName), ["localMessageStateRaw"])
+        XCTAssertEqual(localStateIndex.partialIndexPredicate, NSPredicate(format: "localMessageStateRaw != nil"))
+
+        let liveLocationIndex = try XCTUnwrap(indexes["isActiveLiveLocation"])
+        XCTAssertEqual(liveLocationIndex.elements.map(\.propertyName), ["isActiveLiveLocation"])
+        XCTAssertNil(liveLocationIndex.partialIndexPredicate)
+    }
     
     // MARK: -
     

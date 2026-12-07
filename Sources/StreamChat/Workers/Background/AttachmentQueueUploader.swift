@@ -58,14 +58,8 @@ class AttachmentQueueUploader: Worker, @unchecked Sendable {
     // MARK: - Private
 
     private func startObserving() {
-        do {
-            let items = try observer.startObserving(onContextDidChange: { [weak self] _, changes in
-                self?.handleChanges(changes: changes)
-            })
-            let changes = items.map { ListChange.insert($0, index: .init(item: 0, section: 0)) }
-            handleChanges(changes: changes)
-        } catch {
-            log.error("Failed to start AttachmentQueueUploader. \(error)")
+        observer.startObserving(waitForInitialFetch: false) { [weak self] _, changes in
+            self?.handleChanges(changes: changes)
         }
     }
 

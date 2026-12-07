@@ -76,28 +76,23 @@ class MessageScheduler: Worker, @unchecked Sendable {
     // MARK: - Private
 
     private func startObserving() {
-        do {
-            try observer.startObserving(onContextDidChange: { [weak self] _, changes in
-                self?.enqueue(changes.pendingIds)
-            })
-            // The scheduler never sends a message whose attachment failed to upload.
-            try failedUploadsObserver.startObserving(onContextDidChange: { [weak self] failedUploads, _ in
-                for failedUpload in failedUploads {
-                    guard let attachmentId = failedUpload.attachmentId else { continue }
-                    // Without a connection, the message stays pending and its attachments are uploaded again once connected.
-                    let error: Error = failedUpload.isMessageFailed
-                        ? ClientError.AttachmentUploading(id: attachmentId)
-                        : ClientError.ConnectionError()
-                    self?.completeWaiters(of: failedUpload.scheduledMessageId, with: .failure(error))
-                }
-            })
-            enqueue(observer.items)
-            // `.sending` messages are rescued with the other messages, by the `MessageSender`.
-            database.write {
-                $0.rescueScheduledMessagesStuckInSyncing()
+        // The scheduler never sends a message whose attachment failed to upload.
+        failedUploadsObserver.startObserving(waitForInitialFetch: false) { [weak self] failedUploads, _ in
+            for failedUpload in failedUploads {
+                guard let attachmentId = failedUpload.attachmentId else { continue }
+                // Without a connection, the message stays pending and its attachments are uploaded again once connected.
+                let error: Error = failedUpload.isMessageFailed
+                    ? ClientError.AttachmentUploading(id: attachmentId)
+                    : ClientError.ConnectionError()
+                self?.completeWaiters(of: failedUpload.scheduledMessageId, with: .failure(error))
             }
-        } catch {
-            log.error("Failed to start MessageScheduler worker. \(error)")
+        }
+        observer.startObserving(waitForInitialFetch: false) { [weak self] _, changes in
+            self?.enqueue(changes.pendingIds)
+        }
+        // `.sending` messages are rescued with the other messages, by the `MessageSender`.
+        database.write {
+            $0.rescueScheduledMessagesStuckInSyncing()
         }
     }
 

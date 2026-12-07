@@ -346,6 +346,12 @@
         <fetchIndex name="defaultSortingAt">
             <fetchIndexElement property="defaultSortingKey" type="Binary" order="ascending"/>
         </fetchIndex>
+        <fetchIndex name="isActiveLiveLocation">
+            <fetchIndexElement property="isActiveLiveLocation" type="Binary" order="ascending"/>
+        </fetchIndex>
+        <fetchIndex name="localMessageStateRaw" partialIndexPredicate="localMessageStateRaw != nil">
+            <fetchIndexElement property="localMessageStateRaw" type="Binary" order="ascending"/>
+        </fetchIndex>
         <uniquenessConstraints>
             <uniquenessConstraint>
                 <constraint value="id"/>
