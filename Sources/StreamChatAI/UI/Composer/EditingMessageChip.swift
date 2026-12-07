@@ -17,20 +17,22 @@ struct EditingMessageChip: View {
 
     var body: some View {
         HStack {
-            HStack(spacing: layout.spacingXs) {
+            HStack(spacing: layout.spacingXxs) {
                 images.messageEdit
                     .accessibilityHidden(true)
                 Text(L10n.Composer.editing)
-                    .font(fonts.composerChatOption)
+                    .lineLimit(1)
                 Button(action: onCancel) {
                     images.composerRemove
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel(L10n.Composer.cancelEditing)
             }
+            .font(fonts.composerChatOption)
             .foregroundStyle(Color(colors.composerChatOptionText))
-            .padding(.all, layout.spacingXs)
-            .background(Color(colors.composerChatOptionBackground))
-            .cornerRadius(layout.radiusXl)
+            .padding(.horizontal, layout.spacingXs)
+            .padding(.vertical, layout.spacingXxs)
+            .background(Capsule().fill(Color(colors.composerChatOptionBackground)))
 
             Spacer()
         }

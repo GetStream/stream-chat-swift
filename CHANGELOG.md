@@ -29,8 +29,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## StreamChatAI
 ### ✅ Added
 - Add `assistantMessageText`, `assistantMessageLink` and `assistantMessageTableBorder` colors, and `attachmentPickerTileFailureIcon`, `attachmentBadgeIcon` and `reasoningDisclosure` fonts to `AIAppearance` [#4444](https://github.com/GetStream/stream-chat-swift/pull/4444)
+- Add `composerBorder`, `composerPlaceholder`, `composerSendButtonBackground` and `composerSendButtonIcon` colors, and `composerInput`, `composerIcon` and `composerSendButtonIcon` fonts to `AIAppearance` [#4445](https://github.com/GetStream/stream-chat-swift/pull/4445)
 ### 🔄 Changed
 - Take the spacing, sizes, fonts, shadows and reply colors of the AI components from the design tokens [#4444](https://github.com/GetStream/stream-chat-swift/pull/4444)
+- Match the AI composer's look to the SwiftUI SDK's composer [#4445](https://github.com/GetStream/stream-chat-swift/pull/4445)
+### 🎭 New Localizations
+- Add `composer.button.*` keys for the composer buttons' accessibility labels [#4445](https://github.com/GetStream/stream-chat-swift/pull/4445)
 
 ## StreamChatA2UI
 ### ✅ Added
