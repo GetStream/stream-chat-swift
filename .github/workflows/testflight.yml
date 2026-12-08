@@ -22,14 +22,30 @@ on:
 env:
   HOMEBREW_NO_INSTALL_CLEANUP: 1
 
+permissions:
+  contents: read
+  pull-requests: write
+
 jobs:
   deploy:
-    runs-on: macos-15
+    runs-on: { group: scaleway-macos }
     steps:
-    - name: Connect Bot
-      uses: webfactory/ssh-agent@v0.7.0
+    - name: Generate bot token
+      id: bot-token
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
       with:
-        ssh-private-key: ${{ secrets.BOT_SSH_PRIVATE_KEY }}
+        client-id: ${{ vars.IOS_RELEASE_BOT_CLIENT_ID }}
+        private-key: ${{ secrets.IOS_RELEASE_BOT_PRIVATE_KEY }}
+        owner: ${{ github.repository_owner }}
+        repositories: ios-certificates
+    - name: Connect Bot
+      # Send SSH git URLs over HTTPS with the token.
+      run: >-
+        git config --global
+        url."https://x-access-token:${TOKEN}@github.com/GetStream/".insteadOf
+        "git@github.com:GetStream/"
+      env:
+        TOKEN: ${{ steps.bot-token.outputs.token }}
     - uses: actions/checkout@v4.1.1
     - uses: ./.github/actions/ruby-cache
     - uses: ./.github/actions/xcode-cache
@@ -40,11 +56,15 @@ jobs:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         GITHUB_PR_NUM: ${{ github.event.number }}
       run: bundle exec fastlane uikit_testflight_build configuration:"${{ github.event.inputs.release }}"
-    - uses: 8398a7/action-slack@v3
-      with:
-        status: ${{ job.status }}
-        text: "You shall not pass!"
-        fields: repo,commit,author,workflow
-      env:
-        SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+    - uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
       if: failure()
+      with:
+        webhook: ${{ secrets.SLACK_WEBHOOK_IOS_BOTS }}
+        webhook-type: incoming-webhook
+        payload: |
+          text: ${{ toJSON('You shall not pass!') }}
+          attachments:
+            - color: danger
+              title: ${{ toJSON(format('{0}: {1} ({2})', github.workflow, github.job, job.status)) }}
+              text: ${{ toJSON(format('Repository: {0} | Commit: {1} | Actor: {2}', github.repository, github.sha, github.actor)) }}
+              footer: ${{ toJSON(format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id)) }}

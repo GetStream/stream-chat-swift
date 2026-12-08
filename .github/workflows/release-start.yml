@@ -15,8 +15,6 @@ jobs:
   test-release:
     name: Start new release
     runs-on: { group: scaleway-macos }
-    env:
-      XCODE_VERSION: "26.6" # the self-hosted image has no Xcode 26.2
     steps:
       - name: Generate bot token
         id: bot-token
