@@ -251,7 +251,10 @@ lane :build_test_app_and_frameworks do
     derived_data_path: derived_data_path,
     cloned_source_packages_path: source_packages_path,
     clean: is_localhost,
-    build_for_testing: true
+    build_for_testing: true,
+    # No device lookup: scan's default needs a simulator runtime for this Xcode's SDK, and CI may not have it.
+    destination: 'generic/platform=iOS Simulator',
+    skip_detect_devices: true
   )
 end
 
@@ -619,7 +622,10 @@ private_lane :build_example_app do |options|
     derived_data_path: derived_data_path,
     cloned_source_packages_path: source_packages_path,
     build_for_testing: true,
-    devices: options[:device]
+    devices: options[:device],
+    # No device lookup: scan's default needs a simulator runtime for this Xcode's SDK, and CI may not have it.
+    destination: options[:device] ? nil : 'generic/platform=iOS Simulator',
+    skip_detect_devices: options[:device].nil?
   )
 end
 
