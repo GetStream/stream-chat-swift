@@ -28,7 +28,7 @@ jobs:
           repositories: ios-certificates
 
       - name: Connect Bot
-        # Send SSH git URLs (the certificates and the SPM repo) over HTTPS with the token.
+        # Send SSH git URLs (the certificates repo) over HTTPS with the token.
         run: >-
           git config --global
           url."https://x-access-token:${TOKEN}@github.com/GetStream/".insteadOf

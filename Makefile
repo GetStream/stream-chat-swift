@@ -6,21 +6,6 @@ bootstrap:
 generate:
 	sourcery --config Sources/StreamChat/.sourcery.yml
 
-all_artifacts:
-	echo "🏁 Starting at $$(date +%T)"
-	make frameworks
-	echo "🏁 Finished creating dynamic libraries at $$(date +%T)"
-	make static_libraries
-	echo "🏁 Finished creating static libraries at $$(date +%T)"
-	open ./Products
-	echo "🏁 Ended at $$(date +%T)"
-
-frameworks: clean
-	echo "👉 Creating dynamic libraries. Will take a while... Logs available: fastlane/fastlane.log"
-	bundle exec fastlane build_xcframeworks > fastlane/fastlane.log
-	bundle exec fastlane compress_frameworks
-	make clean
-
 static_libraries: clean
 	echo "👉 Creating static libraries"
 	./Scripts/buildStaticLibraries.sh
