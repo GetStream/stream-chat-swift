@@ -210,7 +210,8 @@ private_lane :update_spm do |options|
 
   github_release = set_github_release(
     repository_name: "#{github_repo}-spm",
-    api_token: ENV.fetch('GITHUB_TOKEN', nil),
+    # `api_bearer`, because GitHub App tokens do not authenticate with the Basic scheme of `api_token`.
+    api_bearer: ENV.fetch('GITHUB_TOKEN', nil),
     name: version,
     tag_name: version,
     commitish: 'main',
