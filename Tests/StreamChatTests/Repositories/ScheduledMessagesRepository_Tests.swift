@@ -1929,20 +1929,6 @@ extension ScheduledMessageResponse {
     }
 }
 
-extension ScheduledMessageContent {
-    static func dummy(attachments: [AnyAttachmentPayload] = []) -> ScheduledMessageContent {
-        ScheduledMessageContent(
-            text: "Hello",
-            attachments: attachments,
-            mentionedUserIds: [],
-            quotedMessageId: nil,
-            parentId: nil,
-            showReplyInChannel: false,
-            extraData: [:]
-        )
-    }
-}
-
 extension ScheduledMessageContentResponse {
     static func dummy(
         text: String = "Hello",

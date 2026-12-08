@@ -1419,8 +1419,9 @@ public class Chat: @unchecked Sendable {
     ///   - silent: If true, the message doesn't increase the unread messages count and mark a channel as unread.
     ///   - skipPushNotification: If true, skips sending push notification to channel members.
     ///
-    /// - Throws: An error while saving the scheduled message locally, or the error of the request. Like `sendMessage`, it waits
-    /// for the server. The message stays saved when the request fails, see `ScheduledMessage.status`.
+    /// - Throws: An error while saving the scheduled message locally, not an error of the server. Unlike `sendMessage`, it
+    /// does not wait for the server: the server answers later, on the scheduled message, and a rejection sets
+    /// `ScheduledMessage.status` to `.failed`, with the reason in `ScheduledMessage.failure`.
     /// - Returns: The scheduled message.
     @discardableResult
     public func scheduleMessage(
@@ -1454,16 +1455,12 @@ public class Chat: @unchecked Sendable {
             skipPush: skipPushNotification,
             extraData: extraData
         )
-        let messageScheduler = try client.backgroundWorker(of: MessageScheduler.self)
-        return try await messageScheduler.waitForAPIRequest {
-            scheduledMessagesRepository.schedule(
-                id: messageId ?? .newUniqueId,
-                cid: cid,
-                content: content,
-                scheduledAt: scheduledAt,
-                completion: $0
-            )
-        }
+        return try await scheduledMessagesRepository.schedule(
+            id: messageId ?? .newUniqueId,
+            cid: cid,
+            content: content,
+            scheduledAt: scheduledAt
+        )
     }
 
     /// Schedules a new reply to the specified message, to be sent at a later date.
@@ -1489,8 +1486,9 @@ public class Chat: @unchecked Sendable {
     ///   - silent: If true, the message doesn't increase the unread messages count and mark a channel as unread.
     ///   - skipPushNotification: If true, skips sending push notification to channel members.
     ///
-    /// - Throws: An error while saving the scheduled reply locally, or the error of the request. Like `sendMessage`, it waits
-    /// for the server. The reply stays saved when the request fails, see `ScheduledMessage.status`.
+    /// - Throws: An error while saving the scheduled reply locally, not an error of the server. Unlike `sendMessage`, it
+    /// does not wait for the server: the server answers later, on the scheduled message, and a rejection sets
+    /// `ScheduledMessage.status` to `.failed`, with the reason in `ScheduledMessage.failure`.
     /// - Returns: The scheduled reply.
     @discardableResult
     public func scheduleReply(
@@ -1526,16 +1524,12 @@ public class Chat: @unchecked Sendable {
             skipPush: skipPushNotification,
             extraData: extraData
         )
-        let messageScheduler = try client.backgroundWorker(of: MessageScheduler.self)
-        return try await messageScheduler.waitForAPIRequest {
-            scheduledMessagesRepository.schedule(
-                id: messageId ?? .newUniqueId,
-                cid: cid,
-                content: content,
-                scheduledAt: scheduledAt,
-                completion: $0
-            )
-        }
+        return try await scheduledMessagesRepository.schedule(
+            id: messageId ?? .newUniqueId,
+            cid: cid,
+            content: content,
+            scheduledAt: scheduledAt
+        )
     }
 
     /// Updates the content of a scheduled message, and optionally when it is sent.
@@ -1565,10 +1559,9 @@ public class Chat: @unchecked Sendable {
     ///   - extraData: The new extra data of the message.
     ///   - silent: If true, the message doesn't increase the unread messages count and mark a channel as unread.
     ///
-    /// - Throws: An error while updating the scheduled message locally, or the error of the request. Like `sendMessage`, it
-    /// waits for the server. The changes stay saved when the request fails, see `ScheduledMessage.status`.
-    /// It is `ClientError.ScheduledMessageAlreadySent` or `ClientError.ScheduledMessageDoesNotExist` when the server
-    /// already sent the message or no longer has it, which also removes it locally.
+    /// - Throws: An error while updating the scheduled message locally, not an error of the server. Unlike `sendMessage`, it
+    /// does not wait for the server: the server answers later, on the scheduled message, and a rejection sets
+    /// `ScheduledMessage.status` to `.failed`, with the reason in `ScheduledMessage.failure`.
     /// - Returns: The updated scheduled message.
     @discardableResult
     public func updateScheduledMessage(
@@ -1599,10 +1592,7 @@ public class Chat: @unchecked Sendable {
             isSilent: silent,
             extraData: extraData
         )
-        let messageScheduler = try client.backgroundWorker(of: MessageScheduler.self)
-        return try await messageScheduler.waitForAPIRequest {
-            scheduledMessagesRepository.update(id: id, content: content, scheduledAt: scheduledAt, completion: $0)
-        }
+        return try await scheduledMessagesRepository.update(id: id, content: content, scheduledAt: scheduledAt)
     }
 
     /// Changes when a scheduled message is sent.
@@ -1617,17 +1607,13 @@ public class Chat: @unchecked Sendable {
     ///   - scheduledAt: When to send the message, at most 120 days from now and not in the past. The server rounds it up to the
     ///   next whole minute, at least 1 minute from now.
     ///
-    /// - Throws: An error while rescheduling the message locally, or the error of the request. Like `sendMessage`, it waits
-    /// for the server. The new date stays saved when the request fails, see `ScheduledMessage.status`.
-    /// It is `ClientError.ScheduledMessageAlreadySent` or `ClientError.ScheduledMessageDoesNotExist` when the server
-    /// already sent the message or no longer has it, which also removes it locally.
+    /// - Throws: An error while rescheduling the message locally, not an error of the server. Unlike `sendMessage`, it does
+    /// not wait for the server: the server answers later, on the scheduled message, and a rejection sets
+    /// `ScheduledMessage.status` to `.failed`, with the reason in `ScheduledMessage.failure`.
     /// - Returns: The rescheduled message.
     @discardableResult
     public func rescheduleMessage(id: String, scheduledAt: Date) async throws -> ScheduledMessage {
-        let messageScheduler = try client.backgroundWorker(of: MessageScheduler.self)
-        return try await messageScheduler.waitForAPIRequest {
-            scheduledMessagesRepository.reschedule(id: id, scheduledAt: scheduledAt, completion: $0)
-        }
+        try await scheduledMessagesRepository.reschedule(id: id, scheduledAt: scheduledAt)
     }
 
     /// Deletes a scheduled message, so it is never sent.
@@ -1650,15 +1636,11 @@ public class Chat: @unchecked Sendable {
     ///
     /// - Parameter id: The id of the scheduled message.
     ///
-    /// - Throws: An error when the message can't be sent, for example when its quoted message was deleted, or the error of
-    /// the request, see `ScheduledMessage.status`.
-    /// It is `ClientError.ScheduledMessageAlreadySent` or `ClientError.ScheduledMessageDoesNotExist` when the server
-    /// already sent the message or no longer has it, which also removes it locally.
+    /// - Throws: An error when the message can't be sent, for example when its quoted message was deleted. It does not
+    /// wait for the server: a rejection sets `ScheduledMessage.status` to `.failed`, with the reason in
+    /// `ScheduledMessage.failure`.
     public func sendScheduledMessageNow(id: String) async throws {
-        let messageScheduler = try client.backgroundWorker(of: MessageScheduler.self)
-        _ = try await messageScheduler.waitForAPIRequest {
-            scheduledMessagesRepository.sendNow(id: id, completion: $0)
-        }
+        try await scheduledMessagesRepository.sendNow(id: id)
     }
 
     // MARK: - Sending and Listening to Events

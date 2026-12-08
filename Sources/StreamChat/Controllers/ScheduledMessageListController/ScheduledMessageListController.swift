@@ -188,25 +188,16 @@ public class ScheduledMessageListController: DataController, DelegateCallable, D
     ///   - id: The id of the scheduled message.
     ///   - scheduledAt: When to send the message, at most 120 days from now and not in the past. The server rounds it up to the
     ///   next whole minute, at least 1 minute from now.
-    ///   - completion: Called when the server answers, with the scheduled message or an error. The new date is saved
-    ///   locally first and stays saved when the request fails, see `ScheduledMessage.status`.
-    ///   The error is `ClientError.ScheduledMessageAlreadySent` or `ClientError.ScheduledMessageDoesNotExist` when the
-    ///   server already sent the message or no longer has it, which also removes it locally.
+    ///   - completion: Called when the message is rescheduled locally, with the scheduled message or an error rescheduling
+    ///   it locally. The new date is sent to the server right after. The server answers later, on the scheduled message: a
+    ///   rejection sets `ScheduledMessage.status` to `.failed`, and `ScheduledMessage.failure` says why.
     public func rescheduleMessage(
         id: String,
         scheduledAt: Date,
         completion: (@MainActor (Result<ScheduledMessage, Error>) -> Void)? = nil
     ) {
-        do {
-            let messageScheduler = try client.backgroundWorker(of: MessageScheduler.self)
-            messageScheduler.waitForAPIRequest(
-                afterLocalWrite: { scheduledMessagesRepository.reschedule(id: id, scheduledAt: scheduledAt, completion: $0) },
-                completion: { result in
-                    self.callback { completion?(result) }
-                }
-            )
-        } catch {
-            callback { completion?(.failure(error)) }
+        scheduledMessagesRepository.reschedule(id: id, scheduledAt: scheduledAt) { result in
+            self.callback { completion?(result) }
         }
     }
 
@@ -231,19 +222,12 @@ public class ScheduledMessageListController: DataController, DelegateCallable, D
     ///
     /// - Parameters:
     ///   - id: The id of the scheduled message.
-    ///   - completion: Called when the server answers, with an error if the message has no failed changes or the request
-    ///   failed, see `ScheduledMessage.status`.
+    ///   - completion: Called when the message is queued to be sent again, with an error if it could not be queued. The
+    ///   server answers later, on the scheduled message: a rejection sets `ScheduledMessage.status` to `.failed`, and
+    ///   `ScheduledMessage.failure` says why.
     public func resendScheduledMessage(id: String, completion: (@MainActor (Error?) -> Void)? = nil) {
-        do {
-            let messageScheduler = try client.backgroundWorker(of: MessageScheduler.self)
-            messageScheduler.waitForAPIRequest(
-                afterLocalWrite: { scheduledMessagesRepository.resend(id: id, completion: $0) },
-                completion: { result in
-                    self.callback { completion?(result.error) }
-                }
-            )
-        } catch {
-            callback { completion?(error) }
+        scheduledMessagesRepository.resend(id: id) { result in
+            self.callback { completion?(result.error) }
         }
     }
 
@@ -255,21 +239,12 @@ public class ScheduledMessageListController: DataController, DelegateCallable, D
     ///
     /// - Parameters:
     ///   - id: The id of the scheduled message.
-    ///   - completion: Called when the server answers, with an error if the message can't be sent, for example when its
-    ///   quoted message was deleted or the request failed, see `ScheduledMessage.status`.
-    ///   The error is `ClientError.ScheduledMessageAlreadySent` or `ClientError.ScheduledMessageDoesNotExist` when the
-    ///   server already sent the message or no longer has it, which also removes it locally.
+    ///   - completion: Called when the message is marked locally, with an error if it can't be sent, for example when
+    ///   its quoted message was deleted. A rejection of the server sets `ScheduledMessage.status` to `.failed`, with the
+    ///   reason in `ScheduledMessage.failure`.
     public func sendScheduledMessageNow(id: String, completion: (@MainActor (Error?) -> Void)? = nil) {
-        do {
-            let messageScheduler = try client.backgroundWorker(of: MessageScheduler.self)
-            messageScheduler.waitForAPIRequest(
-                afterLocalWrite: { scheduledMessagesRepository.sendNow(id: id, completion: $0) },
-                completion: { result in
-                    self.callback { completion?(result.error) }
-                }
-            )
-        } catch {
-            callback { completion?(error) }
+        scheduledMessagesRepository.sendNow(id: id) { result in
+            self.callback { completion?(result.error) }
         }
     }
 }
