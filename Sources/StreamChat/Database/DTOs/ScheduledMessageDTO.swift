@@ -197,8 +197,7 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
             cid: cid,
             text: content.text,
             quotedMessageId: content.quotedMessageId,
-            editing: nil,
-            excludingId: id
+            newMessageId: id
         )
 
         let now = Date()
@@ -251,9 +250,9 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
         try validateScheduledMessage(
             cid: cid,
             text: content?.text,
-            quotedMessageId: content?.quotedMessageId,
-            editing: id,
-            excludingId: nil
+            // Without new content, the message keeps its own quote.
+            quotedMessageId: content.map(\.quotedMessageId) ?? dto.quotedMessageId,
+            newMessageId: nil
         )
 
         if let content {
@@ -439,45 +438,19 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
         return message
     }
 
-    // The checks of saving a scheduled message. `nil` values are not checked.
+    // The checks of saving a scheduled message. Only a new message is checked against the limits.
     private func validateScheduledMessage(
-        cid: ChannelId?,
+        cid: ChannelId,
         text: String?,
         quotedMessageId: MessageId?,
-        editing id: String?,
-        excludingId: String?
+        newMessageId: String?
     ) throws {
-        guard currentUser != nil else {
-            throw ClientError.CurrentUserDoesNotExist()
-        }
-        var cid = cid
-        var text = text
-        var quotedMessageId = quotedMessageId
-        var isNew = id == nil
-        if let id {
-            guard let dto = scheduledMessage(id: id), let message = dto.message else {
-                throw ClientError.ScheduledMessageDoesNotExist(id: id)
-            }
-            cid = try ChannelId(cid: dto.cid)
-            // A message the server failed to send is scheduled again as a new message.
-            if dto.isServerFailed {
-                isNew = true
-            }
-            // Without new content, the message keeps its own.
-            if text == nil {
-                text = isNew ? message.text : nil
-                quotedMessageId = dto.quotedMessageId
-            }
-        }
-        guard let cid else {
-            throw ClientError.ChannelNotCreatedYet()
-        }
         if let text {
             try validateCommand(text, cid: cid)
         }
         try validateQuotedMessage(quotedMessageId)
-        if isNew {
-            try validateScheduledMessagesLimits(cid: cid, excludingId: excludingId)
+        if let newMessageId {
+            try validateScheduledMessagesLimits(cid: cid, excludingId: newMessageId)
         }
     }
 

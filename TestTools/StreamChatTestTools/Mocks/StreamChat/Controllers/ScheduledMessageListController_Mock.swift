@@ -57,7 +57,6 @@ class ScheduledMessageListController_Mock: ScheduledMessageListController, @unch
 
     @Atomic var rescheduleMessage_id: String?
     @Atomic var rescheduleMessage_scheduledAt: Date?
-    @Atomic var rescheduleMessage_completion: (@MainActor (Result<ScheduledMessage, Error>) -> Void)?
     @Atomic var rescheduleMessage_callCount = 0
     override func rescheduleMessage(
         id: String,
@@ -67,7 +66,6 @@ class ScheduledMessageListController_Mock: ScheduledMessageListController, @unch
         rescheduleMessage_callCount += 1
         rescheduleMessage_id = id
         rescheduleMessage_scheduledAt = scheduledAt
-        rescheduleMessage_completion = completion
     }
 
     @Atomic var sendScheduledMessageNow_id: String?

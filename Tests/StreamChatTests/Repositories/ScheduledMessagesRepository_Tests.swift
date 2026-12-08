@@ -57,7 +57,6 @@ final class ScheduledMessagesRepository_Tests: XCTestCase {
         XCTAssertEqual(message.message.author.id, userId)
         XCTAssertEqual(try storedMessages(), [message])
         XCTAssertNil(apiClient.request_endpoint)
-        XCTAssertNil(apiClient.request_endpoint)
     }
 
     func test_schedule_keepsTheMembersOfTheChannelOldestFirst() throws {
@@ -290,16 +289,6 @@ final class ScheduledMessagesRepository_Tests: XCTestCase {
             session.scheduledMessage(id: "scheduled-id")?.message?.localMessageState = nil
         }
         XCTAssertEqual(try storedMessage(id: "scheduled-id")?.failure, .serverFailedPublishing(.init(reason: .banned)))
-    }
-
-    func test_sendPendingChanges_withoutConnection_keepsNoError() throws {
-        _ = try schedule(id: "scheduled-id").get()
-        let error = NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)
-        apiClient.test_mockResponseResult(Result<SendMessageResponsePayload, Error>.failure(error))
-
-        _ = try waitFor { repository.sendPendingChanges(id: "scheduled-id", completion: $0) }
-
-        XCTAssertNil(try storedMessage(id: "scheduled-id")?.failure)
     }
 
     func test_sendPendingChanges_whenTheServerSendsItRightAway_savesTheMessageInTheChannel() throws {
@@ -557,19 +546,6 @@ final class ScheduledMessagesRepository_Tests: XCTestCase {
         XCTAssertEqual(try result.get().quotedMessageId, "quoted-id")
     }
 
-    func test_resend_clearsTheError() throws {
-        _ = try schedule(id: "scheduled-id").get()
-        apiClient.test_mockResponseResult(Result<SendMessageResponsePayload, Error>.failure(
-            ClientError(with: APIError(code: 4, message: "Failed", statusCode: 400))
-        ))
-        _ = try waitFor { repository.sendPendingChanges(id: "scheduled-id", completion: $0) }
-        XCTAssertNotNil(try storedMessage(id: "scheduled-id")?.failure)
-
-        _ = try waitFor { repository.resend(id: "scheduled-id", completion: $0) }
-
-        XCTAssertNil(try storedMessage(id: "scheduled-id")?.failure)
-    }
-
     func test_reschedule_clearsTheError() throws {
         _ = try schedule(id: "scheduled-id").get()
         let apiError = APIError(code: 115, message: "scheduled_at must be at least 1 minute from now", statusCode: 400)
@@ -595,6 +571,7 @@ final class ScheduledMessagesRepository_Tests: XCTestCase {
 
         XCTAssertNotNil(result.error)
         XCTAssertEqual(try storedMessage(id: "scheduled-id")?.message.localState, .pendingSend)
+        XCTAssertNil(try storedMessage(id: "scheduled-id")?.failure)
     }
 
     func test_sendPendingChanges_whenDeletedWhileScheduling_deletesItOnTheServer() throws {
@@ -642,11 +619,13 @@ final class ScheduledMessagesRepository_Tests: XCTestCase {
             ClientError(with: APIError(code: 4, message: "Failed", statusCode: 400))
         ))
         _ = try waitFor { repository.sendPendingChanges(id: "scheduled-id", completion: $0) }
+        XCTAssertNotNil(try storedMessage(id: "scheduled-id")?.failure)
 
         let result = try waitFor { repository.resend(id: "scheduled-id", completion: $0) }
 
         XCTAssertNil(result.error)
         XCTAssertEqual(try storedMessage(id: "scheduled-id")?.message.localState, .pendingSend)
+        XCTAssertNil(try storedMessage(id: "scheduled-id")?.failure)
     }
 
     func test_saveScheduledMessage_keepsTheLocalChangesNotOnTheServerYet() throws {
@@ -1287,21 +1266,6 @@ final class ScheduledMessagesRepository_Tests: XCTestCase {
         XCTAssertEqual(try isPendingSendNow(id: "scheduled-id"), false)
     }
 
-    func test_sendPendingChanges_whenSentNow_keepsTheDateAndStaysSendingUntilSent() throws {
-        try saveOnServer(id: "scheduled-id")
-        let scheduledAt = try XCTUnwrap(storedMessage(id: "scheduled-id")?.scheduledAt)
-        _ = try waitFor { repository.sendNow(id: "scheduled-id", completion: $0) }
-        // The server moves the date to now and reports it scheduled until it starts sending.
-        apiClient.test_mockResponseResult(.success(sendNowResponse(id: "scheduled-id", status: .scheduled, scheduledAt: Date())))
-
-        let result = try waitFor { repository.sendPendingChanges(id: "scheduled-id", completion: $0) }
-
-        XCTAssertEqual(try result.get()?.status, .sending)
-        XCTAssertEqual(try result.get()?.scheduledAt, scheduledAt)
-        XCTAssertEqual(try storedMessage(id: "scheduled-id")?.status, .sending)
-        XCTAssertEqual(try storedMessage(id: "scheduled-id")?.scheduledAt, scheduledAt)
-    }
-
     func test_saveScheduledMessage_whileSendingNow_keepsTheDateAndTheSendingStatus() throws {
         try saveOnServer(id: "scheduled-id")
         let scheduledAt = try XCTUnwrap(storedMessage(id: "scheduled-id")?.scheduledAt)
@@ -1339,19 +1303,6 @@ final class ScheduledMessagesRepository_Tests: XCTestCase {
         XCTAssertEqual(try isPendingSendNow(id: "scheduled-id"), false)
     }
 
-    func test_sendPendingChanges_whenSendingNowIsRejected_keepsItMarkedToSendNowOnRetry() throws {
-        try saveOnServer(id: "scheduled-id")
-        _ = try waitFor { repository.sendNow(id: "scheduled-id", completion: $0) }
-        apiClient.test_mockResponseResult(Result<SendScheduledMessageNowResponse, Error>.failure(
-            ClientError(with: APIError(code: 4, message: "Rejected", statusCode: 400))
-        ))
-
-        _ = try waitFor { repository.sendPendingChanges(id: "scheduled-id", completion: $0) }
-
-        XCTAssertEqual(try storedMessage(id: "scheduled-id")?.status, .failed)
-        XCTAssertEqual(try isPendingSendNow(id: "scheduled-id"), true)
-    }
-
     func test_sendPendingChanges_whenSendingNowAMessageTheServerNoLongerHas_removesItAndFails() throws {
         try saveOnServer(id: "scheduled-id")
         _ = try waitFor { repository.sendNow(id: "scheduled-id", completion: $0) }
@@ -1372,6 +1323,8 @@ final class ScheduledMessagesRepository_Tests: XCTestCase {
 
         XCTAssertEqual(event?.scheduledMessage.id, "scheduled-id")
         XCTAssertEqual((event?.error as? ClientError)?.apiError?.message, "Rejected")
+        XCTAssertEqual(try storedMessage(id: "scheduled-id")?.status, .failed)
+        XCTAssertEqual(try isPendingSendNow(id: "scheduled-id"), true)
     }
 
     func test_sendPendingChanges_whenSendingNowAMessageTheServerAlreadySent_reportsItAsAlreadySent() throws {

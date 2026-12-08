@@ -96,9 +96,6 @@ public extension ScheduledMessageFailure.ServerRejection {
         /// The current user has as many pending scheduled messages as the app allows.
         public static let scheduledLimitUser: Self = "scheduled_limit_user"
 
-        /// The id of the scheduled message belongs to another user or channel.
-        public static let scheduledMessageIdTaken: Self = "scheduled_message_id_taken"
-
         /// A failed scheduled message can not be edited.
         public static let scheduledMessageNotEditable: Self = "scheduled_message_not_editable"
 

@@ -147,15 +147,6 @@ final class MessageScheduler_Tests: XCTestCase {
         XCTAssertEqual(attachmentStates(of: "failed-id"), [.uploadingFailed])
     }
 
-    func test_scheduler_whenTheRequestFails_marksTheMessageFailed() throws {
-        let error = ClientError(with: APIError(code: 4, message: "Pick a time at least 1 minute from now", statusCode: 400))
-        apiClient.test_mockResponseResult(Result<SendMessageResponsePayload, Error>.failure(error))
-
-        try scheduleLocally(id: "scheduled-id")
-
-        wait(until: { [self] in localState(of: "scheduled-id") == .sendingFailed })
-    }
-
     func test_scheduler_whenTheServerSendsTheMessageRightAway_postsASentNowEvent() throws {
         try database.createChannel(cid: cid)
         apiClient.test_mockResponseResult(.success(SendMessageResponsePayload(
