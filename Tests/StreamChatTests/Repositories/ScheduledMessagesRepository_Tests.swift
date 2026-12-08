@@ -483,75 +483,14 @@ final class ScheduledMessagesRepository_Tests: XCTestCase {
         XCTAssertNil(apiClient.request_endpoint)
     }
 
-    func test_schedule_whenTheDateIsFurtherThanTheMaxLeadTime_failsWithoutSavingTheMessage() throws {
-        try saveChannel(config: .mock(scheduledMessagesMaxLeadTime: 3600))
+    func test_schedule_whenTheDateIsOutsideTheLeadTimes_savesTheMessageForTheServerToCheck() throws {
+        try saveChannel(config: .mock(scheduledMessagesMaxLeadTime: 7200, scheduledMessagesMinLeadTime: 3600))
 
-        let result = schedule(id: "scheduled-id", scheduledAt: Date().addingTimeInterval(7200))
+        let tooSoon = schedule(id: "too-soon-id", scheduledAt: Date().addingTimeInterval(1800))
+        let tooFar = schedule(id: "too-far-id", scheduledAt: Date().addingTimeInterval(10800))
 
-        XCTAssertTrue(result.error is ClientError.ScheduledMessageIsTooFarAhead, "\(String(describing: result.error))")
-        XCTAssertNil(try storedMessage(id: "scheduled-id"))
-    }
-
-    func test_schedule_whenTheDateIsSoonerThanTheMinLeadTime_failsWithoutSavingTheMessage() throws {
-        try saveChannel(config: .mock(scheduledMessagesMinLeadTime: 3600))
-
-        let result = schedule(id: "scheduled-id", scheduledAt: Date().addingTimeInterval(1800))
-
-        XCTAssertTrue(result.error is ClientError.ScheduledMessageIsTooSoon, "\(String(describing: result.error))")
-        XCTAssertNil(try storedMessage(id: "scheduled-id"))
-    }
-
-    func test_reschedule_whenTheDateIsSoonerThanTheMinLeadTime_failsAndKeepsTheDate() throws {
-        try saveChannel(config: .mock(scheduledMessagesMinLeadTime: 3600))
-        let scheduledAt = Date().addingTimeInterval(7200)
-        _ = try schedule(id: "scheduled-id", scheduledAt: scheduledAt).get()
-
-        let result = try waitFor {
-            repository.reschedule(id: "scheduled-id", scheduledAt: Date().addingTimeInterval(1800), completion: $0)
-        }
-
-        XCTAssertTrue(result.error is ClientError.ScheduledMessageIsTooSoon, "\(String(describing: result.error))")
-        let stored = try XCTUnwrap(storedMessage(id: "scheduled-id"))
-        XCTAssertEqual(stored.scheduledAt.timeIntervalSince1970, scheduledAt.timeIntervalSince1970, accuracy: 0.001)
-    }
-
-    func test_schedule_whenTheDateIsWithinTheMaxLeadTime_savesTheMessage() throws {
-        try saveChannel(config: .mock(scheduledMessagesMaxLeadTime: 7200))
-
-        let result = schedule(id: "scheduled-id", scheduledAt: Date().addingTimeInterval(3600))
-
-        XCTAssertEqual(try result.get().id, "scheduled-id")
-    }
-
-    func test_reschedule_whenTheDateIsFurtherThanTheMaxLeadTime_failsAndKeepsTheDate() throws {
-        try saveChannel(config: .mock(scheduledMessagesMaxLeadTime: 7200))
-        let scheduledAt = Date().addingTimeInterval(3600)
-        _ = try schedule(id: "scheduled-id", scheduledAt: scheduledAt).get()
-
-        let result = try waitFor {
-            repository.reschedule(id: "scheduled-id", scheduledAt: Date().addingTimeInterval(10800), completion: $0)
-        }
-
-        XCTAssertTrue(result.error is ClientError.ScheduledMessageIsTooFarAhead, "\(String(describing: result.error))")
-        let stored = try XCTUnwrap(storedMessage(id: "scheduled-id"))
-        XCTAssertEqual(stored.scheduledAt.timeIntervalSince1970, scheduledAt.timeIntervalSince1970, accuracy: 0.001)
-    }
-
-    func test_update_whenTheDateIsFurtherThanTheMaxLeadTime_failsAndKeepsTheContent() throws {
-        try saveChannel(config: .mock(scheduledMessagesMaxLeadTime: 7200))
-        _ = try schedule(id: "scheduled-id").get()
-
-        let result = try waitFor {
-            repository.update(
-                id: "scheduled-id",
-                content: content(text: "Edited"),
-                scheduledAt: Date().addingTimeInterval(10800),
-                completion: $0
-            )
-        }
-
-        XCTAssertTrue(result.error is ClientError.ScheduledMessageIsTooFarAhead, "\(String(describing: result.error))")
-        XCTAssertEqual(try storedMessage(id: "scheduled-id")?.message.text, "Hello")
+        XCTAssertEqual(try tooSoon.get().id, "too-soon-id")
+        XCTAssertEqual(try tooFar.get().id, "too-far-id")
     }
 
     func test_schedule_whenTheChannelLimitIsReached_failsWithoutSavingTheMessage() throws {

@@ -197,7 +197,6 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
             cid: cid,
             text: content.text,
             quotedMessageId: content.quotedMessageId,
-            scheduledAt: scheduledAt,
             editing: nil,
             excludingId: id
         )
@@ -253,7 +252,6 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
             cid: cid,
             text: content?.text,
             quotedMessageId: content?.quotedMessageId,
-            scheduledAt: scheduledAt,
             editing: id,
             excludingId: nil
         )
@@ -446,7 +444,6 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
         cid: ChannelId?,
         text: String?,
         quotedMessageId: MessageId?,
-        scheduledAt: Date?,
         editing id: String?,
         excludingId: String?
     ) throws {
@@ -479,9 +476,6 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
             try validateCommand(text, cid: cid)
         }
         try validateQuotedMessage(quotedMessageId)
-        if let scheduledAt {
-            try validateScheduledAt(scheduledAt, cid: cid)
-        }
         if isNew {
             try validateScheduledMessagesLimits(cid: cid, excludingId: excludingId)
         }
@@ -492,18 +486,6 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
     private func validateCommand(_ text: String, cid: ChannelId) throws {
         if text.hasPrefix("/"), (channel(cid: cid)?.config.commands.count ?? 0) > 0 {
             throw ClientError.ScheduledMessageHasACommand()
-        }
-    }
-
-    /// The server rejects a date sooner than the minimum lead time of the app, or further ahead than the maximum lead
-    /// time. It is refused locally when the channel config has the limit.
-    private func validateScheduledAt(_ scheduledAt: Date, cid: ChannelId) throws {
-        let config = channel(cid: cid)?.config
-        if let minLeadTime = config?.scheduledMessagesMinLeadTime?.doubleValue, scheduledAt.timeIntervalSinceNow < minLeadTime {
-            throw ClientError.ScheduledMessageIsTooSoon(minLeadTime: minLeadTime)
-        }
-        if let maxLeadTime = config?.scheduledMessagesMaxLeadTime?.doubleValue, scheduledAt.timeIntervalSinceNow > maxLeadTime {
-            throw ClientError.ScheduledMessageIsTooFarAhead(maxLeadTime: maxLeadTime)
         }
     }
 
