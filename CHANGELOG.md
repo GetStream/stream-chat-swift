@@ -23,12 +23,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## StreamChatCommonUI
 ### ✅ Added
-- Add scheduled message date and failure formatters, icons and colors [#4427](https://github.com/GetStream/stream-chat-swift/pull/4427)
+- Add scheduled message date formatter, icons and colors [#4427](https://github.com/GetStream/stream-chat-swift/pull/4427)
 - Add `ChannelNameFormatter.format(channel:forCurrentUserId:)` for naming the channel of a scheduled message [#4453](https://github.com/GetStream/stream-chat-swift/pull/4453)
-- Add `ScheduledMessageFailureFormatter.format(_:channel:editing:)` for scheduling errors [#4453](https://github.com/GetStream/stream-chat-swift/pull/4453)
 ### 🎭 New Localizations
-- Add `scheduled-message.date.day-at-time` and `scheduled-message.failure.*` keys [#4427](https://github.com/GetStream/stream-chat-swift/pull/4427)
-- Add `scheduled-message.failure.command`, `scheduled-message.failure.quote-deleted`, `scheduled-message.failure.too-soon-edit` and `scheduled-message.failure.too-soon-lead-time` keys [#4453](https://github.com/GetStream/stream-chat-swift/pull/4453)
+- Add the `scheduled-message.date.day-at-time` key [#4427](https://github.com/GetStream/stream-chat-swift/pull/4427)
 
 ## StreamChatAI
 ### ✅ Added
