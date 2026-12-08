@@ -23,10 +23,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## StreamChatCommonUI
 ### ✅ Added
-- Add scheduled message date formatter, icons and colors [#4427](https://github.com/GetStream/stream-chat-swift/pull/4427)
+- Add scheduled message icons and colors [#4427](https://github.com/GetStream/stream-chat-swift/pull/4427)
 - Add `ChannelNameFormatter.format(channel:forCurrentUserId:)` for naming the channel of a scheduled message [#4453](https://github.com/GetStream/stream-chat-swift/pull/4453)
-### 🎭 New Localizations
-- Add the `scheduled-message.date.day-at-time` key [#4427](https://github.com/GetStream/stream-chat-swift/pull/4427)
 
 ## StreamChatAI
 ### ✅ Added
