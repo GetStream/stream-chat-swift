@@ -29,7 +29,7 @@ final class AIAppearance_Tests: XCTestCase {
         let appearance = AIAppearance(tokens: tokens)
 
         XCTAssertEqual(appearance.colors.toolCallAccent, .systemPurple)
-        XCTAssertEqual(appearance.colors.composerChatOptionText, .systemPurple)
+        XCTAssertEqual(appearance.colors.composerSendButtonBackground, .systemPurple)
         XCTAssertEqual(appearance.colors.reasoningTitle, .systemTeal)
         XCTAssertEqual(appearance.colors.attachmentPickerOptionDescription, .systemTeal)
     }
@@ -45,6 +45,29 @@ final class AIAppearance_Tests: XCTestCase {
         XCTAssertEqual(colors.assistantMessageText, .systemIndigo)
         XCTAssertEqual(colors.assistantMessageLink, .systemPurple)
         XCTAssertEqual(colors.assistantMessageTableBorder, .systemTeal)
+    }
+
+    func test_composerColors_deriveFromTheSharedTokens() {
+        let tokens = DesignSystemTokens()
+        tokens.colors.backgroundCoreElevation1 = .systemIndigo
+        tokens.colors.borderCoreDefault = .systemTeal
+        tokens.colors.textTertiary = .systemPink
+        tokens.colors.textPrimary = .systemBrown
+        tokens.colors.textOnAccent = .systemMint
+        tokens.colors.backgroundCoreInverse = .systemOrange
+        tokens.colors.textOnInverse = .systemYellow
+
+        let colors = AIAppearance(tokens: tokens).colors
+
+        XCTAssertEqual(colors.composerBackground, .systemIndigo)
+        XCTAssertEqual(colors.composerAttachmentButtonBackground, .systemIndigo)
+        XCTAssertEqual(colors.composerBorder, .systemTeal)
+        XCTAssertEqual(colors.composerPlaceholder, .systemPink)
+        XCTAssertEqual(colors.composerIcon, .systemBrown)
+        XCTAssertEqual(colors.composerAttachmentButtonIcon, .systemBrown)
+        XCTAssertEqual(colors.composerSendButtonIcon, .systemMint)
+        XCTAssertEqual(colors.composerChatOptionBackground, .systemOrange)
+        XCTAssertEqual(colors.composerChatOptionText, .systemYellow)
     }
 
     func test_colors_canBeOverriddenWithoutChangingTheTokens() {
