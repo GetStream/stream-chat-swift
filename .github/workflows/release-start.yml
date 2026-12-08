@@ -25,7 +25,7 @@ jobs:
           client-id: ${{ vars.IOS_RELEASE_BOT_CLIENT_ID }}
           private-key: ${{ secrets.IOS_RELEASE_BOT_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          repositories: ios-certificates,stream-chat-swift-spm
+          repositories: ios-certificates
 
       - name: Connect Bot
         # Send SSH git URLs (the certificates and the SPM repo) over HTTPS with the token.
@@ -52,7 +52,7 @@ jobs:
           client-id: ${{ vars.IOS_RELEASE_BOT_CLIENT_ID }}
           private-key: ${{ secrets.IOS_RELEASE_BOT_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }},stream-chat-swift-spm,apple-internal-testing-pipeline
+          repositories: ${{ github.event.repository.name }},apple-internal-testing-pipeline
           permission-contents: write
           permission-actions: write
 

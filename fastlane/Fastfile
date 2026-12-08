@@ -118,13 +118,9 @@ lane :release_rehearsal do
 end
 private_lane :rehearse_access do
   token = ENV.fetch('GITHUB_TOKEN')
-  [github_repo, "#{github_repo}-spm"].each { |repo| github_api(api_bearer: token, path: "/repos/#{repo}/releases?per_page=1") }
+  github_api(api_bearer: token, path: "/repos/#{github_repo}/releases?per_page=1")
   repos = github_api(api_bearer: token, path: '/installation/repositories')[:json]['repositories']
   UI.important(repos.map { |r| "#{r['full_name']}: #{r['permissions']}" }.join("\n"))
-  Dir.mktmpdir do |dir|
-    sh("git clone git@github.com:#{github_repo}-spm.git #{dir}/spm")
-    sh("git -C #{dir}/spm push --dry-run")
-  end
   sh('git push --dry-run origin HEAD:refs/heads/v4-release-rehearsal')
   sh('git status --short')
 end
