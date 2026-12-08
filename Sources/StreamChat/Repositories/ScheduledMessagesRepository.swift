@@ -82,25 +82,6 @@ final class ScheduledMessagesRepository: @unchecked Sendable {
         database.read({ try $0.scheduledMessagesUsage(cid: cid) }, completion: completion)
     }
 
-    func validate(
-        cid: ChannelId?,
-        text: String?,
-        quotedMessageId: MessageId?,
-        scheduledAt: Date?,
-        editing id: String?,
-        completion: @escaping @Sendable (Error?) -> Void
-    ) {
-        database.read({
-            try $0.validateScheduledMessage(
-                cid: cid,
-                text: text,
-                quotedMessageId: quotedMessageId,
-                scheduledAt: scheduledAt,
-                editing: id
-            )
-        }, completion: { completion($0.error) })
-    }
-
     /// Schedules a message locally.
     ///
     /// The message is in the list right away. The `MessageScheduler` sends it to the server once its attachments are uploaded.
@@ -652,24 +633,6 @@ extension ScheduledMessagesRepository {
 
     func usage(cid: ChannelId) async throws -> ScheduledMessagesUsage {
         try await database.read { try $0.scheduledMessagesUsage(cid: cid) }
-    }
-
-    func validate(
-        cid: ChannelId?,
-        text: String?,
-        quotedMessageId: MessageId?,
-        scheduledAt: Date?,
-        editing id: String?
-    ) async throws {
-        try await database.read {
-            try $0.validateScheduledMessage(
-                cid: cid,
-                text: text,
-                quotedMessageId: quotedMessageId,
-                scheduledAt: scheduledAt,
-                editing: id
-            )
-        }
     }
 
     func schedule(id: String, cid: ChannelId, content: ScheduledMessageContent, scheduledAt: Date) async throws -> ScheduledMessage {

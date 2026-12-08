@@ -254,7 +254,8 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
             text: content?.text,
             quotedMessageId: content?.quotedMessageId,
             scheduledAt: scheduledAt,
-            editing: id
+            editing: id,
+            excludingId: nil
         )
 
         if let content {
@@ -282,23 +283,6 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
         message.localMessageState = dto.isLocalOnly ? .pendingSend : .pendingSync
 
         return dto
-    }
-
-    func validateScheduledMessage(
-        cid: ChannelId?,
-        text: String?,
-        quotedMessageId: MessageId?,
-        scheduledAt: Date?,
-        editing id: String?
-    ) throws {
-        try validateScheduledMessage(
-            cid: cid,
-            text: text,
-            quotedMessageId: quotedMessageId,
-            scheduledAt: scheduledAt,
-            editing: id,
-            excludingId: nil
-        )
     }
 
     func scheduledMessagesUsage(cid: ChannelId) throws -> ScheduledMessagesUsage {
@@ -457,7 +441,7 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
         return message
     }
 
-    // The saves and `validateForScheduling` run the same checks, so they can't disagree. `nil` values are not checked.
+    // The checks of saving a scheduled message. `nil` values are not checked.
     private func validateScheduledMessage(
         cid: ChannelId?,
         text: String?,
@@ -673,13 +657,6 @@ extension DatabaseSession {
         guard let dto = scheduledMessage(id: id), let message = dto.message else {
             throw ClientError.ScheduledMessageDoesNotExist(id: id)
         }
-        try validateScheduledMessage(
-            cid: nil,
-            text: content?.text,
-            quotedMessageId: content?.quotedMessageId,
-            scheduledAt: scheduledAt,
-            editing: id
-        )
         let cid = try ChannelId(cid: dto.cid)
         var newContent = try content ?? ScheduledMessageContent(
             text: message.text,
