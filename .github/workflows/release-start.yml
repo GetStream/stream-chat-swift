@@ -56,13 +56,13 @@ jobs:
           permission-contents: write
           permission-actions: write
 
-      - name: Integration Test
-        run: gh workflow run test.yml --repo GetStream/apple-internal-testing-pipeline -f branch=${{ github.ref_name }} # reports to @support on failure
+      - name: Integration Test (rehearsal, read only)
+        run: gh workflow view test.yml --repo GetStream/apple-internal-testing-pipeline
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
 
-      - name: Release
-        run: bundle exec fastlane release version:"${{ github.event.inputs.version }}" --verbose
+      - name: Release (rehearsal, publishes nothing)
+        run: bundle exec fastlane release_rehearsal --verbose
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
