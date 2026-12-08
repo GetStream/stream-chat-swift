@@ -52,3 +52,4 @@ sed -e "s/@PROJECT_VERSION_MAJOR@/$major/g" \
 	"$upstream/src/cmark-gfm_version.h.in" > "$output_directory/include/cmark-gfm_version.h"
 
 ./Scripts/prefixCSymbols.sh stream_ "$output_directory" Sources/StreamChatAI/StreamMarkdownUI
+./Scripts/setVendoredVersion.sh cmark-gfm "$version"

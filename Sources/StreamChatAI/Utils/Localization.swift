@@ -30,6 +30,26 @@ enum L10n {
         static var cancelEditing: String {
             localized("composer.button.cancel_editing", comment: "Accessibility label of the button that stops editing a message.")
         }
+
+        static var addAttachments: String {
+            localized("composer.button.add_attachments", comment: "Accessibility label of the button that opens the attachment picker.")
+        }
+
+        static var send: String {
+            localized("composer.button.send", comment: "Accessibility label of the button that sends the message.")
+        }
+
+        static var stopGenerating: String {
+            localized("composer.button.stop_generating", comment: "Accessibility label of the button that stops the response being generated.")
+        }
+
+        static var startDictation: String {
+            localized("composer.button.start_dictation", comment: "Accessibility label of the button that starts dictating into the composer.")
+        }
+
+        static var stopDictation: String {
+            localized("composer.button.stop_dictation", comment: "Accessibility label of the button that stops dictating into the composer.")
+        }
     }
     
     enum StreamingMessage {
