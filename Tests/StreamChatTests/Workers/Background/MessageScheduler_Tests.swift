@@ -172,6 +172,22 @@ final class MessageScheduler_Tests: XCTestCase {
         XCTAssertEqual(event.cid, cid)
     }
 
+    func test_scheduler_whenSendingNowIsRejected_postsASendNowErrorEvent() throws {
+        apiClient.test_mockResponseResult(Result<SendScheduledMessageNowResponse, Error>.failure(
+            ClientError(with: APIError(code: 4, message: "Rejected", statusCode: 400))
+        ))
+
+        try database.writeSynchronously { [cid, userId] session in
+            let dto = try session.saveScheduledMessage(payload: .dummy(id: "scheduled-id", cid: cid!, user: .dummy(userId: userId!)))
+            dto.isPendingSendNow = true
+        }
+
+        wait(until: { [self] in !eventNotificationCenter.mock_processCalledWithEvents.isEmpty })
+        let event = try XCTUnwrap(eventNotificationCenter.mock_processCalledWithEvents.first as? ScheduledMessageSendNowErrorEvent)
+        XCTAssertEqual(event.scheduledMessage.id, "scheduled-id")
+        XCTAssertEqual(event.cid, cid)
+    }
+
     func test_scheduler_sendsNow_aMessageMarkedToBeSentNow() throws {
         try database.writeSynchronously { [cid, userId] session in
             let dto = try session.saveScheduledMessage(payload: .dummy(id: "scheduled-id", cid: cid!, user: .dummy(userId: userId!)))

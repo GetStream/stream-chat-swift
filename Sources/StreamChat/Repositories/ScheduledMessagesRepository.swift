@@ -212,10 +212,12 @@ final class ScheduledMessagesRepository: @unchecked Sendable {
     /// local changes is sent right away once its changes are on the server, and completes with the result of that.
     /// Completes with `nil` when the server sent it right away because its date passed while offline. Completes with
     /// `ClientError.ScheduledMessageAlreadySent` or `ClientError.ScheduledMessageDoesNotExist` when it was already sent,
-    /// or deleted on this or another device, and removes it locally.
+    /// or deleted on this or another device, and removes it locally. When a message sent now fails, except without a
+    /// connection, `didFailSendNow` is called with the error.
     func sendPendingChanges(
         id: String,
         didSendNow: (@Sendable (ScheduledMessageSentEvent) -> Void)? = nil,
+        didFailSendNow: (@Sendable (ScheduledMessageSendNowErrorEvent) -> Void)? = nil,
         completion: @escaping @Sendable (Result<ScheduledMessage?, Error>) -> Void
     ) {
         enum Request {
@@ -224,10 +226,12 @@ final class ScheduledMessagesRepository: @unchecked Sendable {
             case sendNow
         }
 
-        database.write(converting: { session -> Request in
+        database.write(converting: { session -> (request: Request, sentNow: ScheduledMessage?) in
             guard let dto = session.scheduledMessage(id: id), let message = dto.message else {
                 throw ClientError.ScheduledMessageDoesNotExist(id: id)
             }
+            // A message sent now is reported when it fails, with its content before the request.
+            let sentNow = dto.isPendingSendNow ? try dto.asModel() : nil
             let scheduledAt = dto.scheduledAt.bridgeDate
             switch message.localMessageState {
             case .pendingSend:
@@ -238,7 +242,7 @@ final class ScheduledMessagesRepository: @unchecked Sendable {
                     scheduledAt: scheduledAt,
                     skipPush: message.skipPush
                 )
-                return .schedule(cid: cid, request: request, sendsNowNext: dto.isPendingSendNow)
+                return (.schedule(cid: cid, request: request, sendsNowNext: dto.isPendingSendNow), sentNow)
             case .pendingSync:
                 message.localMessageState = .syncing
                 // The backend ignores the id of the message.
@@ -246,15 +250,20 @@ final class ScheduledMessagesRepository: @unchecked Sendable {
                     message: message.asMessageRequest(),
                     scheduledAt: dto.hasPendingScheduledAt ? scheduledAt : nil
                 )
-                return .update(request, sendsNowNext: dto.isPendingSendNow)
+                return (.update(request, sendsNowNext: dto.isPendingSendNow), sentNow)
             case nil where dto.isPendingSendNow:
-                return .sendNow
+                return (.sendNow, sentNow)
             default:
                 throw ClientError.ScheduledMessageHasNoPendingChanges(id: id)
             }
         }, completion: { [weak self] result in
             guard let self else { return }
-            switch result {
+            let completion = reportingSendNowError(
+                of: (try? result.get())?.sentNow,
+                didFailSendNow: didFailSendNow,
+                completion: completion
+            )
+            switch result.map(\.request) {
             case let .success(.schedule(cid, request, sendsNowNext)):
                 let completion = sendingNow(id: id, after: sendsNowNext, didSendNow: didSendNow, completion: completion)
                 let endpoint: Endpoint<SendMessageResponsePayload> = .sendMessage(
@@ -310,6 +319,21 @@ final class ScheduledMessagesRepository: @unchecked Sendable {
     }
 
     // MARK: - Helpers
+
+    // Reports a failure of sending a message now. Without a connection, it is sent once connected and not reported.
+    private func reportingSendNowError(
+        of scheduledMessage: ScheduledMessage?,
+        didFailSendNow: (@Sendable (ScheduledMessageSendNowErrorEvent) -> Void)?,
+        completion: @escaping @Sendable (Result<ScheduledMessage?, Error>) -> Void
+    ) -> @Sendable (Result<ScheduledMessage?, Error>) -> Void {
+        guard let scheduledMessage, let didFailSendNow else { return completion }
+        return { result in
+            if let error = result.error, !ClientError.isEphemeral(error: error) {
+                didFailSendNow(ScheduledMessageSendNowErrorEvent(scheduledMessage: scheduledMessage, error: error, createdAt: Date()))
+            }
+            completion(result)
+        }
+    }
 
     // Sends the message now once its changes are on the server, and completes with the result of that.
     private func sendingNow(

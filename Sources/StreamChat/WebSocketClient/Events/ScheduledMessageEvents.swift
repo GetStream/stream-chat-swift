@@ -156,3 +156,31 @@ extension ScheduledMessageFailedEventDTO: EventDTO {
         return ScheduledMessageFailedEvent(scheduledMessage: scheduledMessage, createdAt: createdAt)
     }
 }
+
+/// Triggered when sending a scheduled message right away fails.
+///
+/// A special event type which is only emitted by the SDK and never the backend, for
+/// `ChatChannelController.sendScheduledMessageNow(id:completion:)` and the other calls that send a scheduled message now.
+/// A failure without a connection is not reported, because the message is sent once connected. Failures the server
+/// reports later, when it sends the message, are reported by `ScheduledMessageFailedEvent`.
+public final class ScheduledMessageSendNowErrorEvent: Event {
+    /// The scheduled message that failed to be sent right away, as it was before the request.
+    public let scheduledMessage: ScheduledMessage
+
+    /// Why sending failed. It is `ClientError.ScheduledMessageAlreadySent` or `ClientError.ScheduledMessageDoesNotExist`
+    /// when the server already sent the message or no longer has it, which also removes it locally. Otherwise, it is the
+    /// error of the request, and `ScheduledMessage.failure` of the stored message says why.
+    public let error: Error
+
+    /// The channel the message was scheduled for.
+    public var cid: ChannelId { scheduledMessage.cid }
+
+    /// The event timestamp.
+    public let createdAt: Date
+
+    init(scheduledMessage: ScheduledMessage, error: Error, createdAt: Date) {
+        self.scheduledMessage = scheduledMessage
+        self.error = error
+        self.createdAt = createdAt
+    }
+}
