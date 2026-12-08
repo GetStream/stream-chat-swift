@@ -40,10 +40,10 @@ jobs:
         include: |-
           ${{ fromJson(
             (inputs.mock_server_branch || 'main') != 'main' && '[
-              { "ios": "26.2", "device": "iPhone 17 Pro", "setup_runtime": false }
+              { "ios": "26.5", "device": "iPhone 17 Pro", "setup_runtime": false }
             ]'
             || '[
-              { "ios": "26.2", "device": "iPhone 17 Pro", "setup_runtime": false, "coverage": true },
+              { "ios": "26.5", "device": "iPhone 17 Pro", "setup_runtime": false, "coverage": true },
               { "ios": "17.5", "device": "iPhone 15 Pro", "setup_runtime": true }
             ]'
           ) }}
@@ -52,7 +52,7 @@ jobs:
     env:
       GITHUB_EVENT: ${{ toJson(github.event) }}
       ALLURE_TOKEN: ${{ secrets.ALLURE_TOKEN }}
-      XCODE_VERSION: "26.2"
+      XCODE_VERSION: "26.6"
       IOS_SIMULATOR_DEVICE: "${{ matrix.device }} (${{ matrix.ios }})"
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -115,7 +115,7 @@ jobs:
     strategy:
       matrix:
         include:
-          - ios: "26.2"
+          - ios: "26.5"
             device: "iPhone 17 Pro"
             setup_runtime: false
           - ios: "16.4"
@@ -124,7 +124,7 @@ jobs:
       fail-fast: false
     runs-on: { group: scaleway-macos }
     env:
-      XCODE_VERSION: "26.2"
+      XCODE_VERSION: "26.6"
       IOS_SIMULATOR_DEVICE: "${{ matrix.device }} (${{ matrix.ios }})"
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -169,7 +169,7 @@ jobs:
     strategy:
       matrix:
         include:
-          - ios: "26.2"
+          - ios: "26.5"
             device: "iPhone 17 Pro"
             setup_runtime: false
           - ios: "16.4"
@@ -178,7 +178,7 @@ jobs:
       fail-fast: false
     runs-on: { group: scaleway-macos }
     env:
-      XCODE_VERSION: "26.2"
+      XCODE_VERSION: "26.6"
       IOS_SIMULATOR_DEVICE: "${{ matrix.device }} (${{ matrix.ios }})"
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -223,7 +223,7 @@ jobs:
     strategy:
       matrix:
         include:
-          - ios: "26.2"
+          - ios: "26.5"
             device: "iPhone 17 Pro"
             setup_runtime: false
           - ios: "16.4"
@@ -232,7 +232,7 @@ jobs:
       fail-fast: false
     runs-on: { group: scaleway-macos }
     env:
-      XCODE_VERSION: "26.2"
+      XCODE_VERSION: "26.6"
       IOS_SIMULATOR_DEVICE: "${{ matrix.device }} (${{ matrix.ios }})"
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -277,7 +277,7 @@ jobs:
     strategy:
       matrix:
         include:
-          - ios: "26.2"
+          - ios: "26.5"
             device: "iPhone 17 Pro"
             setup_runtime: false
           - ios: "16.4"
@@ -286,7 +286,7 @@ jobs:
       fail-fast: false
     runs-on: { group: scaleway-macos }
     env:
-      XCODE_VERSION: "26.2"
+      XCODE_VERSION: "26.6"
       IOS_SIMULATOR_DEVICE: "${{ matrix.device }} (${{ matrix.ios }})"
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -330,7 +330,7 @@ jobs:
     if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.mock_server_branch == 'main' }}
     runs-on: { group: scaleway-macos }
     env:
-      XCODE_VERSION: "16.4"
+      XCODE_VERSION: "26.6"
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - uses: ./.github/actions/xcode-cache
