@@ -66,20 +66,6 @@ lane :release do |options|
   publish_release
 end
 
-desc 'TEMPORARY: runs the release steps that publish nothing. Remove before merging.'
-lane :release_rehearsal do
-  check_unsafe_flags
-  match_me
-  pod_lint
-  update_img_shields_sdk_sizes
-  token = ENV.fetch('GITHUB_TOKEN')
-  github_api(api_bearer: token, path: "/repos/#{github_repo}/releases?per_page=1")
-  repos = github_api(api_bearer: token, path: '/installation/repositories')[:json]['repositories']
-  UI.important(repos.map { |r| "#{r['full_name']}: #{r['permissions']}" }.join("\n"))
-  sh('git push --dry-run origin HEAD:refs/heads/v4-release-rehearsal')
-  sh('git status --short')
-end
-
 desc 'Completes an SDK Release'
 lane :publish_release do |options|
   release_version = get_sdk_version_from_environment
