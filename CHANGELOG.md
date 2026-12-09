@@ -28,15 +28,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## StreamChatAI
 ### 🔄 Changed
-- Move StreamChatAI to the [Agents repo](https://github.com/GetStream/Agents)
+- Move StreamChatAI to the [Agents repo](https://github.com/GetStream/Agents) [#4467](https://github.com/GetStream/stream-chat-swift/pull/4467)
 
 ## StreamChatA2UI
 ### 🔄 Changed
-- Move StreamChatA2UI to the [Agents repo](https://github.com/GetStream/Agents)
+- Move StreamChatA2UI to the [Agents repo](https://github.com/GetStream/Agents) [#4467](https://github.com/GetStream/stream-chat-swift/pull/4467)
 
 ## StreamChatOpenUI
 ### 🔄 Changed
-- Move StreamChatOpenUI to the [Agents repo](https://github.com/GetStream/Agents)
+- Move StreamChatOpenUI to the [Agents repo](https://github.com/GetStream/Agents) [#4467](https://github.com/GetStream/stream-chat-swift/pull/4467)
 
 # [5.18.0](https://github.com/GetStream/stream-chat-swift/releases/tag/5.18.0)
 _November 25, 2026_
