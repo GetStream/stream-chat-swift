@@ -414,20 +414,6 @@ extension ClientError {
         }
     }
 
-    /// The scheduled message was already sent, so the server no longer has it.
-    public final class ScheduledMessageAlreadySent: ClientError, @unchecked Sendable {
-        init(id: String) {
-            super.init("The scheduled message with id: \(id) was already sent.")
-        }
-    }
-
-    /// The server is sending the scheduled message right now, so it can't be changed or deleted.
-    public final class ScheduledMessageIsBeingSent: ClientError, @unchecked Sendable {
-        init(id: String) {
-            super.init("The scheduled message with id: \(id) is being sent.")
-        }
-    }
-
     /// The message starts with a slash command, which cannot be scheduled.
     public final class ScheduledMessageHasACommand: ClientError, @unchecked Sendable {
         init() {
