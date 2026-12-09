@@ -160,6 +160,7 @@ rename_generated_type MarkReadResponse EmptyResponse
 rename_generated_type ModerationBanResponse EmptyResponse
 rename_generated_type Response EmptyResponse
 rename_generated_type ShowChannelResponse EmptyResponse
+rename_generated_type TranscribeMessageResponse EmptyResponse
 rename_generated_type UnbanResponse EmptyResponse
 
 # 5. Property fixes on the renamed models.

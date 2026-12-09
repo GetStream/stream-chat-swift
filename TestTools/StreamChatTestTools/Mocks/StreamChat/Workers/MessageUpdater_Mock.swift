@@ -136,6 +136,10 @@ final class MessageUpdater_Mock: MessageUpdater, @unchecked Sendable {
     @Atomic var translate_completion: ((Result<ChatMessage, Error>) -> Void)?
     @Atomic var translate_completion_result: Result<ChatMessage, Error>?
 
+    @Atomic var transcribe_messageId: MessageId?
+    @Atomic var transcribe_completion: ((Error?) -> Void)?
+    @Atomic var transcribe_completion_result: Result<Void, Error>?
+
     @Atomic var updatePartialMessage_messageId: MessageId?
     @Atomic var updatePartialMessage_text: String?
     @Atomic var updatePartialMessage_attachments: [AnyAttachmentPayload]?
@@ -275,6 +279,10 @@ final class MessageUpdater_Mock: MessageUpdater, @unchecked Sendable {
         translate_language = nil
         translate_completion = nil
         translate_completion_result = nil
+
+        transcribe_messageId = nil
+        transcribe_completion = nil
+        transcribe_completion_result = nil
 
         markThreadRead_threadId = nil
         markThreadRead_cid = nil
@@ -589,6 +597,12 @@ final class MessageUpdater_Mock: MessageUpdater, @unchecked Sendable {
         translate_language = language
         translate_completion = completion
         translate_completion_result?.invoke(with: completion)
+    }
+
+    override func transcribe(messageId: MessageId, completion: ((Error?) -> Void)? = nil) {
+        transcribe_messageId = messageId
+        transcribe_completion = completion
+        transcribe_completion_result?.invoke(with: completion)
     }
 
     override func markThreadRead(cid: ChannelId, threadId: MessageId, completion: @escaping (((any Error)?) -> Void)) {

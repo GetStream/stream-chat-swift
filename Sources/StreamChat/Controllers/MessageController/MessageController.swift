@@ -900,6 +900,25 @@ public class ChatMessageController: DataController, DelegateCallable, DataStoreP
         }
     }
 
+    /// Requests a transcript of the voice recordings of the message.
+    ///
+    /// Transcription runs in the background. Until it finishes, the voice recordings without a transcript have
+    /// a `.pending` ``VoiceTranscript``, and the transcript is delivered with the message update.
+    /// Recordings that already have a transcript are not transcribed again. When every voice recording of the
+    /// message already has one, no request is sent and it fails with ``ClientError/MessageAlreadyTranscribed``.
+    ///
+    /// The current user needs the ``ChannelCapability/transcribeVoiceMessage`` capability.
+    ///
+    /// - Parameter completion: The completion. Will be called on a **callbackQueue** when the request is finished.
+    ///                         If the request fails, the completion is called with the error.
+    public func transcribe(completion: (@MainActor (Error?) -> Void)? = nil) {
+        messageUpdater.transcribe(messageId: messageId) { error in
+            self.callback {
+                completion?(error)
+            }
+        }
+    }
+
     /// Marks the thread read if this message is the root of a thread.
     public func markThreadRead(completion: (@MainActor (Error?) -> Void)? = nil) {
         messageUpdater.markThreadRead(cid: cid, threadId: messageId) { error in
@@ -1429,6 +1448,12 @@ public extension ClientError {
     final class MessageLiveLocationAlreadyStopped: ClientError, @unchecked Sendable {
         override public var localizedDescription: String {
             "The live location sharing has already been stopped."
+        }
+    }
+
+    final class MessageAlreadyTranscribed: ClientError, @unchecked Sendable {
+        override public var localizedDescription: String {
+            "Every voice recording of the message already has a transcript."
         }
     }
 }
