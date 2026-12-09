@@ -483,6 +483,39 @@ final class MessageSender_Tests: XCTestCase {
         AssertAsync.canBeReleased(&sender)
     }
 
+    func test_sender_whenCreated_doesNotWaitForTheDatabase() throws {
+        let unblock = database.backgroundReadOnlyContext.blockQueue()
+        defer { unblock() }
+
+        try waitFor { done in
+            DispatchQueue.global().async { [messageRepository, eventsNotificationCenter, database, apiClient] in
+                _ = MessageSender(
+                    messageRepository: messageRepository!,
+                    eventsNotificationCenter: eventsNotificationCenter!,
+                    database: database!,
+                    apiClient: apiClient!
+                )
+                done(())
+            }
+        }
+    }
+
+    func test_senderSendsMessage_whenPendingMessageExistsBeforeSenderIsCreated() throws {
+        let messageId: MessageId = .unique
+        sender = nil
+
+        try database.createMessage(id: messageId, cid: cid, text: "Message pending send", localState: .pendingSend)
+
+        sender = MessageSender(
+            messageRepository: messageRepository,
+            eventsNotificationCenter: eventsNotificationCenter,
+            database: database,
+            apiClient: apiClient
+        )
+
+        AssertAsync.willBeTrue(messageRepository.sendMessageCalls.keys.contains(messageId))
+    }
+
     // MARK: Rescue messages
 
     func test_sender_startsMessagesRescueOnInit() throws {
