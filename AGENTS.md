@@ -362,6 +362,7 @@ Testing policy
   - `Tests/StreamChatA2UITests/` for A2UI renderer tests
 - Test infrastructure (mocks, shared helpers, fixtures) lives in `TestTools/StreamChatTestTools/`
 - Use fakes/mocks from the test helpers provided by the repo when possible.
+- Run and record snapshot tests on the **iPhone 17 Pro (iOS 26.5)** simulator to match CI (`IOS_SIMULATOR_DEVICE` in `.github/workflows/smoke-checks.yml`). Other devices or OS versions render differently and fail against the reference images.
 - Use `waitFor` from StreamChatTestTools to await async completion handlers instead of manual `XCTestExpectation` + `waitForExpectations`.
 - Assert database state with `readSynchronously` / `writeSynchronously` on `DatabaseContainer` — the same APIs the SDK uses — rather than reading directly from `viewContext`.
 
