@@ -35,16 +35,8 @@ jobs:
           client-id: ${{ vars.IOS_RELEASE_BOT_CLIENT_ID }}
           private-key: ${{ secrets.IOS_RELEASE_BOT_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          repositories: ios-certificates,stream-internal-metrics
-      - name: Connect Bot
-        if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
-        # Send SSH git URLs over HTTPS with the token.
-        run: >-
-          git config --global
-          url."https://x-access-token:${TOKEN}@github.com/GetStream/".insteadOf
-          "git@github.com:GetStream/"
-        env:
-          TOKEN: ${{ steps.bot-token.outputs.token }}
+          repositories: ios-certificates
+          permission-contents: read
 
       - uses: actions/setup-python@v5
         with:
@@ -84,6 +76,7 @@ jobs:
         timeout-minutes: 120
         env:
           GITHUB_PR_NUM: ${{ github.event.pull_request.number }}
+          MATCH_GIT_TOKEN: ${{ steps.bot-token.outputs.token }}
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
           APPSTORE_API_KEY: ${{ secrets.APPSTORE_API_KEY }}
 

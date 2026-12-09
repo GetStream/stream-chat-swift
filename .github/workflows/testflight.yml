@@ -38,19 +38,13 @@ jobs:
         private-key: ${{ secrets.IOS_RELEASE_BOT_PRIVATE_KEY }}
         owner: ${{ github.repository_owner }}
         repositories: ios-certificates
-    - name: Connect Bot
-      # Send SSH git URLs over HTTPS with the token.
-      run: >-
-        git config --global
-        url."https://x-access-token:${TOKEN}@github.com/GetStream/".insteadOf
-        "git@github.com:GetStream/"
-      env:
-        TOKEN: ${{ steps.bot-token.outputs.token }}
+        permission-contents: read
     - uses: actions/checkout@v4.1.1
     - uses: ./.github/actions/ruby-cache
     - uses: ./.github/actions/xcode-cache
     - name: Deploy Demo app
       env:
+        MATCH_GIT_TOKEN: ${{ steps.bot-token.outputs.token }}
         MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
         APPSTORE_API_KEY: ${{ secrets.APPSTORE_API_KEY }}
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
