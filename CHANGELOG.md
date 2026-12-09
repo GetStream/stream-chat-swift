@@ -19,10 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## StreamChatCommonUI
 ### ✅ Added
-- Add scheduled message date and failure formatters, icons and colors [#4427](https://github.com/GetStream/stream-chat-swift/pull/4427)
 - Add the `voiceTranscript` icon [#4450](https://github.com/GetStream/stream-chat-swift/pull/4450)
-### 🎭 New Localizations
-- Add `scheduled-message.date.day-at-time` and `scheduled-message.failure.*` keys [#4427](https://github.com/GetStream/stream-chat-swift/pull/4427)
 
 ## StreamChatAI
 ### ✅ Added
