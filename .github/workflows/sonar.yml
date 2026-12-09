@@ -14,7 +14,7 @@ env:
 
 jobs:
   sonar:
-    runs-on: macos-15
+    runs-on: { group: scaleway-macos }
     steps:
     - uses: actions/checkout@v4.1.1
 
@@ -23,7 +23,7 @@ jobs:
         INSTALL_SONAR: true
         SKIP_SWIFT_BOOTSTRAP: true
 
-    - uses: actions/github-script@v6
+    - uses: actions/github-script@v7
       id: get_pr_number
       with:
         script: |
@@ -50,5 +50,5 @@ jobs:
             bundle exec fastlane sonar_upload
           fi
       env:
-        SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_IOS_BOTS }}
         SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

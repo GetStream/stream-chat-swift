@@ -7,14 +7,13 @@ require 'net/http'
 import 'Sonarfile'
 import 'Allurefile'
 
-xcode_version = ENV['XCODE_VERSION'] || '26.2'
+xcode_version = ENV['XCODE_VERSION'] || '26.6'
 xcode_project = 'StreamChat.xcodeproj'
 sdk_names = ['StreamChat', 'StreamChatUI']
 github_repo = ENV['GITHUB_REPOSITORY'] || 'GetStream/stream-chat-swift'
 stress_tests_cycles = 50
 derived_data_path = 'derived_data'
 source_packages_path = 'spm_cache'
-metrics_git = 'git@github.com:GetStream/stream-internal-metrics.git'
 xcmetrics_path = "metrics/#{github_repo.split('/').last}-xcmetrics.json"
 testlab_bucket = 'gs://test-lab-af3rt9m4yh360-mqm1zzm767nhc'
 swift_environment_path = File.absolute_path('../Sources/StreamChat/Generated/SystemEnvironment+Version.swift')
@@ -35,49 +34,11 @@ after_all do |lane|
   stop_mock_server if lane == :test_e2e_mock
 end
 
-desc "Build .xcframeworks"
-lane :build_xcframeworks do
-  match_me
-  output_directory = "#{Dir.pwd}/../Products"
-  team_id = File.read('Matchfile').match(/team_id\("(.*)"\)/)[1]
-  codesign = ["codesign --timestamp -v --sign 'Apple Distribution: Stream.io Inc (#{team_id})'"]
-  sdk_names.each do |sdk|
-    create_xcframework(
-      project: xcode_project,
-      scheme: sdk,
-      destinations: ['iOS'],
-      include_BCSymbolMaps: true,
-      include_debug_symbols: true,
-      xcframework_output_directory: output_directory,
-      remove_xcarchives: true
-    )
-    sh('../Scripts/removeUnneededSymbols.sh', sdk, output_directory)
-    codesign << lane_context[SharedValues::XCFRAMEWORK_OUTPUT_PATH]
-    resolve_swiftui_xcframework_issue if sdk == 'StreamChatUI'
-  end
-  sh(codesign.join(' ')) # We need to sign all frameworks at once
-end
-
-desc 'https://linear.app/stream/issue/IOS-630'
-private_lane :resolve_swiftui_xcframework_issue do
-  Dir.glob("#{lane_context[SharedValues::XCFRAMEWORK_OUTPUT_PATH]}/**/*.swiftinterface").each do |file|
-    old_text = File.read(file)
-    new_text = old_text.gsub(/SwiftUICore.View/, 'View')
-    File.open(file, 'w') { |f| f.puts(new_text) } if old_text != new_text
-  end
-end
-
 desc 'Start a new release'
 lane :release do |options|
   ensure_git_branch(branch: 'v4')
 
-  artifacts_path = File.absolute_path('../StreamChatArtifacts.json')
   extra_changes = lambda do |release_version|
-    # Set the framework version on the artifacts
-    artifacts = JSON.parse(File.read(artifacts_path))
-    artifacts[release_version.to_s] = "https://github.com/#{github_repo}/releases/download/#{release_version}/StreamChat-All.zip"
-    File.write(artifacts_path, JSON.dump(artifacts))
-
     # Set the framework version in SystemEnvironment+Version.swift
     old_content = File.read(swift_environment_path)
     current_version = old_content[/version: String = "([^"]+)"/, 1]
@@ -96,7 +57,7 @@ lane :release do |options|
     version: options[:version],
     bump_type: options[:type],
     sdk_names: sdk_names,
-    podspec_names: ['StreamChat', 'StreamChat-XCFramework', 'StreamChatUI', 'StreamChatUI-XCFramework'],
+    podspec_names: ['StreamChat', 'StreamChatUI'],
     github_repo: github_repo,
     extra_changes: extra_changes,
     create_pull_request: false
@@ -111,41 +72,18 @@ lane :publish_release do |options|
   UI.user_error!('Release version cannot be empty') if release_version.to_s.empty?
   ensure_git_branch(branch: 'v4')
 
-  clean_products
-  build_xcframeworks
-  compress_frameworks
-  clean_products
-
   publish_ios_sdk(
     skip_branch_check: true,
     skip_git_status_check: false,
     version: release_version,
     sdk_names: sdk_names,
-    podspec_names: ['StreamChat', 'StreamChat-XCFramework', 'StreamChatUI', 'StreamChatUI-XCFramework'],
     github_repo: github_repo,
-    upload_assets: ['Products/StreamChat.zip', 'Products/StreamChatUI.zip', 'Products/StreamChat-All.zip'],
     make_latest: false
   )
-
-  update_spm(version: release_version)
 end
 
 lane :get_sdk_version_from_environment do
   File.read(swift_environment_path).match(/String\s+=\s+"([\d.]+).*"/)[1]
-end
-
-desc 'Compresses the XCFrameworks into zip files'
-lane :compress_frameworks do
-  Dir.chdir('..') do
-    FileUtils.cp('LICENSE', 'Products/LICENSE')
-    Dir.chdir('Products') do
-      sdk_names.each do |framework|
-        sh("zip -r #{framework} ./#{framework}.xcframework ./LICENSE")
-        sh("swift package compute-checksum #{framework}.zip")
-      end
-      sh('zip -r "StreamChat-All" ./*.xcframework ./LICENSE')
-    end
-  end
 end
 
 desc 'Cleans Products and DerivedData folders'
@@ -155,76 +93,6 @@ lane :clean_products do
       sh("rm -rf Products/#{f}") # FileUtils.rm_rf does not work from Makefile, using sh instead
     end
   end
-end
-
-desc 'Update XCFrameworks and submit to the SPM repository'
-private_lane :update_spm do |options|
-  version = options[:version] || ''
-  UI.user_error!('You need to pass the version of the release you want to obtain the changelog from') unless version.length > 0
-
-  # Generate Checksums
-  stream_chat_checksum = sh('swift package compute-checksum ../Products/StreamChat.zip').strip
-  stream_chat_ui_checksum = sh('swift package compute-checksum ../Products/StreamChatUI.zip').strip
-
-  initial_directory = Dir.pwd
-
-  # Update SPM Repo
-  spm_directory_name = 'StreamSPM'
-  spm_directory = "../../#{spm_directory_name}"
-  sh("git clone git@github.com:#{github_repo}-spm.git ../../#{spm_directory_name}")
-  Dir.chdir(spm_directory)
-
-  result = sh('basename `git rev-parse --show-toplevel`').strip
-  UI.error("Not using #{spm_directory_name} repo") unless result.to_s == spm_directory_name
-
-  file_lines = File.readlines('Package.swift')
-  file_data = ''
-  previous_module = ''
-
-  file_lines.each do |line|
-    formatted_line =
-      case previous_module
-      when 'StreamChat'
-        line.gsub(/(checksum: ")[a-z0-9]+(")/, "\\1#{stream_chat_checksum}\\2")
-      when "StreamChatUI"
-        line.gsub(/(checksum: ")[a-z0-9]+(")/, "\\1#{stream_chat_ui_checksum}\\2")
-      else
-        line
-      end
-
-    url_pattern = %r{(releases/download/)[.0-9]+(/)}
-    if line.match(url_pattern)
-      formatted_line = line.gsub(url_pattern, "\\1#{version}\\2")
-      previous_module = line.match(/([a-zA-Z]+).zip/).to_s.gsub(/.zip/, '')
-    end
-
-    file_data << formatted_line
-  end
-
-  # Write the new changes
-  File.open('./Package.swift', 'w') { |file| file << file_data }
-
-  # Update the repo
-  sh('git add -A')
-  sh("git commit -m 'Bump #{version}'")
-  sh('git push')
-
-  github_release = set_github_release(
-    repository_name: "#{github_repo}-spm",
-    api_token: ENV.fetch('GITHUB_TOKEN', nil),
-    name: version,
-    tag_name: version,
-    commitish: 'main',
-    description: "https://github.com/#{github_repo}/releases/tag/#{version}"
-  )
-
-  UI.message("Moving back to fastlane's directory - #{initial_directory}")
-  Dir.chdir(initial_directory)
-
-  # Clean Up
-  sh("rm -rf #{spm_directory}")
-  UI.success("New SPM release available: #{github_release['html_url']}")
-  github_release['html_url']
 end
 
 private_lane :appstore_api_key do
@@ -382,7 +250,10 @@ lane :build_test_app_and_frameworks do
     derived_data_path: derived_data_path,
     cloned_source_packages_path: source_packages_path,
     clean: is_localhost,
-    build_for_testing: true
+    build_for_testing: true,
+    # No device lookup: scan's default needs a simulator runtime for this Xcode's SDK, and CI may not have it.
+    destination: 'generic/platform=iOS Simulator',
+    skip_detect_devices: true
   )
 end
 
@@ -425,7 +296,7 @@ lane :xcmetrics do |options|
   fail_status = '🔴' # Failure if a branch is more than #{max_tolerance} less performant than the benchmark
   success_status = '🟢' # Success if a branch is more performant or equals to the benchmark
 
-  sh("git clone #{metrics_git} #{File.dirname(xcmetrics_path)}")
+  clone_internal_metrics(path: File.expand_path(File.dirname(xcmetrics_path)))
   performance_benchmarks = JSON.parse(File.read(xcmetrics_path))
   expected_performance = performance_benchmarks['benchmark']
   actual_performance = xcmetrics_log_parser(log: xcodebuild_output)
@@ -573,6 +444,19 @@ lane :test_e2e do |options|
 end
 
 desc 'Runs e2e ui tests using mock server in Debug config'
+# Boots the simulator and waits for it. E2E tests start right away, and a runtime that is still loading fails the first launch.
+private_lane :boot_simulator do |options|
+  next unless options[:device]
+
+  name, os_version = options[:device].match(/^(.+?)(?: \(([\d.]+)\))?$/).captures
+  simulator = FastlaneCore::DeviceManager.simulators('iOS').find do |device|
+    device.name == name && (os_version.nil? || Gem::Version.new(device.os_version) == Gem::Version.new(os_version))
+  end
+  next UI.important("No simulator matches #{options[:device]}") unless simulator
+
+  sh("xcrun simctl bootstatus #{simulator.udid} -b")
+end
+
 lane :test_e2e_mock do |options|
   next unless is_check_required(sources: sources_matrix[:e2e], force_check: @force_check)
 
@@ -603,6 +487,8 @@ lane :test_e2e_mock do |options|
     scan_options[:only_testing] = only_testing_batch
     UI.important("Tests in total: #{only_testing.flatten.size}. Running #{only_testing_batch.size} of them ⌛️")
   end
+
+  boot_simulator(device: options[:device]) if is_ci
 
   begin
     scan(scan_options)
@@ -750,7 +636,10 @@ private_lane :build_example_app do |options|
     derived_data_path: derived_data_path,
     cloned_source_packages_path: source_packages_path,
     build_for_testing: true,
-    devices: options[:device]
+    devices: options[:device],
+    # No device lookup: scan's default needs a simulator runtime for this Xcode's SDK, and CI may not have it.
+    destination: options[:device] ? nil : 'generic/platform=iOS Simulator',
+    skip_detect_devices: options[:device].nil?
   )
 end
 

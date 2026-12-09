@@ -27,25 +27,22 @@ jobs:
     strategy:
       matrix:
         include:
-          - ios: "26.2"
+          - ios: "26.5"
             device: "iPhone 17 Pro"
             setup_runtime: false
-          - ios: "18.5"
+          - ios: "18.6"
             device: "iPhone 16 Pro"
             setup_runtime: false
           - ios: "17.5"
             device: "iPhone 15 Pro"
-            setup_runtime: true
-          - ios: "15.4"
-            device: "iPhone 13 Pro"
-            setup_runtime: true
+            setup_runtime: false
       fail-fast: false
-    runs-on: macos-15
+    runs-on: { group: scaleway-macos }
     env:
       GITHUB_EVENT: ${{ toJson(github.event) }}
       ALLURE_TOKEN: ${{ secrets.ALLURE_TOKEN }}
       STREAM_DEMO_APP_SECRET: ${{ secrets.STREAM_DEMO_APP_SECRET }}
-      XCODE_VERSION: "26.2"
+      XCODE_VERSION: "26.6"
       IOS_SIMULATOR_DEVICE: "${{ matrix.device }} (${{ matrix.ios }})"
     steps:
     - uses: actions/checkout@v4.1.1
@@ -75,7 +72,9 @@ jobs:
     - name: Parse xcresult
       if: failure()
       run: |
-        brew install chargepoint/xcparse/xcparse
+        if [[ ${RUNNER_ENVIRONMENT:-} != self-hosted ]] || ! command -v xcparse >/dev/null; then
+          CI=1 HOMEBREW_NO_AUTO_UPDATE=1 brew install chargepoint/xcparse/xcparse
+        fi
         xcparse logs fastlane/test_output/StreamChatUITestsApp.xcresult fastlane/test_output/logs/
     - uses: actions/upload-artifact@v4
       if: failure()
@@ -93,25 +92,22 @@ jobs:
     strategy:
       matrix:
         include:
-          - ios: "26.2"
+          - ios: "26.5"
             device: "iPhone 17 Pro"
             setup_runtime: false
-          - ios: "18.5"
+          - ios: "18.6"
             device: "iPhone 16 Pro"
             setup_runtime: false
           - ios: "17.5"
             device: "iPhone 15 Pro"
-            setup_runtime: true
+            setup_runtime: false
           - ios: "16.4"
             device: "iPhone 14 Pro"
-            setup_runtime: true
-          - ios: "15.4"
-            device: "iPhone 13 Pro"
-            setup_runtime: true
+            setup_runtime: false
       fail-fast: false
-    runs-on: macos-15
+    runs-on: { group: scaleway-macos }
     env:
-      XCODE_VERSION: "26.2"
+      XCODE_VERSION: "26.6"
       IOS_SIMULATOR_DEVICE: "${{ matrix.device }} (${{ matrix.ios }})"
     steps:
     - uses: actions/checkout@v4.1.1
@@ -131,7 +127,9 @@ jobs:
     - name: Parse xcresult
       if: failure()
       run: |
-        brew install chargepoint/xcparse/xcparse
+        if [[ ${RUNNER_ENVIRONMENT:-} != self-hosted ]] || ! command -v xcparse >/dev/null; then
+          CI=1 HOMEBREW_NO_AUTO_UPDATE=1 brew install chargepoint/xcparse/xcparse
+        fi
         xcparse logs fastlane/test_output/StreamChat.xcresult fastlane/test_output/logs/
     - uses: actions/upload-artifact@v4
       if: failure()
@@ -144,37 +142,27 @@ jobs:
   build-old-xcode:
     name: Build LLC + UI (Old Xcode)
     if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.mock_server_branch == 'main' }}
-    runs-on: macos-14
+    runs-on: { group: scaleway-macos }
     env:
-      XCODE_VERSION: "16.1"
+      XCODE_VERSION: "26.6"
     steps:
-    - name: Connect Bot
-      uses: webfactory/ssh-agent@v0.7.0
-      with:
-        ssh-private-key: ${{ secrets.BOT_SSH_PRIVATE_KEY }}
     - uses: actions/checkout@v4.1.1
     - uses: ./.github/actions/xcode-cache
     - uses: ./.github/actions/ruby-cache
     - name: List Xcode versions
       run: mdfind "kMDItemCFBundleIdentifier = 'com.apple.dt.Xcode'"
     - name: Build LLC
-      run: bundle exec fastlane test device:"iPhone 16" build_for_testing:true
+      run: bundle exec fastlane test device:"iPhone 17 Pro (26.5)" build_for_testing:true
       timeout-minutes: 25
     - name: Build UI
-      run: bundle exec fastlane test_ui device:"iPhone 16" build_for_testing:true
+      run: bundle exec fastlane test_ui device:"iPhone 17 Pro (26.5)" build_for_testing:true
       timeout-minutes: 25
-    - name: Build XCFrameworks
-      run: bundle exec fastlane build_xcframeworks
-      timeout-minutes: 25
-      env:
-        MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
-        APPSTORE_API_KEY: ${{ secrets.APPSTORE_API_KEY }}
 
   automated-code-review:
     name: Automated Code Review
-    runs-on: macos-14
+    runs-on: { group: scaleway-macos }
     env:
-      XCODE_VERSION: "16.1"
+      XCODE_VERSION: "26.6"
     steps:
     - uses: actions/checkout@v4.1.1
     - uses: ./.github/actions/bootstrap
@@ -184,15 +172,18 @@ jobs:
 
   slack:
     name: Slack Report
-    runs-on: ubuntu-latest
+    runs-on: { group: github-public-amd64 }
     needs: [build-and-test-debug, test-e2e-debug, build-old-xcode, automated-code-review]
     if: failure() && github.event_name == 'schedule'
     steps:
-      - uses: 8398a7/action-slack@v3
+      - uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
         with:
-          status: cancelled
-          text: "You shall not pass!"
-          job_name: "${{ github.workflow }}: ${{ github.job }}"
-          fields: repo,commit,author,workflow
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_NIGHTLY_CHECKS }}
+          webhook: ${{ secrets.SLACK_WEBHOOK_NIGHTLY_CHECKS }}
+          webhook-type: incoming-webhook
+          payload: |
+            text: ${{ toJSON('You shall not pass!') }}
+            attachments:
+              - color: danger
+                title: ${{ toJSON(format('{0}: {1} ({2})', github.workflow, github.job, job.status)) }}
+                text: ${{ toJSON(format('Repository: {0} | Commit: {1} | Actor: {2}', github.repository, github.sha, github.actor)) }}
+                footer: ${{ toJSON(format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id)) }}

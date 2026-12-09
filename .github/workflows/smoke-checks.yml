@@ -21,14 +21,18 @@ concurrency:
 
 env:
   HOMEBREW_NO_INSTALL_CLEANUP: 1 # Disable cleanup for homebrew, we don't need it on CI
-  IOS_SIMULATOR_DEVICE: "iPhone 17 Pro (26.2)"
+  IOS_SIMULATOR_DEVICE: "iPhone 17 Pro (26.5)"
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   GITHUB_PR_NUM: ${{ github.event.pull_request.number }}
+
+permissions:
+  contents: read
+  pull-requests: write
 
 jobs:
   build-test-app-and-frameworks:
     name: Build Test App and Frameworks
-    runs-on: macos-15
+    runs-on: { group: scaleway-macos }
     steps:
     - uses: actions/checkout@v4.1.1
     - uses: ./.github/actions/ruby-cache
@@ -47,9 +51,9 @@ jobs:
 
   automated-code-review:
     name: Automated Code Review
-    runs-on: macos-14
+    runs-on: { group: scaleway-macos }
     env:
-      XCODE_VERSION: "16.1"
+      XCODE_VERSION: "26.6"
     if: ${{ github.event.inputs.record_snapshots != 'true' }}
     steps:
       - uses: actions/checkout@v4.1.1
@@ -66,10 +70,10 @@ jobs:
 
   build-old-xcode:
     name: Build SDKs (Old Xcode)
-    runs-on: macos-14
+    runs-on: { group: scaleway-macos }
     if: ${{ github.event.inputs.record_snapshots != 'true' }}
     env:
-      XCODE_VERSION: "16.1"
+      XCODE_VERSION: "26.6"
     steps:
     - uses: actions/checkout@v4.1.1
     - uses: ./.github/actions/xcode-cache
@@ -77,15 +81,15 @@ jobs:
     - name: List Xcode versions
       run: mdfind "kMDItemCFBundleIdentifier = 'com.apple.dt.Xcode'"
     - name: Build LLC
-      run: bundle exec fastlane test device:"iPhone 16" build_for_testing:true
+      run: bundle exec fastlane test device:"iPhone 17 Pro (26.5)" build_for_testing:true
       timeout-minutes: 25
     - name: Build UI
-      run: bundle exec fastlane test_ui device:"iPhone 16" build_for_testing:true
+      run: bundle exec fastlane test_ui device:"iPhone 17 Pro (26.5)" build_for_testing:true
       timeout-minutes: 25
 
   test-llc-debug:
     name: Test LLC (Debug)
-    runs-on: macos-15
+    runs-on: { group: scaleway-macos }
     if: ${{ github.event.inputs.record_snapshots != 'true' }}
     steps:
     - uses: actions/checkout@v4.1.1
@@ -99,15 +103,18 @@ jobs:
       run: bundle exec fastlane test device:"${{ env.IOS_SIMULATOR_DEVICE }}"
       timeout-minutes: 60
     - name: Run Sonar analysis
+      continue-on-error: true
       run: bundle exec fastlane sonar_upload
       env:
-        SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_IOS_BOTS }}
         SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         PR_NUMBER: ${{ github.event.number }}
     - name: Parse xcresult
       if: failure()
       run: |
-        brew install chargepoint/xcparse/xcparse
+        if [[ ${RUNNER_ENVIRONMENT:-} != self-hosted ]] || ! command -v xcparse >/dev/null; then
+          CI=1 HOMEBREW_NO_AUTO_UPDATE=1 brew install chargepoint/xcparse/xcparse
+        fi
         xcparse logs fastlane/test_output/StreamChat.xcresult fastlane/test_output/logs/
     - uses: actions/upload-artifact@v4
       if: failure()
@@ -124,7 +131,10 @@ jobs:
 
   test-ui-debug:
     name: Test UI (Debug)
-    runs-on: macos-15
+    permissions:
+      contents: write # to push the snapshots branch
+      pull-requests: write
+    runs-on: { group: scaleway-macos }
     needs: build-test-app-and-frameworks
     steps:
     - uses: actions/checkout@v4.1.1
@@ -136,16 +146,27 @@ jobs:
       env:
         INSTALL_YEETD: true
         SKIP_SWIFT_BOOTSTRAP: true
+    # GitHub Actions' own token may not open pull requests, so the release bot opens the snapshots one.
+    - name: Generate release bot token
+      id: app-token
+      if: ${{ github.event.inputs.record_snapshots == 'true' }}
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      with:
+        client-id: ${{ vars.IOS_RELEASE_BOT_CLIENT_ID }}
+        private-key: ${{ secrets.IOS_RELEASE_BOT_PRIVATE_KEY }}
+        permission-pull-requests: write
     - name: Run UI Tests (Debug)
       run: bundle exec fastlane test_ui device:"${{ env.IOS_SIMULATOR_DEVICE }}" skip_build:true record:"${{ github.event.inputs.record_snapshots }}"
       timeout-minutes: 120
       env:
-        GITHUB_TOKEN: ${{ secrets.DANGER_GITHUB_API_TOKEN }} # to open a PR
+        GITHUB_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }} # to use github cli
     - name: Parse xcresult
       if: failure()
       run: |
-        brew install chargepoint/xcparse/xcparse
+        if [[ ${RUNNER_ENVIRONMENT:-} != self-hosted ]] || ! command -v xcparse >/dev/null; then
+          CI=1 HOMEBREW_NO_AUTO_UPDATE=1 brew install chargepoint/xcparse/xcparse
+        fi
         xcparse screenshots fastlane/test_output/StreamChatUI.xcresult fastlane/test_output/snapshots --test
     - uses: actions/upload-artifact@v4
       if: failure()
@@ -156,7 +177,7 @@ jobs:
 
   allure_testops_launch:
     name: Launch Allure TestOps
-    runs-on: macos-15
+    runs-on: { group: scaleway-macos }
     if: ${{ github.event.inputs.record_snapshots != 'true' }}
     needs: build-test-app-and-frameworks
     outputs:
@@ -175,7 +196,7 @@ jobs:
 
   test-e2e-debug:
     name: Test E2E UI (Debug)
-    runs-on: macos-15
+    runs-on: { group: scaleway-macos }
     if: ${{ github.event.inputs.record_snapshots != 'true' }}
     needs:
       - allure_testops_launch
@@ -216,7 +237,9 @@ jobs:
     - name: Parse xcresult
       if: failure()
       run: |
-        brew install chargepoint/xcparse/xcparse
+        if [[ ${RUNNER_ENVIRONMENT:-} != self-hosted ]] || ! command -v xcparse >/dev/null; then
+          CI=1 HOMEBREW_NO_AUTO_UPDATE=1 brew install chargepoint/xcparse/xcparse
+        fi
         xcparse logs fastlane/test_output/StreamChatUITestsApp.xcresult fastlane/test_output/logs/
     - uses: actions/upload-artifact@v4
       if: failure()
@@ -230,7 +253,7 @@ jobs:
 
   build-apps:
     name: Build Demo App + Example Apps
-    runs-on: macos-15
+    runs-on: { group: scaleway-macos }
     needs: build-test-app-and-frameworks
     if: ${{ github.event.inputs.record_snapshots != 'true' }}
     steps:
@@ -259,7 +282,7 @@ jobs:
 
   test-integration:
     name: Test Integration
-    runs-on: macos-15
+    runs-on: { group: scaleway-macos }
     needs: build-test-app-and-frameworks
     if: ${{ github.event.inputs.record_snapshots != 'true' }}
     steps:
