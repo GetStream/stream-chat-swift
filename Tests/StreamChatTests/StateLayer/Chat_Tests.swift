@@ -1832,6 +1832,23 @@ final class Chat_Tests: XCTestCase {
     
     // MARK: - Message Translations
     
+    func test_transcribeMessage_whenMessageUpdaterSucceeds_thenSucceeds() async throws {
+        let messageId: MessageId = .unique
+        env.messageUpdaterMock.transcribe_completion_result = .success(())
+        try await chat.transcribeMessage(messageId)
+        XCTAssertEqual(messageId, env.messageUpdaterMock.transcribe_messageId)
+    }
+
+    func test_transcribeMessage_whenMessageUpdaterFails_thenThrows() async throws {
+        let messageId: MessageId = .unique
+        env.messageUpdaterMock.transcribe_completion_result = .failure(expectedTestError)
+        await XCTAssertAsyncFailure(
+            try await chat.transcribeMessage(messageId),
+            expectedTestError
+        )
+        XCTAssertEqual(messageId, env.messageUpdaterMock.transcribe_messageId)
+    }
+
     func test_translateMessageState_whenMessageUpdaterSucceeds_thenTranslateMessageActionSucceeds() async throws {
         let messageId: MessageId = .unique
         let text: String = "Test message"

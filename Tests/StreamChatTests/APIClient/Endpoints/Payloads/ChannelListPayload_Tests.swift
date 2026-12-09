@@ -612,6 +612,7 @@ final class ChannelPayload_Tests: XCTestCase {
         XCTAssertEqual(config.maxMessageLength, 5000)
         XCTAssertEqual(config.skipLastMsgAtUpdateForSystemMsg, true)
         XCTAssertEqual(config.sharedLocationsEnabled, true)
+        XCTAssertEqual(config.voiceTranscriptionEnabled, true)
         XCTAssertEqual(config.scheduledMessagesMaxPerChannel, 10)
         XCTAssertEqual(config.scheduledMessagesMaxPerUser, 100)
         XCTAssertEqual(config.scheduledMessagesMaxLeadTime, 2_592_000)

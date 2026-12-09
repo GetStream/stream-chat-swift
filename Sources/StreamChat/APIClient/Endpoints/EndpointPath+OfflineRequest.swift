@@ -84,6 +84,7 @@ extension EndpointPath {
              .showChannel,
              .stopWatchingChannel,
              .sync,
+             .transcribeMessage,
              .translateMessage,
              .truncateChannel,
              .unban,

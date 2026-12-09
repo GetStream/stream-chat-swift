@@ -32,6 +32,7 @@ public final class ChannelConfig: Codable, Sendable {
         case skipLastMsgAtUpdateForSystemMsg = "skip_last_msg_update_for_system_msgs"
         case messageRemindersEnabled = "user_message_reminders"
         case sharedLocationsEnabled = "shared_locations"
+        case voiceTranscriptionEnabled = "voice_transcription"
         case scheduledMessagesMaxPerChannel = "scheduled_messages_max_per_channel"
         case scheduledMessagesMaxPerUser = "scheduled_messages_max_per_user"
         case scheduledMessagesMaxLeadTime = "scheduled_messages_max_lead_time_seconds"
@@ -79,6 +80,10 @@ public final class ChannelConfig: Codable, Sendable {
     public let messageRemindersEnabled: Bool
     /// Determines if shared locations are enabled.
     public let sharedLocationsEnabled: Bool
+    /// Determines if voice recordings sent to the channel are transcribed automatically. Disabled by default.
+    ///
+    /// Transcripts can still be requested on demand when this is disabled.
+    public let voiceTranscriptionEnabled: Bool
     /// How many pending scheduled messages the current user can have in the channel.
     ///
     /// `nil` when scheduled messages are disabled for the app.
@@ -128,6 +133,7 @@ public final class ChannelConfig: Codable, Sendable {
         skipLastMsgAtUpdateForSystemMsg = try container.decodeIfPresent(Bool.self, forKey: .skipLastMsgAtUpdateForSystemMsg) ?? false
         messageRemindersEnabled = try container.decodeIfPresent(Bool.self, forKey: .messageRemindersEnabled) ?? false
         sharedLocationsEnabled = try container.decodeIfPresent(Bool.self, forKey: .sharedLocationsEnabled) ?? false
+        voiceTranscriptionEnabled = try container.decodeIfPresent(Bool.self, forKey: .voiceTranscriptionEnabled) ?? false
         scheduledMessagesMaxPerChannel = try container.decodeIfPresent(Int.self, forKey: .scheduledMessagesMaxPerChannel)
         scheduledMessagesMaxPerUser = try container.decodeIfPresent(Int.self, forKey: .scheduledMessagesMaxPerUser)
         scheduledMessagesMaxLeadTime = try container.decodeIfPresent(TimeInterval.self, forKey: .scheduledMessagesMaxLeadTime)
@@ -151,6 +157,7 @@ public final class ChannelConfig: Codable, Sendable {
         skipLastMsgAtUpdateForSystemMsg: Bool = false,
         messageRemindersEnabled: Bool = false,
         sharedLocationsEnabled: Bool = false,
+        voiceTranscriptionEnabled: Bool = false,
         scheduledMessagesMaxPerChannel: Int? = nil,
         scheduledMessagesMaxPerUser: Int? = nil,
         scheduledMessagesMaxLeadTime: TimeInterval? = nil,
@@ -182,6 +189,7 @@ public final class ChannelConfig: Codable, Sendable {
         self.skipLastMsgAtUpdateForSystemMsg = skipLastMsgAtUpdateForSystemMsg
         self.messageRemindersEnabled = messageRemindersEnabled
         self.sharedLocationsEnabled = sharedLocationsEnabled
+        self.voiceTranscriptionEnabled = voiceTranscriptionEnabled
         self.scheduledMessagesMaxPerChannel = scheduledMessagesMaxPerChannel
         self.scheduledMessagesMaxPerUser = scheduledMessagesMaxPerUser
         self.scheduledMessagesMaxLeadTime = scheduledMessagesMaxLeadTime

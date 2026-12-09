@@ -2350,6 +2350,34 @@ final class MessageController_Tests: XCTestCase {
         AssertAsync.staysTrue(weakController() != nil)
     }
 
+    // MARK: - Transcribe message
+
+    func test_transcribe_callsUpdaterWithMessageId() {
+        controller.transcribe()
+
+        XCTAssertEqual(env.messageUpdater.transcribe_messageId, controller.messageId)
+    }
+
+    func test_transcribe_propagatesError() throws {
+        let updaterError = TestError()
+
+        let completionError = try waitFor { done in
+            controller.transcribe(completion: done)
+            env.messageUpdater.transcribe_completion!(updaterError)
+        }
+
+        XCTAssertEqual(completionError as? TestError, updaterError)
+    }
+
+    func test_transcribe_propagatesNilError() throws {
+        let completionError = try waitFor { done in
+            controller.transcribe(completion: done)
+            env.messageUpdater.transcribe_completion!(nil)
+        }
+
+        XCTAssertNil(completionError)
+    }
+
     // MARK: - Translate message
 
     func test_translate_propagatesError() {

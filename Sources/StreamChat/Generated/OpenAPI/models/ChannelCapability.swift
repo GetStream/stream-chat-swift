@@ -76,6 +76,8 @@ public final class ChannelCapability: RawRepresentable, Codable, Hashable, Senda
     public static let sendReply = ChannelCapability(rawValue: "send-reply")
     /// Ability to send a message with restricted visibility.
     public static let sendRestrictedVisibilityMessage = ChannelCapability(rawValue: "send-restricted-visibility-message")
+    /// Ability to transcribe voice recordings on demand.
+    public static let transcribeVoiceMessage = ChannelCapability(rawValue: "transcribe-voice-message")
     /// Ability to send and receive typing events.
     public static let sendTypingEvents = ChannelCapability(rawValue: "send-typing-events")
     /// Ability to enable or disable slow mode.

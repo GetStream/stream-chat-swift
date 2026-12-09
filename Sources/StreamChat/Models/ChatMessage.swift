@@ -679,6 +679,19 @@ public extension ChatMessage {
     }
 }
 
+extension ChatMessage {
+    var voiceRecordingsWithoutTranscript: [ChatMessageVoiceRecordingAttachment] {
+        voiceRecordingAttachments.filter { $0.payload.voiceTranscript == nil }
+    }
+
+    var isVoiceTranscriptRequestable: Bool {
+        guard localState == nil, type == .regular || type == .reply, deletedAt == nil, deletedForMe != true else {
+            return false
+        }
+        return !voiceRecordingsWithoutTranscript.isEmpty
+    }
+}
+
 extension ChatMessage: Hashable {
     public static func == (lhs: ChatMessage, rhs: ChatMessage) -> Bool {
         lhs.hasEqualContent(to: rhs) && lhs.hasEqualMetadata(to: rhs)

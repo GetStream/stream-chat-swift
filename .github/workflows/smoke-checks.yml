@@ -26,7 +26,7 @@ concurrency:
 
 env:
   HOMEBREW_NO_INSTALL_CLEANUP: 1 # Disable cleanup for homebrew, we don't need it on CI
-  IOS_SIMULATOR_DEVICE: "iPhone 17 Pro (26.2)"
+  IOS_SIMULATOR_DEVICE: "iPhone 17 Pro (26.5)"
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   GITHUB_PR_NUM: ${{ github.event.pull_request.number }}
   GITHUB_EVENT_ACTION: ${{ github.event.action }}
@@ -51,7 +51,7 @@ jobs:
     outputs:
       checks: ${{ steps.guard.outputs.checks }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: guard
         uses: ./.github/actions/ci-guard
         with:
@@ -65,19 +65,19 @@ jobs:
     outputs:
       e2e_batches: ${{ steps.select_e2e_tests.outputs.e2e_batches }}
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         fetch-depth: 2 # the PR merge commit and its base, to diff them
     - uses: ./.github/actions/ruby-cache
     - uses: ./.github/actions/xcode-cache
     - name: Build
-      run: bundle exec fastlane build_test_app_and_frameworks ${{ env.VERBOSE }}
+      run: bundle exec fastlane build_test_app_and_frameworks device:"${{ env.IOS_SIMULATOR_DEVICE }}" ${{ env.VERBOSE }}
       timeout-minutes: 60
     - name: Select E2E Tests
       if: ${{ fromJSON(needs.guard.outputs.checks).e2e }}
       id: select_e2e_tests
       run: bundle exec fastlane select_e2e_tests ${{ env.VERBOSE }}
-    - uses: actions/upload-artifact@v7
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: success()
       with:
         name: cache-derived-data
@@ -93,7 +93,7 @@ jobs:
     needs: guard
     if: ${{ github.event.inputs.record_snapshots != 'true' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - uses: ./.github/actions/ruby-cache
@@ -112,10 +112,10 @@ jobs:
     runs-on: { group: scaleway-macos }
     needs: guard
     env:
-      XCODE_VERSION: "16.1"
+      XCODE_VERSION: "26.6"
     if: ${{ github.event.inputs.record_snapshots != 'true' && fromJSON(needs.guard.outputs.checks).generated_code }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/bootstrap
       - run: bundle exec fastlane validate_generated_code
 
@@ -125,9 +125,9 @@ jobs:
     if: ${{ github.event.inputs.record_snapshots != 'true' && (fromJSON(needs.guard.outputs.checks).llc || fromJSON(needs.guard.outputs.checks).ui || fromJSON(needs.guard.outputs.checks).common_ui || fromJSON(needs.guard.outputs.checks).ai || fromJSON(needs.guard.outputs.checks).a2ui || fromJSON(needs.guard.outputs.checks).openui) }}
     needs: guard
     env:
-      XCODE_VERSION: "16.4"
+      XCODE_VERSION: "26.6"
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - uses: ./.github/actions/xcode-cache
     - uses: ./.github/actions/ruby-cache
     - name: List Xcode versions
@@ -163,7 +163,7 @@ jobs:
     if: ${{ github.event.inputs.record_snapshots != 'true' && fromJSON(needs.guard.outputs.checks).llc }}
     needs: guard
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         fetch-depth: 100
     - uses: ./.github/actions/bootstrap
@@ -174,7 +174,7 @@ jobs:
       timeout-minutes: 60
     - name: Upload raw Xcode logs
       if: always()
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: xcode-logs-${{ github.job }}-${{ github.run_attempt }}
         path: ~/Library/Logs/scan/*.log
@@ -186,7 +186,7 @@ jobs:
           CI=1 HOMEBREW_NO_AUTO_UPDATE=1 brew install chargepoint/xcparse/xcparse
         fi
         xcparse logs fastlane/test_output/StreamChat.xcresult fastlane/test_output/logs/
-    - uses: actions/upload-artifact@v7
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: failure()
       with:
         name: Test Data LLC
@@ -194,7 +194,7 @@ jobs:
           fastlane/test_output/logs/*/Diagnostics/**/*.txt
           fastlane/test_output/logs/*/Diagnostics/simctl_diagnostics/DiagnosticReports/*
     - name: Upload Test Coverage
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: test-coverage-${{ github.event.pull_request.number }}
         path: reports/sonarqube-generic-coverage.xml
@@ -209,7 +209,7 @@ jobs:
     # Secrets are not available to forks.
     if: ${{ !cancelled() && needs.test-llc-debug.result == 'success' && github.event.pull_request.head.repo.full_name == github.repository }}
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         fetch-depth: 100
     - uses: ./.github/actions/ruby-cache
@@ -217,7 +217,7 @@ jobs:
       env:
         INSTALL_SONAR: true
         SKIP_SWIFT_BOOTSTRAP: true
-    - uses: actions/download-artifact@v8
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         name: test-coverage-${{ github.event.pull_request.number }}
         path: reports
@@ -239,8 +239,8 @@ jobs:
       contents: write # to push the snapshots branch
       pull-requests: write
     steps:
-    - uses: actions/checkout@v7
-    - uses: actions/download-artifact@v8
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         name: cache-derived-data
         path: derived_data/Build/
@@ -248,14 +248,25 @@ jobs:
       env:
         INSTALL_YEETD: true
         SKIP_SWIFT_BOOTSTRAP: true
+    # The automatic token is not allowed to open pull requests.
+    - name: Generate release bot token
+      id: app-token
+      if: ${{ github.event.inputs.record_snapshots == 'true' }}
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      with:
+        client-id: ${{ vars.IOS_RELEASE_BOT_CLIENT_ID }}
+        private-key: ${{ secrets.IOS_RELEASE_BOT_PRIVATE_KEY }}
+        permission-contents: read
+        permission-pull-requests: write
     - name: Run UI Tests (Debug)
       run: bundle exec fastlane test_ui device:"${{ env.IOS_SIMULATOR_DEVICE }}" skip_build:true record:"${{ github.event.inputs.record_snapshots }}" ${{ env.VERBOSE }}
       timeout-minutes: 120
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }} # to use github cli
+        GITHUB_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
     - name: Upload raw Xcode logs
       if: always()
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: xcode-logs-${{ github.job }}-${{ github.run_attempt }}
         path: ~/Library/Logs/scan/*.log
@@ -267,7 +278,7 @@ jobs:
           CI=1 HOMEBREW_NO_AUTO_UPDATE=1 brew install chargepoint/xcparse/xcparse
         fi
         xcparse screenshots fastlane/test_output/StreamChatUI.xcresult fastlane/test_output/snapshots --test
-    - uses: actions/upload-artifact@v7
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: failure()
       with:
         name: Test Data UIKit
@@ -283,8 +294,8 @@ jobs:
       - guard
       - build-test-app-and-frameworks
     steps:
-    - uses: actions/checkout@v7
-    - uses: actions/download-artifact@v8
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         name: cache-derived-data
         path: derived_data/Build/
@@ -297,7 +308,7 @@ jobs:
       timeout-minutes: 60
     - name: Upload raw Xcode logs
       if: always()
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: xcode-logs-${{ github.job }}-${{ github.run_attempt }}
         path: ~/Library/Logs/scan/*.log
@@ -309,7 +320,7 @@ jobs:
           CI=1 HOMEBREW_NO_AUTO_UPDATE=1 brew install chargepoint/xcparse/xcparse
         fi
         xcparse logs fastlane/test_output/StreamChatCommonUI.xcresult fastlane/test_output/logs/
-    - uses: actions/upload-artifact@v7
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: failure()
       with:
         name: Test Data Common UI
@@ -323,7 +334,7 @@ jobs:
     if: ${{ github.event.inputs.record_snapshots != 'true' && fromJSON(needs.guard.outputs.checks).ai }}
     needs: guard
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - uses: ./.github/actions/bootstrap
       env:
         INSTALL_YEETD: true
@@ -333,7 +344,7 @@ jobs:
       timeout-minutes: 60
     - name: Upload raw Xcode logs
       if: always()
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: xcode-logs-${{ github.job }}-${{ github.run_attempt }}
         path: ~/Library/Logs/scan/*.log
@@ -345,7 +356,7 @@ jobs:
           CI=1 HOMEBREW_NO_AUTO_UPDATE=1 brew install chargepoint/xcparse/xcparse
         fi
         xcparse logs fastlane/test_output/StreamChatAI.xcresult fastlane/test_output/logs/
-    - uses: actions/upload-artifact@v7
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: failure()
       with:
         name: Test Data AI
@@ -359,7 +370,7 @@ jobs:
     if: ${{ github.event.inputs.record_snapshots != 'true' && fromJSON(needs.guard.outputs.checks).a2ui }}
     needs: guard
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - uses: ./.github/actions/bootstrap
       env:
         INSTALL_YEETD: true
@@ -369,7 +380,7 @@ jobs:
       timeout-minutes: 60
     - name: Upload raw Xcode logs
       if: always()
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: xcode-logs-${{ github.job }}-${{ github.run_attempt }}
         path: ~/Library/Logs/scan/*.log
@@ -381,7 +392,7 @@ jobs:
           CI=1 HOMEBREW_NO_AUTO_UPDATE=1 brew install chargepoint/xcparse/xcparse
         fi
         xcparse logs fastlane/test_output/StreamChatA2UI.xcresult fastlane/test_output/logs/
-    - uses: actions/upload-artifact@v7
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: failure()
       with:
         name: Test Data A2UI
@@ -395,7 +406,7 @@ jobs:
     if: ${{ github.event.inputs.record_snapshots != 'true' && fromJSON(needs.guard.outputs.checks).openui }}
     needs: guard
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - uses: ./.github/actions/bootstrap
       env:
         INSTALL_YEETD: true
@@ -405,7 +416,7 @@ jobs:
       timeout-minutes: 60
     - name: Upload raw Xcode logs
       if: always()
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: xcode-logs-${{ github.job }}-${{ github.run_attempt }}
         path: ~/Library/Logs/scan/*.log
@@ -417,7 +428,7 @@ jobs:
           CI=1 HOMEBREW_NO_AUTO_UPDATE=1 brew install chargepoint/xcparse/xcparse
         fi
         xcparse logs fastlane/test_output/StreamChatOpenUI.xcresult fastlane/test_output/logs/
-    - uses: actions/upload-artifact@v7
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: failure()
       with:
         name: Test Data OpenUI
@@ -435,7 +446,7 @@ jobs:
     outputs:
       launch_id: ${{ steps.get_launch_id.outputs.launch_id }}
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - uses: ./.github/actions/ruby-cache
     - name: Launch Allure TestOps
       run: bundle exec fastlane allure_launch
@@ -461,8 +472,8 @@ jobs:
         batch: ${{ fromJson(needs.build-test-app-and-frameworks.outputs.e2e_batches) }}
       fail-fast: false
     steps:
-    - uses: actions/checkout@v7
-    - uses: actions/download-artifact@v8
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         name: cache-derived-data
         path: derived_data/Build/
@@ -488,7 +499,7 @@ jobs:
         ALLURE_TOKEN: ${{ secrets.ALLURE_TOKEN }}
     - name: Upload raw Xcode logs
       if: always()
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: xcode-logs-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_attempt }}
         path: ~/Library/Logs/scan/*.log
@@ -500,7 +511,7 @@ jobs:
           CI=1 HOMEBREW_NO_AUTO_UPDATE=1 brew install chargepoint/xcparse/xcparse
         fi
         xcparse logs fastlane/test_output/StreamChatUITestsApp.xcresult fastlane/test_output/logs/
-    - uses: actions/upload-artifact@v7
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: failure()
       with:
         name: Test Data E2E ${{ matrix.batch }}
@@ -535,7 +546,7 @@ jobs:
     if: ${{ github.event.inputs.record_snapshots != 'true' && fromJSON(needs.guard.outputs.checks).sample_apps }}
     needs: guard
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - uses: ./.github/actions/ruby-cache
     - uses: ./.github/actions/xcode-cache
     - name: Build Demo App
@@ -560,7 +571,7 @@ jobs:
     if: ${{ github.event.inputs.record_snapshots != 'true' && fromJSON(needs.guard.outputs.checks).integration }}
     needs: guard
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - uses: ./.github/actions/ruby-cache
     - uses: ./.github/actions/xcode-cache
     - name: Test SPM Integration
@@ -573,7 +584,7 @@ jobs:
     if: ${{ github.event.inputs.record_snapshots != 'true' && fromJSON(needs.guard.outputs.checks).tvos }}
     needs: guard
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - uses: ./.github/actions/ruby-cache
     - uses: ./.github/actions/xcode-cache
     - name: Build LLC for tvOS

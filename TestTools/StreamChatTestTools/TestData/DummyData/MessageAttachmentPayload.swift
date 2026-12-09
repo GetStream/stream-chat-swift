@@ -165,7 +165,8 @@ extension MessageAttachmentPayload {
     static func voiceRecording(
         title: String = .unique,
         audioURL: URL = URL(string: "https://getstream.io/recording.aac")!,
-        file: AttachmentFile = .init(type: .mov, size: 1024, mimeType: "audio/aac")
+        file: AttachmentFile = .init(type: .mov, size: 1024, mimeType: "audio/aac"),
+        voiceTranscript: AttachmentTranscriptResponse? = nil
     ) -> MessageAttachmentPayload {
         MessageAttachmentPayload(
             assetUrl: audioURL.absoluteString,
@@ -174,7 +175,8 @@ extension MessageAttachmentPayload {
                 "file_size": .string("\(file.size)")
             ],
             title: title,
-            type: AttachmentType.voiceRecording.rawValue
+            type: AttachmentType.voiceRecording.rawValue,
+            voiceTranscript: voiceTranscript
         )
     }
 }

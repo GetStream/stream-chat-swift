@@ -646,6 +646,11 @@ public extension Appearance {
             config: UIImage.SymbolConfiguration(pointSize: 13)
         )
 
+        // MARK: - V5 - Voice Transcript Icons
+
+        /// The icon shown next to the transcript of a voice recording.
+        public var voiceTranscript: UIImage = loadImageSafely(with: "icn_sparkle")
+
         // MARK: - V5 - Scheduled Message Icons
 
         /// The icon of the scheduled messages row in the channel info.

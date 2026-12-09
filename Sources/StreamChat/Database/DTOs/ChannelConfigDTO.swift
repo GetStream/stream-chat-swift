@@ -27,6 +27,7 @@ final class ChannelConfigDTO: NSManagedObject {
     @NSManaged var updatedAt: DBDate
     @NSManaged var commands: NSOrderedSet
     @NSManaged var sharedLocationsEnabled: Bool
+    @NSManaged var voiceTranscriptionEnabled: Bool
     @NSManaged var scheduledMessagesMaxPerChannel: NSNumber?
     @NSManaged var scheduledMessagesMaxPerUser: NSNumber?
     @NSManaged var scheduledMessagesMaxLeadTime: NSNumber?
@@ -51,6 +52,7 @@ final class ChannelConfigDTO: NSManagedObject {
             skipLastMsgAtUpdateForSystemMsg: skipLastMsgAtUpdateForSystemMsg,
             messageRemindersEnabled: messageRemindersEnabled,
             sharedLocationsEnabled: sharedLocationsEnabled,
+            voiceTranscriptionEnabled: voiceTranscriptionEnabled,
             scheduledMessagesMaxPerChannel: scheduledMessagesMaxPerChannel?.intValue,
             scheduledMessagesMaxPerUser: scheduledMessagesMaxPerUser?.intValue,
             scheduledMessagesMaxLeadTime: scheduledMessagesMaxLeadTime?.doubleValue,
@@ -99,6 +101,7 @@ extension ChannelConfig {
         dto.skipLastMsgAtUpdateForSystemMsg = skipLastMsgAtUpdateForSystemMsg
         dto.messageRemindersEnabled = messageRemindersEnabled
         dto.sharedLocationsEnabled = sharedLocationsEnabled
+        dto.voiceTranscriptionEnabled = voiceTranscriptionEnabled
         dto.scheduledMessagesMaxPerChannel = scheduledMessagesMaxPerChannel.map { NSNumber(value: $0) }
         dto.scheduledMessagesMaxPerUser = scheduledMessagesMaxPerUser.map { NSNumber(value: $0) }
         dto.scheduledMessagesMaxLeadTime = scheduledMessagesMaxLeadTime.map { NSNumber(value: $0) }
