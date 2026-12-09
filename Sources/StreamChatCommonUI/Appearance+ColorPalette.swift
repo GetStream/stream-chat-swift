@@ -73,6 +73,8 @@ public extension Appearance {
         /// The main brand color. Used for interactive elements, buttons, links, and primary actions.
         /// Override this to apply your brand color across the SDK.
         public lazy var accentPrimary: UIColor = UIColor(light: brand500, dark: brand400)
+        /// A subtle tint of the main brand color. Used as the background of informational notifications.
+        public lazy var accentPrimarySubtle: UIColor = UIColor(light: brand50, dark: brand100)
         /// Indicates a positive or completed state. Used for confirmations and success feedback.
         public lazy var accentSuccess: UIColor = UIColor(light: .green400, dark: .green300)
         /// Indicates a failure or destructive state. Used for failed messages, validation errors, and deletions.
