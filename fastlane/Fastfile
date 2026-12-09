@@ -40,8 +40,26 @@ before_all do |lane|
   if is_ci
     setup_ci
     setup_git_config
-    select_xcode(version: xcode_version) unless lanes_without_xcode.include?(lane)
+    unless lanes_without_xcode.include?(lane)
+      select_xcode(version: xcode_version)
+      wait_for_simulator_runtime
+    end
   end
+end
+
+# The CI image remounts the iOS 26.5 runtime on first simulator use.
+# Simulator lookups and asset catalog builds fail until that ends.
+# ponytail: waits up to 90s for the remount marker. Remove this once the
+# image ships with the runtime already remounted.
+private_lane :wait_for_simulator_runtime do
+  sh('xcrun simctl list devices > /dev/null')
+  remounted = 45.times.any? do
+    next true if sh('xcrun simctl runtime list', log: false).include?('Cryptex Mount Preferred')
+
+    sleep(2)
+    false
+  end
+  UI.important('Runtime remount marker not seen after 90s. This wait may no longer be needed.') unless remounted
 end
 
 after_all do |lane|
@@ -259,7 +277,7 @@ lane :stop_mock_server do
   end
 end
 
-lane :build_test_app_and_frameworks do
+lane :build_test_app_and_frameworks do |options|
   scan(
     project: xcode_project,
     scheme: 'StreamChatUITestsApp',
@@ -269,6 +287,8 @@ lane :build_test_app_and_frameworks do
     cloned_source_packages_path: source_packages_path,
     clean: is_localhost,
     build_for_testing: true,
+    # Scan's default simulator lookup fails with Xcode 26.6.
+    devices: options[:device],
     xcodebuild_formatter: xcodebuild_formatter
   )
 end
@@ -860,7 +880,9 @@ private_lane :build_example_app do |options|
     derived_data_path: derived_data_path,
     cloned_source_packages_path: source_packages_path,
     build_for_testing: true,
-    devices: options[:device],
+    # Scan's default simulator lookup fails with Xcode 26.6.
+    destination: 'generic/platform=iOS Simulator',
+    skip_detect_devices: true,
     xcodebuild_formatter: xcodebuild_formatter
   )
 end

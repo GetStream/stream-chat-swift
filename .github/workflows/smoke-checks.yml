@@ -71,7 +71,7 @@ jobs:
     - uses: ./.github/actions/ruby-cache
     - uses: ./.github/actions/xcode-cache
     - name: Build
-      run: bundle exec fastlane build_test_app_and_frameworks ${{ env.VERBOSE }}
+      run: bundle exec fastlane build_test_app_and_frameworks device:"${{ env.IOS_SIMULATOR_DEVICE }}" ${{ env.VERBOSE }}
       timeout-minutes: 60
     - name: Select E2E Tests
       if: ${{ fromJSON(needs.guard.outputs.checks).e2e }}
