@@ -1100,27 +1100,6 @@ class MessageUpdater: Worker, @unchecked Sendable {
         }
     }
 
-    func loadMarks(
-        messageId: MessageId,
-        type: MessageMarkType?,
-        limit: Int?,
-        next: String?,
-        completion: @escaping (@Sendable (Result<MessageMarksPage, Error>) -> Void)
-    ) {
-        let request = QueryMessageMarksRequest(
-            filter: type.map { QueryMessageMarksFilter(type: $0.rawValue) },
-            limit: limit,
-            next: next
-        )
-        let endpoint: Endpoint<QueryMessageMarksResponse> = .queryMessageMarks(
-            id: messageId,
-            queryMessageMarksRequest: request
-        )
-        apiClient.request(endpoint: endpoint) { result in
-            completion(result.map { $0.asModel() })
-        }
-    }
-
     func markThreadRead(
         cid: ChannelId,
         threadId: MessageId,
@@ -1528,19 +1507,6 @@ extension MessageUpdater {
         try await withCheckedThrowingContinuation { continuation in
             addMark(type, messageId: messageId) { error in
                 continuation.resume(with: error)
-            }
-        }
-    }
-
-    func loadMarks(
-        messageId: MessageId,
-        type: MessageMarkType?,
-        limit: Int?,
-        next: String?
-    ) async throws -> MessageMarksPage {
-        try await withCheckedThrowingContinuation { continuation in
-            loadMarks(messageId: messageId, type: type, limit: limit, next: next) { result in
-                continuation.resume(with: result)
             }
         }
     }

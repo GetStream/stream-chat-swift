@@ -141,13 +141,6 @@ final class MessageUpdater_Mock: MessageUpdater, @unchecked Sendable {
     @Atomic var addMark_completion: ((Error?) -> Void)?
     @Atomic var addMark_completion_result: Result<Void, Error>?
 
-    @Atomic var loadMarks_messageId: MessageId?
-    @Atomic var loadMarks_type: MessageMarkType?
-    @Atomic var loadMarks_limit: Int?
-    @Atomic var loadMarks_next: String?
-    @Atomic var loadMarks_completion: ((Result<MessageMarksPage, Error>) -> Void)?
-    @Atomic var loadMarks_completion_result: Result<MessageMarksPage, Error>?
-
     @Atomic var updatePartialMessage_messageId: MessageId?
     @Atomic var updatePartialMessage_text: String?
     @Atomic var updatePartialMessage_attachments: [AnyAttachmentPayload]?
@@ -292,13 +285,6 @@ final class MessageUpdater_Mock: MessageUpdater, @unchecked Sendable {
         addMark_messageId = nil
         addMark_completion = nil
         addMark_completion_result = nil
-
-        loadMarks_messageId = nil
-        loadMarks_type = nil
-        loadMarks_limit = nil
-        loadMarks_next = nil
-        loadMarks_completion = nil
-        loadMarks_completion_result = nil
 
         markThreadRead_threadId = nil
         markThreadRead_cid = nil
@@ -624,21 +610,6 @@ final class MessageUpdater_Mock: MessageUpdater, @unchecked Sendable {
         addMark_messageId = messageId
         addMark_completion = completion
         addMark_completion_result?.invoke(with: completion)
-    }
-
-    override func loadMarks(
-        messageId: MessageId,
-        type: MessageMarkType?,
-        limit: Int?,
-        next: String?,
-        completion: @escaping ((Result<MessageMarksPage, Error>) -> Void)
-    ) {
-        loadMarks_messageId = messageId
-        loadMarks_type = type
-        loadMarks_limit = limit
-        loadMarks_next = next
-        loadMarks_completion = completion
-        loadMarks_completion_result?.invoke(with: completion)
     }
 
     override func markThreadRead(cid: ChannelId, threadId: MessageId, completion: @escaping (((any Error)?) -> Void)) {

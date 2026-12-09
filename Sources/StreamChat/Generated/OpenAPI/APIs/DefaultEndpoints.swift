@@ -59,7 +59,6 @@ enum EndpointPath: Codable {
     case queryChannels
     case queryDrafts
     case queryMembers
-    case queryMessageMarks(id: String)
     case queryPollVotes(pollId: String)
     case queryReactions(id: String)
     case queryReminders
@@ -217,8 +216,6 @@ enum EndpointPath: Codable {
             return "/api/v2/chat/drafts/query"
         case .queryMembers:
             return "/api/v2/chat/members"
-        case let .queryMessageMarks(id: id):
-            return "/api/v2/chat/messages/\(APIHelper.escapedPathItem(id))/marks/query"
         case let .queryPollVotes(pollId: pollId):
             return "/api/v2/polls/\(APIHelper.escapedPathItem(pollId))/votes"
         case let .queryReactions(id: id):
@@ -1159,20 +1156,6 @@ extension Endpoint {
             ]),
             requiresConnectionId: requiresConnectionId,
             body: nil
-        )
-    }
-
-    static func queryMessageMarks(
-        id: String,
-        queryMessageMarksRequest: QueryMessageMarksRequest,
-        requiresConnectionId: Bool = false
-    ) -> Endpoint<QueryMessageMarksResponse> {
-        return .init(
-            path: .queryMessageMarks(id: id),
-            method: .post,
-            queryItems: nil,
-            requiresConnectionId: requiresConnectionId,
-            body: queryMessageMarksRequest
         )
     }
 

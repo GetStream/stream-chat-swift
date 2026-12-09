@@ -1289,27 +1289,6 @@ public class Chat: @unchecked Sendable {
     public func sendMark(to messageId: MessageId, with type: MessageMarkType) async throws {
         try await messageUpdater.addMark(type, messageId: messageId)
     }
-
-    /// Loads one page of the marks on a message, newest first, such as the users who played it.
-    ///
-    /// Only the author of the message can load its marks.
-    ///
-    /// - Parameters:
-    ///   - messageId: The id of the message.
-    ///   - type: The type of the marks to load. Loads every type when `nil`.
-    ///   - limit: The page size, from 1 to 100. Defaults to 25.
-    ///   - next: The cursor of the page to load, from ``MessageMarksPage/next``. Loads the first page when `nil`.
-    ///
-    /// - Throws: An error while communicating with the Stream API.
-    /// - Returns: The page of marks.
-    public func loadMarks(
-        for messageId: MessageId,
-        type: MessageMarkType? = nil,
-        limit: Int? = nil,
-        next: String? = nil
-    ) async throws -> MessageMarksPage {
-        try await messageUpdater.loadMarks(messageId: messageId, type: type, limit: limit, next: next)
-    }
     
     // MARK: - Muting or Hiding the Channel
     

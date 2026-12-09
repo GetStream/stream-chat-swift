@@ -44,21 +44,17 @@ public struct MessageMark: Hashable, Sendable {
     public let userId: UserId
     /// The date when the user marked the message.
     public let createdAt: Date
-    /// The user who marked the message, when the source includes it.
-    public let user: ChatUser?
 
     public init(
         type: MessageMarkType,
         messageId: MessageId,
         userId: UserId,
-        createdAt: Date,
-        user: ChatUser? = nil
+        createdAt: Date
     ) {
         self.type = type
         self.messageId = messageId
         self.userId = userId
         self.createdAt = createdAt
-        self.user = user
     }
 }
 
@@ -77,19 +73,6 @@ public struct MessageMarkGroup: Hashable, Sendable {
     }
 }
 
-/// One page of the marks on a message, newest first.
-public struct MessageMarksPage: Sendable {
-    /// The marks of this page, newest first.
-    public let marks: [MessageMark]
-    /// The cursor of the next page, or `nil` on the last page.
-    public let next: String?
-
-    public init(marks: [MessageMark], next: String?) {
-        self.marks = marks
-        self.next = next
-    }
-}
-
 extension MessageMarkGroup {
     static let latestMarksLimit = 100
 }
@@ -97,18 +80,6 @@ extension MessageMarkGroup {
 extension MessageMarkResponse {
     func asModel() -> MessageMark {
         MessageMark(type: MessageMarkType(rawValue: type), messageId: messageId, userId: userId, createdAt: createdAt)
-    }
-}
-
-extension MessageMarkWithUserResponse {
-    func asModel() -> MessageMark {
-        MessageMark(
-            type: MessageMarkType(rawValue: type),
-            messageId: messageId,
-            userId: userId,
-            createdAt: createdAt,
-            user: user.asModel()
-        )
     }
 }
 
@@ -126,11 +97,5 @@ extension MarkGroupResponse {
 extension OwnMarkResponse {
     func asModel(messageId: MessageId, userId: UserId) -> MessageMark {
         MessageMark(type: MessageMarkType(rawValue: type), messageId: messageId, userId: userId, createdAt: createdAt)
-    }
-}
-
-extension QueryMessageMarksResponse {
-    func asModel() -> MessageMarksPage {
-        MessageMarksPage(marks: marks.map { $0.asModel() }, next: next)
     }
 }

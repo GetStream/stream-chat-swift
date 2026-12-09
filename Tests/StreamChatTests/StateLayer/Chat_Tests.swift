@@ -1880,22 +1880,6 @@ final class Chat_Tests: XCTestCase {
         await XCTAssertAsyncFailure(try await chat.sendMark(to: .unique, with: .played), expectedTestError)
     }
 
-    func test_loadMarks_whenMessageUpdaterSucceeds_thenReturnsPage() async throws {
-        let messageId: MessageId = .unique
-        env.messageUpdaterMock.loadMarks_completion_result = .success(MessageMarksPage(marks: [], next: "next-page"))
-        let page = try await chat.loadMarks(for: messageId, type: .played, limit: 5, next: "cursor")
-        XCTAssertEqual("next-page", page.next)
-        XCTAssertEqual(messageId, env.messageUpdaterMock.loadMarks_messageId)
-        XCTAssertEqual(.played, env.messageUpdaterMock.loadMarks_type)
-        XCTAssertEqual(5, env.messageUpdaterMock.loadMarks_limit)
-        XCTAssertEqual("cursor", env.messageUpdaterMock.loadMarks_next)
-    }
-
-    func test_loadMarks_whenMessageUpdaterFails_thenLoadMarksFails() async throws {
-        env.messageUpdaterMock.loadMarks_completion_result = .failure(expectedTestError)
-        await XCTAssertAsyncFailure(_ = try await chat.loadMarks(for: .unique), expectedTestError)
-    }
-    
     // MARK: - Muting or Hiding the Channel
     
     func test_mute_whenChannelUpdaterSucceeds_thenMuteActionSucceeds() async throws {

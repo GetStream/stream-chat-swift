@@ -918,27 +918,6 @@ public class ChatMessageController: DataController, DelegateCallable, DataStoreP
         }
     }
 
-    /// Loads one page of the marks on the message, newest first, such as the users who played it.
-    ///
-    /// Only the author of the message can load its marks.
-    /// - Parameters:
-    ///   - type: The type of the marks to load. Loads every type when `nil`.
-    ///   - limit: The page size, from 1 to 100. Defaults to 25.
-    ///   - next: The cursor of the page to load, from ``MessageMarksPage/next``. Loads the first page when `nil`.
-    ///   - completion: The completion. Will be called on a **callbackQueue** when the operation is finished.
-    public func loadMarks(
-        type: MessageMarkType? = nil,
-        limit: Int? = nil,
-        next: String? = nil,
-        completion: @escaping @MainActor (Result<MessageMarksPage, Error>) -> Void
-    ) {
-        messageUpdater.loadMarks(messageId: messageId, type: type, limit: limit, next: next) { result in
-            self.callback {
-                completion(result)
-            }
-        }
-    }
-
     /// Marks the thread read if this message is the root of a thread.
     public func markThreadRead(completion: (@MainActor (Error?) -> Void)? = nil) {
         messageUpdater.markThreadRead(cid: cid, threadId: messageId) { error in
