@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Fix scheduled messages going out of sync with the server [#4426](https://github.com/GetStream/stream-chat-swift/pull/4426)
 ### 🔄 Changed
 - `ScheduledMessageFailure.isRetryable` is false when the server is unavailable or rate limits the request [#4464](https://github.com/GetStream/stream-chat-swift/pull/4464)
+- Delete a scheduled message right away, also offline. The completion no longer waits for the server [#4465](https://github.com/GetStream/stream-chat-swift/pull/4465)
 
 ## StreamChatCommonUI
 ### ✅ Added
