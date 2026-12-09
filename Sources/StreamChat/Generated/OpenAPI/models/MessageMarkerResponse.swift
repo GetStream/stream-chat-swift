@@ -5,7 +5,7 @@
 import Foundation
 
 /// One user who marked the message, and when.
-final class MessageMarkerResponse: Sendable, Decodable {
+final class MessageMarkerResponse: Sendable, Codable, JSONEncodable {
     /// When the mark was written
     let createdAt: Date
     /// The user who marked the message
@@ -20,5 +20,11 @@ final class MessageMarkerResponse: Sendable, Decodable {
         let container = try decoder.container(keyedBy: StringCodingKey.self)
         self.createdAt = try container.decode(Date.self, forKey: .createdAt)
         self.userId = try container.decode(String.self, forKey: .userId)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: StringCodingKey.self)
+        try container.encode(createdAt, forKey: .createdAt)
+        try container.encode(userId, forKey: .userId)
     }
 }

@@ -1171,18 +1171,12 @@ extension NSManagedObjectContext: MessageDatabaseSession {
                 .compactMap { try? saveReaction(payload: $0, query: nil, cache: cache) }
                 .map(\.id)
             // Like own reactions, events leave out the marks, since they depend on who views the message.
-            dto.markGroups = (payload.markGroups ?? [:]).reduce(into: [:]) { groups, group in
-                let type = MessageMarkType(rawValue: group.key)
-                groups[type] = group.value?.asModel(type: type, messageId: payload.id)
-            }
-            let currentUserId = currentUser?.user.id
-            dto.ownMarks = (payload.ownMarks ?? []).compactMap { mark in
-                currentUserId.map { mark.asModel(messageId: payload.id, userId: $0) }
-            }
+            dto.updateMarkGroups((payload.markGroups ?? [:]).compactMapValues { $0 })
+            dto.updateOwnMarks(payload.ownMarks ?? [])
         } else if payload.deletedAt != nil {
             // A deleted message carries no marks, and the events that delete it leave them out.
-            dto.markGroups = [:]
-            dto.ownMarks = []
+            dto.updateMarkGroups([:])
+            dto.updateOwnMarks([])
         }
 
         let attachments: Set<AttachmentDTO> = try Set(
@@ -1857,8 +1851,13 @@ private extension ChatMessage {
         let translations = dto.translations?.mapKeys { TranslationLanguage(languageCode: $0) }
         let originalLanguage = dto.originalLanguage.map { TranslationLanguage(languageCode: $0) }
         let moderationDetails = dto.moderationDetails.map { MessageModerationDetails(fromDTO: $0) }
-        let markGroups = dto.markGroups
-        let currentUserMarks = dto.ownMarks
+        let markGroups = dto.decodedMarkGroups().reduce(into: [MessageMarkType: MessageMarkGroup]()) { groups, group in
+            let type = MessageMarkType(rawValue: group.key)
+            groups[type] = group.value.asModel(type: type, messageId: dto.id)
+        }
+        let currentUserMarks = dto.decodedOwnMarks().compactMap { mark in
+            context.currentUser.map { mark.asModel(messageId: dto.id, userId: $0.user.id) }
+        }
         let textUpdatedAt = dto.textUpdatedAt?.bridgeDate
         let chatClientConfig = context.chatClientConfig
 
@@ -2034,77 +2033,49 @@ private extension ChatMessage {
 }
 
 extension MessageDTO {
-    private struct StoredMark: Codable {
-        let type: String
-        let userId: UserId
-        let createdAt: Date
-
-        init(_ mark: MessageMark) {
-            type = mark.type.rawValue
-            userId = mark.userId
-            createdAt = mark.createdAt
+    func updateMarkGroups(_ markGroups: [String: MarkGroupResponse]) {
+        guard !markGroups.isEmpty else {
+            if markGroupsData != nil { markGroupsData = nil }
+            return
         }
-
-        func asModel(messageId: MessageId) -> MessageMark {
-            MessageMark(type: MessageMarkType(rawValue: type), messageId: messageId, userId: userId, createdAt: createdAt)
+        do {
+            markGroupsData = try JSONEncoder.default.encode(markGroups)
+        } catch {
+            log.error("Failed to encode the mark groups of the message with id: <\(id)>. Error: \(error)")
+            markGroupsData = nil
         }
     }
 
-    private struct StoredMarkGroup: Codable {
-        let count: Int
-        let latestMarks: [StoredMark]
-    }
-
-    var markGroups: [MessageMarkType: MessageMarkGroup] {
-        get {
-            guard let markGroupsData else { return [:] }
-            do {
-                let messageId = id
-                return try JSONDecoder.default
-                    .decode([String: StoredMarkGroup].self, from: markGroupsData)
-                    .mapKeys { MessageMarkType(rawValue: $0) }
-                    .mapValues { group in
-                        MessageMarkGroup(
-                            count: group.count,
-                            latestMarks: group.latestMarks.map { $0.asModel(messageId: messageId) }
-                        )
-                    }
-            } catch {
-                log.error("Failed to decode the mark groups of the message with id: <\(id)>. Error: \(error)")
-                return [:]
-            }
-        }
-        set {
-            guard !newValue.isEmpty else {
-                if markGroupsData != nil { markGroupsData = nil }
-                return
-            }
-            let stored = newValue
-                .mapKeys(\.rawValue)
-                .mapValues { StoredMarkGroup(count: $0.count, latestMarks: $0.latestMarks.map(StoredMark.init)) }
-            markGroupsData = try? JSONEncoder.default.encode(stored)
+    func decodedMarkGroups() -> [String: MarkGroupResponse] {
+        guard let markGroupsData else { return [:] }
+        do {
+            return try JSONDecoder.default.decode([String: MarkGroupResponse].self, from: markGroupsData)
+        } catch {
+            log.error("Failed to decode the mark groups of the message with id: <\(id)>. Error: \(error)")
+            return [:]
         }
     }
 
-    var ownMarks: [MessageMark] {
-        get {
-            guard let ownMarksData else { return [] }
-            do {
-                let messageId = id
-                return try JSONDecoder.default
-                    .decode([StoredMark].self, from: ownMarksData)
-                    .map { $0.asModel(messageId: messageId) }
-            } catch {
-                log.error("Failed to decode the own marks of the message with id: <\(id)>. Error: \(error)")
-                return []
-            }
+    func updateOwnMarks(_ ownMarks: [OwnMarkResponse]) {
+        guard !ownMarks.isEmpty else {
+            if ownMarksData != nil { ownMarksData = nil }
+            return
         }
-        set {
-            guard !newValue.isEmpty else {
-                if ownMarksData != nil { ownMarksData = nil }
-                return
-            }
-            ownMarksData = try? JSONEncoder.default.encode(newValue.map(StoredMark.init))
+        do {
+            ownMarksData = try JSONEncoder.default.encode(ownMarks)
+        } catch {
+            log.error("Failed to encode the own marks of the message with id: <\(id)>. Error: \(error)")
+            ownMarksData = nil
+        }
+    }
+
+    func decodedOwnMarks() -> [OwnMarkResponse] {
+        guard let ownMarksData else { return [] }
+        do {
+            return try JSONDecoder.default.decode([OwnMarkResponse].self, from: ownMarksData)
+        } catch {
+            log.error("Failed to decode the own marks of the message with id: <\(id)>. Error: \(error)")
+            return []
         }
     }
 
@@ -2113,19 +2084,21 @@ extension MessageDTO {
     // mark, so a mark the message already holds changes nothing.
     func addMark(_ mark: MessageMark, currentUserId: UserId) {
         if user.id == currentUserId {
-            var groups = markGroups
-            let group = groups[mark.type] ?? MessageMarkGroup(count: 0, latestMarks: [])
-            guard !group.latestMarks.contains(where: { $0.userId == mark.userId }) else { return }
-            groups[mark.type] = MessageMarkGroup(
-                count: group.count + 1,
-                latestMarks: Array(([mark] + group.latestMarks).prefix(MessageMarkGroup.latestMarksLimit))
+            var groups = decodedMarkGroups()
+            let group = groups[mark.type.rawValue]
+            let latestBy = group?.latestBy ?? []
+            guard !latestBy.contains(where: { $0.userId == mark.userId }) else { return }
+            let marker = MessageMarkerResponse(createdAt: mark.createdAt, userId: mark.userId)
+            groups[mark.type.rawValue] = MarkGroupResponse(
+                count: (group?.count ?? 0) + 1,
+                latestBy: Array(([marker] + latestBy).prefix(MessageMarkGroup.latestMarksLimit))
             )
-            markGroups = groups
+            updateMarkGroups(groups)
         } else if mark.userId == currentUserId {
-            var marks = ownMarks
-            guard !marks.contains(where: { $0.type == mark.type }) else { return }
-            marks.append(mark)
-            ownMarks = marks
+            var marks = decodedOwnMarks()
+            guard !marks.contains(where: { $0.type == mark.type.rawValue }) else { return }
+            marks.append(OwnMarkResponse(createdAt: mark.createdAt, type: mark.type.rawValue))
+            updateOwnMarks(marks)
         }
     }
 }

@@ -3151,7 +3151,7 @@ final class MessageUpdater_Tests: XCTestCase {
         }
 
         XCTAssertEqual(error as? TestError, testError)
-        XCTAssertEqual(database.viewContext.message(id: messageId)?.ownMarks, [])
+        XCTAssertEqual(try database.viewContext.message(id: messageId)?.asModel().currentUserMarks, [])
     }
 
     // MARK: - Mark read
