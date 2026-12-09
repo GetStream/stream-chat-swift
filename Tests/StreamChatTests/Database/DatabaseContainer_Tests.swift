@@ -461,15 +461,24 @@ final class DatabaseContainer_Tests: XCTestCase {
     func test_messageEntity_hasFetchIndexesForLocalStates() throws {
         let container = DatabaseContainer(kind: .inMemory)
         let entity = try XCTUnwrap(container.managedObjectModel.entitiesByName[MessageDTO.entityName])
-        let indexes = Dictionary(uniqueKeysWithValues: entity.indexes.map { ($0.name, $0) })
+        let indexes = entity.indexes
 
-        let localStateIndex = try XCTUnwrap(indexes["localMessageStateRaw"])
-        XCTAssertEqual(localStateIndex.elements.map(\.propertyName), ["localMessageStateRaw"])
-        XCTAssertEqual(localStateIndex.partialIndexPredicate, NSPredicate(format: "localMessageStateRaw != nil"))
-
-        let liveLocationIndex = try XCTUnwrap(indexes["isActiveLiveLocation"])
-        XCTAssertEqual(liveLocationIndex.elements.map(\.propertyName), ["isActiveLiveLocation"])
-        XCTAssertNil(liveLocationIndex.partialIndexPredicate)
+        XCTAssertTrue(
+            indexes.contains {
+                $0.name == "localMessageStateRaw"
+                    && $0.elements.map(\.propertyName) == ["localMessageStateRaw"]
+                    && $0.partialIndexPredicate == NSPredicate(format: "localMessageStateRaw != nil")
+            },
+            "\(indexes)"
+        )
+        XCTAssertTrue(
+            indexes.contains {
+                $0.name == "isActiveLiveLocation"
+                    && $0.elements.map(\.propertyName) == ["isActiveLiveLocation"]
+                    && $0.partialIndexPredicate == nil
+            },
+            "\(indexes)"
+        )
     }
     
     // MARK: -
