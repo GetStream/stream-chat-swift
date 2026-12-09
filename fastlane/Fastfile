@@ -53,11 +53,13 @@ end
 # image ships with the runtime already remounted.
 private_lane :wait_for_simulator_runtime do
   sh('xcrun simctl list devices > /dev/null')
-  45.times do
-    break if sh('xcrun simctl runtime list', log: false).include?('Cryptex Mount Preferred')
+  remounted = 45.times.any? do
+    next true if sh('xcrun simctl runtime list', log: false).include?('Cryptex Mount Preferred')
 
     sleep(2)
+    false
   end
+  UI.important('Runtime remount marker not seen after 90s. This wait may no longer be needed.') unless remounted
 end
 
 after_all do |lane|
