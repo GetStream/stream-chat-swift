@@ -14,12 +14,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Add `skipPush` to `ChatChannelController.scheduleMessage()` and `ChatMessageController.scheduleReply()`, and `skipPushNotification` to `Chat.scheduleMessage()` and `Chat.scheduleReply()` [#4430](https://github.com/GetStream/stream-chat-swift/pull/4430)
 - Add `VoiceRecordingAttachmentPayload.voiceTranscript` for the transcripts of voice messages [#4450](https://github.com/GetStream/stream-chat-swift/pull/4450)
 - Add `ChatMessageController.transcribe()` and `Chat.transcribeMessage(_:)` for requesting voice message transcripts [#4450](https://github.com/GetStream/stream-chat-swift/pull/4450)
+- Add `ScheduledMessageChannel.isDirectMessageChannel` [#4464](https://github.com/GetStream/stream-chat-swift/pull/4464)
 ### 🐞 Fixed
 - Fix scheduled messages going out of sync with the server [#4426](https://github.com/GetStream/stream-chat-swift/pull/4426)
+### 🔄 Changed
+- `ScheduledMessageFailure.isRetryable` is false when the server is unavailable or rate limits the request [#4464](https://github.com/GetStream/stream-chat-swift/pull/4464)
 
 ## StreamChatCommonUI
 ### ✅ Added
 - Add the `voiceTranscript` icon [#4450](https://github.com/GetStream/stream-chat-swift/pull/4450)
+- Add `ChannelNameFormatter.format(channel:forCurrentUserId:)` for a `ScheduledMessageChannel` [#4464](https://github.com/GetStream/stream-chat-swift/pull/4464)
+- Add the scheduled message icons to `Appearance.Images`, and `accentPrimarySubtle` and `backgroundUtilityErrorSubtle` to `Appearance.ColorPalette` [#4464](https://github.com/GetStream/stream-chat-swift/pull/4464)
 
 ## StreamChatAI
 ### ✅ Added
