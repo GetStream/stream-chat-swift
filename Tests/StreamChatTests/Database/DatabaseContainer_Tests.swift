@@ -480,6 +480,21 @@ final class DatabaseContainer_Tests: XCTestCase {
             "\(indexes)"
         )
     }
+
+    func test_attachmentEntity_hasFetchIndexForLocalState() throws {
+        let container = DatabaseContainer(kind: .inMemory)
+        let entity = try XCTUnwrap(container.managedObjectModel.entitiesByName[AttachmentDTO.entityName])
+        let indexes = entity.indexes
+
+        XCTAssertTrue(
+            indexes.contains {
+                $0.name == "localStateRaw"
+                    && $0.elements.map(\.propertyName) == ["localStateRaw"]
+                    && $0.partialIndexPredicate == NSPredicate(format: "localStateRaw != nil")
+            },
+            "\(indexes)"
+        )
+    }
     
     // MARK: -
     
