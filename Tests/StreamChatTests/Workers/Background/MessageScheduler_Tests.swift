@@ -195,7 +195,84 @@ final class MessageScheduler_Tests: XCTestCase {
         waitWhile { [self] in apiClient.request_endpoint == nil }
     }
 
+    func test_scheduler_deletesOnTheServer_aMessageDeletedLocally() throws {
+        try saveOnServer(id: "scheduled-id")
+        apiClient.test_mockResponseResult(.success(deleteResponse(id: "scheduled-id")))
+
+        _ = try waitFor { repository.delete(id: "scheduled-id", completion: $0) }
+
+        wait(until: { [self] in
+            apiClient.request_endpoint?.path.value == EndpointPath.deleteScheduledMessage(id: "scheduled-id").value
+        })
+        wait(until: { [self] in !isStored("scheduled-id") })
+    }
+
+    func test_scheduler_withoutConnection_deletesAgainOnceConnected() throws {
+        try saveOnServer(id: "scheduled-id")
+        let error = NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)
+        apiClient.test_mockResponseResult(Result<DeleteScheduledMessageResponse, Error>.failure(error))
+
+        _ = try waitFor { repository.delete(id: "scheduled-id", completion: $0) }
+
+        wait(until: { [self] in apiClient.request_allRecordedCalls.count == 1 })
+        waitWhile { [self] in apiClient.request_allRecordedCalls.count == 1 }
+        XCTAssertEqual(localState(of: "scheduled-id"), .deleting)
+
+        apiClient.test_mockResponseResult(.success(deleteResponse(id: "scheduled-id")))
+        scheduler.didUpdateConnectionState(.connected(healthCheckInfo: .init(connectionId: .unique)))
+
+        wait(until: { [self] in apiClient.request_allRecordedCalls.count == 2 })
+        wait(until: { [self] in !isStored("scheduled-id") })
+    }
+
+    func test_scheduler_whenTheDeleteFails_deletesAgainOnceConnected() throws {
+        try saveOnServer(id: "scheduled-id")
+        let error = ClientError(with: APIError(code: -1, message: "Internal error", statusCode: 500))
+        apiClient.test_mockResponseResult(Result<DeleteScheduledMessageResponse, Error>.failure(error))
+
+        _ = try waitFor { repository.delete(id: "scheduled-id", completion: $0) }
+
+        wait(until: { [self] in localState(of: "scheduled-id") == .deletingFailed })
+        waitWhile { [self] in apiClient.request_allRecordedCalls.count == 1 }
+
+        apiClient.test_mockResponseResult(.success(deleteResponse(id: "scheduled-id")))
+        scheduler.didUpdateConnectionState(.connected(healthCheckInfo: .init(connectionId: .unique)))
+
+        wait(until: { [self] in !isStored("scheduled-id") })
+    }
+
+    func test_scheduler_whenDeletedWhileSyncing_deletesItAfterTheSync() throws {
+        try saveOnServer(id: "scheduled-id")
+        apiClient.test_mockResponseResult(.success(deleteResponse(id: "scheduled-id")))
+        try database.writeSynchronously { session in
+            try session.updateScheduledMessage(id: "scheduled-id", content: nil, scheduledAt: Date().addingTimeInterval(7200))
+        }
+        wait(until: { [self] in
+            apiClient.request_endpoint?.path.value == EndpointPath.updateScheduledMessage(id: "scheduled-id").value
+        })
+
+        _ = try waitFor { repository.delete(id: "scheduled-id", completion: $0) }
+        apiClient.test_simulateResponse(.success(UpdateScheduledMessageResponse(
+            scheduledMessage: .dummy(id: "scheduled-id", cid: cid, user: .dummy(userId: userId))
+        )))
+
+        wait(until: { [self] in
+            apiClient.request_endpoint?.path.value == EndpointPath.deleteScheduledMessage(id: "scheduled-id").value
+        })
+        wait(until: { [self] in !isStored("scheduled-id") })
+    }
+
     // MARK: - Helpers
+
+    private func saveOnServer(id: String) throws {
+        try database.writeSynchronously { [cid, userId] session in
+            try session.saveScheduledMessage(payload: .dummy(id: id, cid: cid!, user: .dummy(userId: userId!)))
+        }
+    }
+
+    private func deleteResponse(id: String) -> DeleteScheduledMessageResponse {
+        DeleteScheduledMessageResponse(scheduledMessage: .dummy(id: id, cid: cid, status: .canceled))
+    }
 
     private func makeScheduler() -> MessageScheduler {
         MessageScheduler(
@@ -219,6 +296,10 @@ final class MessageScheduler_Tests: XCTestCase {
         try database.writeSynchronously { [cid] session in
             try session.createNewScheduledMessage(id: id, cid: cid!, content: content, scheduledAt: Date().addingTimeInterval(3600))
         }
+    }
+
+    private func isStored(_ id: String) -> Bool {
+        (try? database.readSynchronously { $0.scheduledMessage(id: id) != nil }) ?? true
     }
 
     private func localState(of id: String) -> LocalMessageState? {

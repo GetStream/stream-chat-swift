@@ -630,27 +630,6 @@ final class ScheduledMessagesRepository_Tests: XCTestCase {
         XCTAssertEqual(try storedMessage(id: "scheduled-id")?.message.localState, .pendingSend)
     }
 
-    func test_sendPendingChanges_whenDeletedWhileScheduling_deletesItOnTheServer() throws {
-        _ = try schedule(id: "scheduled-id").get()
-        apiClient.test_mockResponseResult(.success(DeleteScheduledMessageResponse(scheduledMessage: .dummy(id: "scheduled-id", cid: cid, status: .canceled))))
-        let sendCompleted = expectation(description: "sendPendingChanges completes")
-        nonisolated(unsafe) var result: Result<ScheduledMessage?, Error>?
-        repository.sendPendingChanges(id: "scheduled-id") {
-            result = $0
-            sendCompleted.fulfill()
-        }
-        wait(until: { [self] in apiClient.request_endpoint?.path == .sendMessage(type: cid.type.rawValue, id: cid.id) })
-
-        XCTAssertNil(try waitFor { repository.delete(id: "scheduled-id", completion: $0) })
-        apiClient.test_simulateResponse(.success(sendMessageResponse(.dummy(id: "scheduled-id", cid: cid, user: .dummy(userId: userId)))))
-        wait(for: [sendCompleted], timeout: defaultTimeout)
-
-        let expectedEndpoint: Endpoint<DeleteScheduledMessageResponse> = .deleteScheduledMessage(id: "scheduled-id")
-        XCTAssertEqual(apiClient.request_endpoint, AnyEndpoint(expectedEndpoint))
-        XCTAssertNil(try XCTUnwrap(result).get())
-        XCTAssertEqual(try storedMessages(), [])
-    }
-
     func test_sendPendingChanges_withoutScheduledMessageInTheResponse_fails() throws {
         _ = try schedule(id: "scheduled-id").get()
         apiClient.test_mockResponseResult(.success(sendMessageResponse(nil)))
@@ -1090,62 +1069,173 @@ final class ScheduledMessagesRepository_Tests: XCTestCase {
         XCTAssertNil(database.viewContext.message(id: "scheduled-id"))
     }
 
-    func test_delete_ofAMessageOnTheServer_deletesItOnTheServer() throws {
+    func test_delete_ofAMessageOnTheServer_hidesItRightAwayWithoutARequest() throws {
         try saveOnServer(id: "scheduled-id")
-        apiClient.test_mockResponseResult(.success(DeleteScheduledMessageResponse(scheduledMessage: .dummy(id: "scheduled-id", cid: cid, status: .canceled))))
 
         let error = try waitFor { repository.delete(id: "scheduled-id", completion: $0) }
+
+        XCTAssertNil(error)
+        XCTAssertNil(apiClient.request_endpoint)
+        XCTAssertEqual(try storedMessages(), [])
+        XCTAssertEqual(try localState(id: "scheduled-id"), .deleting)
+    }
+
+    func test_delete_whenTheMessageDoesNotExist_succeeds() throws {
+        let error = try waitFor { repository.delete(id: "scheduled-id", completion: $0) }
+
+        XCTAssertNil(error)
+        XCTAssertNil(apiClient.request_endpoint)
+    }
+
+    func test_delete_whileItIsBeingScheduled_keepsItDeleting() throws {
+        _ = try schedule(id: "scheduled-id").get()
+        let sendCompleted = expectation(description: "sendPendingChanges completes")
+        nonisolated(unsafe) var result: Result<ScheduledMessage?, Error>?
+        repository.sendPendingChanges(id: "scheduled-id") {
+            result = $0
+            sendCompleted.fulfill()
+        }
+        wait(until: { [self] in apiClient.request_endpoint?.path == .sendMessage(type: cid.type.rawValue, id: cid.id) })
+
+        XCTAssertNil(try waitFor { repository.delete(id: "scheduled-id", completion: $0) })
+        apiClient.test_simulateResponse(.success(sendMessageResponse(.dummy(id: "scheduled-id", cid: cid, user: .dummy(userId: userId)))))
+        wait(for: [sendCompleted], timeout: defaultTimeout)
+
+        XCTAssertEqual(apiClient.request_allRecordedCalls.count, 1)
+        XCTAssertNil(try XCTUnwrap(result).get())
+        XCTAssertEqual(try storedMessages(), [])
+        XCTAssertEqual(try localState(id: "scheduled-id"), .deleting)
+    }
+
+    func test_delete_whileItIsSyncingWithoutConnection_keepsItDeleting() throws {
+        try saveOnServer(id: "scheduled-id")
+        _ = try waitFor {
+            repository.reschedule(id: "scheduled-id", scheduledAt: Date().addingTimeInterval(7200), completion: $0)
+        }.get()
+        let syncCompleted = expectation(description: "sendPendingChanges completes")
+        repository.sendPendingChanges(id: "scheduled-id") { _ in syncCompleted.fulfill() }
+        wait(until: { [self] in
+            apiClient.request_endpoint?.path.value == EndpointPath.updateScheduledMessage(id: "scheduled-id").value
+        })
+
+        XCTAssertNil(try waitFor { repository.delete(id: "scheduled-id", completion: $0) })
+        let error = NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)
+        apiClient.test_simulateResponse(Result<UpdateScheduledMessageResponse, Error>.failure(error))
+        wait(for: [syncCompleted], timeout: defaultTimeout)
+
+        XCTAssertEqual(try storedMessages(), [])
+        XCTAssertEqual(try localState(id: "scheduled-id"), .deleting)
+    }
+
+    func test_sendPendingChanges_ofADeletedMessage_deletesItOnTheServer() throws {
+        try saveOnServer(id: "scheduled-id")
+        _ = try waitFor { repository.delete(id: "scheduled-id", completion: $0) }
+        apiClient.test_mockResponseResult(.success(DeleteScheduledMessageResponse(scheduledMessage: .dummy(id: "scheduled-id", cid: cid, status: .canceled))))
+
+        let result = try waitFor { repository.sendPendingChanges(id: "scheduled-id", completion: $0) }
 
         let expectedEndpoint: Endpoint<DeleteScheduledMessageResponse> = .deleteScheduledMessage(id: "scheduled-id")
         XCTAssertEqual(apiClient.request_endpoint, AnyEndpoint(expectedEndpoint))
-        XCTAssertNil(error)
+        XCTAssertNil(try result.get())
+        XCTAssertNil(try storedMessage(id: "scheduled-id"))
+        XCTAssertNil(try database.readSynchronously { $0.message(id: "scheduled-id")?.id })
+    }
+
+    func test_sendPendingChanges_ofADeletedMessage_whenTheServerNoLongerHasIt_removesIt() throws {
+        let errors = [
+            notFoundError(),
+            rejectionError(code: 124, reason: "scheduled_message_canceled"),
+            rejectionError(code: 123, reason: "scheduled_message_already_sent")
+        ]
+        for error in errors {
+            try saveOnServer(id: "scheduled-id")
+            _ = try waitFor { repository.delete(id: "scheduled-id", completion: $0) }
+            apiClient.test_mockResponseResult(Result<DeleteScheduledMessageResponse, Error>.failure(error))
+
+            let result = try waitFor { repository.sendPendingChanges(id: "scheduled-id", completion: $0) }
+
+            XCTAssertNil(try result.get(), "\(error)")
+            XCTAssertNil(try storedMessage(id: "scheduled-id"), "\(error)")
+        }
+    }
+
+    func test_sendPendingChanges_ofADeletedMessage_whenTheServerRejectsIt_marksTheDeleteFailed() throws {
+        let errors = [
+            rejectionError(code: 121, reason: "scheduled_message_sending"),
+            ClientError(with: APIError(code: -1, message: "Internal error", statusCode: 500))
+        ]
+        for (index, error) in errors.enumerated() {
+            let id = "scheduled-id-\(index)"
+            try saveOnServer(id: id)
+            _ = try waitFor { repository.delete(id: id, completion: $0) }
+            apiClient.test_mockResponseResult(Result<DeleteScheduledMessageResponse, Error>.failure(error))
+
+            let result = try waitFor { repository.sendPendingChanges(id: id, completion: $0) }
+
+            XCTAssertNotNil(result.error, "\(error)")
+            XCTAssertEqual(try localState(id: id), .deletingFailed, "\(error)")
+        }
         XCTAssertEqual(try storedMessages(), [])
     }
 
-    func test_delete_whenTheRequestFails_failsAndKeepsTheMessage() throws {
+    func test_saveScheduledMessage_ofADeletedMessage_keepsItHidden() throws {
         try saveOnServer(id: "scheduled-id")
-        let message = try XCTUnwrap(storedMessage(id: "scheduled-id"))
-        let error = ClientError(with: APIError(code: -1, message: "Internal error", statusCode: 500))
-        apiClient.test_mockResponseResult(Result<DeleteScheduledMessageResponse, Error>.failure(error))
+        _ = try waitFor { repository.delete(id: "scheduled-id", completion: $0) }
 
-        let result = try waitFor { repository.delete(id: message.id, completion: $0) }
+        try database.writeSynchronously { [cid, userId] session in
+            try session.saveScheduledMessage(payload: .dummy(
+                id: "scheduled-id",
+                cid: cid!,
+                user: .dummy(userId: userId!),
+                message: .dummy(text: "From the server")
+            ))
+        }
 
-        XCTAssertNotNil(result)
-        XCTAssertEqual(try storedMessages(), [message])
+        XCTAssertEqual(try storedMessages(), [])
+        XCTAssertEqual(try localState(id: "scheduled-id"), .deleting)
     }
 
-    func test_delete_whenTheServerNoLongerHasTheMessage_removesItAndFails() throws {
+    func test_load_ofADeletedMessageTheServerStillHas_keepsItHidden() throws {
         try saveOnServer(id: "scheduled-id")
-        apiClient.test_mockResponseResult(Result<DeleteScheduledMessageResponse, Error>.failure(notFoundError()))
-        let notFound = try waitFor { repository.delete(id: "scheduled-id", completion: $0) }
-        XCTAssertTrue(notFound is ClientError.ScheduledMessageDoesNotExist, "\(String(describing: notFound))")
-        XCTAssertEqual(try storedMessages(), [])
+        _ = try waitFor { repository.delete(id: "scheduled-id", completion: $0) }
+        apiClient.test_mockResponseResult(.success(queryResponse([.dummy(id: "scheduled-id", cid: cid), .dummy(id: "other", cid: cid)])))
 
-        try saveOnServer(id: "scheduled-id")
-        apiClient.test_mockResponseResult(
-            Result<DeleteScheduledMessageResponse, Error>.failure(rejectionError(code: 124, reason: "scheduled_message_canceled"))
-        )
-        let canceled = try waitFor { repository.delete(id: "scheduled-id", completion: $0) }
-        XCTAssertTrue(canceled is ClientError.ScheduledMessageDoesNotExist, "\(String(describing: canceled))")
-        XCTAssertEqual(try storedMessages(), [])
+        let page = try waitFor { repository.loadScheduledMessages(query: .init(), completion: $0) }.get()
 
-        try saveOnServer(id: "scheduled-id")
-        apiClient.test_mockResponseResult(
-            Result<DeleteScheduledMessageResponse, Error>.failure(rejectionError(code: 123, reason: "scheduled_message_already_sent"))
-        )
-        let alreadySent = try waitFor { repository.delete(id: "scheduled-id", completion: $0) }
-        XCTAssertTrue(alreadySent is ClientError.ScheduledMessageAlreadySent, "\(String(describing: alreadySent))")
-        XCTAssertEqual(try storedMessages(), [])
+        XCTAssertEqual(page.scheduledMessages.map(\.id), ["other"])
+        XCTAssertEqual(try storedMessages().map(\.id), ["other"])
+        XCTAssertEqual(try localState(id: "scheduled-id"), .deleting)
     }
 
-    func test_delete_whenTheServerIsSendingTheMessage_failsAndKeepsIt() throws {
+    func test_load_wholeList_removesADeletedMessageTheServerNoLongerHas() throws {
         try saveOnServer(id: "scheduled-id")
-        let apiError = APIError(code: 121, message: "scheduled message scheduled-id is being sent", statusCode: 409)
-        apiError.exceptionFields = ["reason": "scheduled_message_sending"]
-        apiClient.test_mockResponseResult(Result<DeleteScheduledMessageResponse, Error>.failure(ClientError(with: apiError)))
-        let error = try waitFor { repository.delete(id: "scheduled-id", completion: $0) }
-        XCTAssertTrue(error is ClientError.ScheduledMessageIsBeingSent, "\(String(describing: error))")
-        XCTAssertEqual(try storedMessages().map(\.id), ["scheduled-id"])
+        _ = try waitFor { repository.delete(id: "scheduled-id", completion: $0) }
+        apiClient.test_mockResponseResult(.success(queryResponse([.dummy(id: "other", cid: cid)])))
+
+        _ = try waitFor { repository.loadScheduledMessages(query: .init(), completion: $0) }.get()
+
+        XCTAssertNil(try storedMessage(id: "scheduled-id"))
+    }
+
+    func test_changes_ofADeletedMessage_fail() throws {
+        try saveOnServer(id: "scheduled-id")
+        _ = try waitFor { repository.delete(id: "scheduled-id", completion: $0) }
+
+        let update = try waitFor {
+            repository.update(id: "scheduled-id", content: content(text: "Updated"), scheduledAt: nil, completion: $0)
+        }
+        let reschedule = try waitFor {
+            repository.reschedule(id: "scheduled-id", scheduledAt: Date().addingTimeInterval(7200), completion: $0)
+        }
+        let resend = try waitFor { repository.resend(id: "scheduled-id", completion: $0) }
+        let sendNow = try waitFor { repository.sendNow(id: "scheduled-id", completion: $0) }
+
+        XCTAssertTrue(update.error is ClientError.ScheduledMessageDoesNotExist, "\(String(describing: update.error))")
+        XCTAssertTrue(reschedule.error is ClientError.ScheduledMessageDoesNotExist, "\(String(describing: reschedule.error))")
+        XCTAssertTrue(resend.error is ClientError.ScheduledMessageDoesNotExist, "\(String(describing: resend.error))")
+        XCTAssertTrue(sendNow is ClientError.ScheduledMessageDoesNotExist, "\(String(describing: sendNow))")
+        XCTAssertEqual(try localState(id: "scheduled-id"), .deleting)
+        XCTAssertEqual(try isPendingSendNow(id: "scheduled-id"), false)
     }
 
     // MARK: - Send now
@@ -1452,6 +1542,20 @@ final class ScheduledMessagesRepository_Tests: XCTestCase {
         XCTAssertEqual(usage, ScheduledMessagesUsage(channelCount: 2, channelLimit: nil, userCount: 2, userLimit: nil))
     }
 
+    func test_usage_doesNotCountADeletedMessage() throws {
+        try saveOnServer(id: "deleted-id")
+        try saveOnServer(id: "delete-failed-id")
+        _ = try waitFor { repository.delete(id: "deleted-id", completion: $0) }
+        _ = try waitFor { repository.delete(id: "delete-failed-id", completion: $0) }
+        try database.writeSynchronously { session in
+            session.scheduledMessage(id: "delete-failed-id")?.message?.localMessageState = .deletingFailed
+        }
+
+        let usage = try waitFor { repository.usage(cid: cid, completion: $0) }.get()
+
+        XCTAssertEqual(usage, ScheduledMessagesUsage(channelCount: 0, channelLimit: nil, userCount: 0, userLimit: nil))
+    }
+
     // MARK: - Helpers
 
     private func storedGroupIds(id: String) throws -> [String]? {
@@ -1582,6 +1686,10 @@ final class ScheduledMessagesRepository_Tests: XCTestCase {
             let request = ScheduledMessageDTO.scheduledMessagesFetchRequest(query: query)
             return try ScheduledMessageDTO.load(by: request, context: context).map { try $0.asModel() }
         }
+    }
+
+    private func localState(id: String) throws -> LocalMessageState? {
+        try database.readSynchronously { $0.scheduledMessage(id: id)?.message?.localMessageState }
     }
 
     private func storedMessage(id: String) throws -> ScheduledMessage? {

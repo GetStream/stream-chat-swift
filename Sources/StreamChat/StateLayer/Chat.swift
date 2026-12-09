@@ -1598,12 +1598,12 @@ public class Chat: @unchecked Sendable {
 
     /// Deletes a scheduled message, so it is never sent.
     ///
+    /// The message is removed locally right away, also without a connection, and deleted on the server once connected.
+    /// A message the server is already sending can still be sent.
+    ///
     /// - Parameter id: The id of the scheduled message.
     ///
-    /// - Throws: An error while deleting the scheduled message. It is `ClientError.ScheduledMessageAlreadySent` when
-    /// the server already sent the message, and `ClientError.ScheduledMessageDoesNotExist` when the server no longer has it,
-    /// for example because it was deleted on another device. In both cases the message is removed locally.
-    /// It is `ClientError.ScheduledMessageIsBeingSent` when the server is sending the message right now.
+    /// - Throws: An error when the message could not be removed locally.
     public func deleteScheduledMessage(id: String) async throws {
         try await scheduledMessagesRepository.delete(id: id)
     }
