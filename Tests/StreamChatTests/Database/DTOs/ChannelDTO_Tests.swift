@@ -618,6 +618,21 @@ final class ChannelDTO_Tests: XCTestCase {
         XCTAssertEqual(channel.scheduledMessages, [])
     }
 
+    func test_scheduledMessages_leaveOutAMessageDeletedLocally() throws {
+        let cid: ChannelId = .unique
+        try database.createCurrentUser()
+        try database.writeSynchronously { session in
+            try session.saveChannel(payload: .dummy(
+                channel: .dummy(cid: cid),
+                scheduledMessages: [.dummy(id: "scheduled", cid: cid), .dummy(id: "deleted", cid: cid)]
+            ))
+            session.scheduledMessage(id: "deleted")?.message?.localMessageState = .deleting
+        }
+
+        let channel = try loadChannel(cid: cid)
+        XCTAssertEqual(channel.scheduledMessages.map(\.id), ["scheduled"])
+    }
+
     private func loadChannel(cid: ChannelId) throws -> ChatChannel {
         try database.readSynchronously { session in
             try XCTUnwrap(session.channel(cid: cid)?.asModel())

@@ -111,18 +111,29 @@ class ScheduledMessageDTO: NSManagedObject {
         request.sortDescriptors = sortDescriptors
 
         if let filter = query.filter, let predicate = filter.predicate {
-            request.predicate = predicate
+            request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [predicate, notDeletedLocallyPredicate])
+        } else {
+            request.predicate = notDeletedLocallyPredicate
         }
 
         return request
     }
 
+    /// Leaves out the messages deleted locally, which are kept until the server deletes them too.
+    static var notDeletedLocallyPredicate: NSPredicate {
+        NSPredicate(
+            format: "message.localMessageStateRaw == nil OR NOT (message.localMessageStateRaw IN %@)",
+            [LocalMessageState.deleting.rawValue, LocalMessageState.deletingFailed.rawValue]
+        )
+    }
+
     /// Returns a fetch request for the scheduled messages with local changes to send to the server, or to send right
-    /// away once their changes are sent, when all their attachments are uploaded.
+    /// away once their changes are sent, when all their attachments are uploaded, and for the messages deleted locally.
     static func pendingRequestsFetchRequest() -> NSFetchRequest<ScheduledMessageDTO> {
         let request = NSFetchRequest<ScheduledMessageDTO>(entityName: ScheduledMessageDTO.entityName)
         request.sortDescriptors = [NSSortDescriptor(keyPath: \ScheduledMessageDTO.createdAt, ascending: true)]
-        request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+        let deleting = NSPredicate(format: "message.localMessageStateRaw == %@", LocalMessageState.deleting.rawValue)
+        let changes = NSCompoundPredicate(andPredicateWithSubpredicates: [
             NSCompoundPredicate(orPredicateWithSubpredicates: [
                 NSPredicate(
                     format: "message.localMessageStateRaw IN %@",
@@ -138,17 +149,7 @@ class ScheduledMessageDTO: NSManagedObject {
                 NSPredicate(format: "SUBQUERY(message.attachments, $a, $a.localStateRaw == nil).@count == message.attachments.@count")
             ])
         ])
-        return request
-    }
-
-    // The scheduled messages with an attachment that failed to upload, which the `MessageScheduler` never sends.
-    static func failedUploadsFetchRequest() -> NSFetchRequest<ScheduledMessageDTO> {
-        let request = NSFetchRequest<ScheduledMessageDTO>(entityName: ScheduledMessageDTO.entityName)
-        request.sortDescriptors = [NSSortDescriptor(keyPath: \ScheduledMessageDTO.createdAt, ascending: true)]
-        request.predicate = NSPredicate(
-            format: "ANY message.attachments.localStateRaw == %@",
-            LocalAttachmentState.uploadingFailed.rawValue
-        )
+        request.predicate = NSCompoundPredicate(orPredicateWithSubpredicates: [changes, deleting])
         return request
     }
 
@@ -179,14 +180,20 @@ class ScheduledMessageDTO: NSManagedObject {
         }
     }
 
-    var isServerFailed: Bool {
-        ScheduledMessageServerStatus(rawValue: status) == .failed && !hasLocalChanges
-    }
-
     /// Whether the scheduled message has local changes the server does not have yet.
     var hasLocalChanges: Bool {
         switch message?.localMessageState {
-        case .pendingSend, .sending, .pendingSync, .syncing, .syncingFailed:
+        case .pendingSend, .sending, .pendingSync, .syncing, .syncingFailed, .deleting, .deletingFailed:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Whether the scheduled message was deleted locally and is kept until the server deletes it too.
+    var isDeletedLocally: Bool {
+        switch message?.localMessageState {
+        case .deleting, .deletingFailed:
             return true
         default:
             return false
@@ -204,14 +211,9 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
         guard let currentUserDTO = currentUser else {
             throw ClientError.CurrentUserDoesNotExist()
         }
-        try validateScheduledMessage(
-            cid: cid,
-            text: content.text,
-            quotedMessageId: content.quotedMessageId,
-            scheduledAt: scheduledAt,
-            editing: nil,
-            excludingId: id
-        )
+        try validateSchedulable(content, cid: cid)
+        try validateScheduledAt(scheduledAt, cid: cid)
+        try validateScheduledMessagesLimits(cid: cid, excludingId: id)
 
         let now = Date()
         let dto = ScheduledMessageDTO.loadOrCreate(id: id, context: self)
@@ -250,23 +252,21 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
         content: ScheduledMessageContent?,
         scheduledAt: Date?
     ) throws -> ScheduledMessageDTO {
-        guard let dto = scheduledMessage(id: id), let message = dto.message else {
+        guard let dto = scheduledMessage(id: id), !dto.isDeletedLocally, let message = dto.message else {
             throw ClientError.ScheduledMessageDoesNotExist(id: id)
         }
         guard let currentUserDTO = currentUser else {
             throw ClientError.CurrentUserDoesNotExist()
         }
-        if dto.isServerFailed {
-            throw ClientError.ScheduledMessageNotEditable(id: id)
-        }
         let cid = try ChannelId(cid: dto.cid)
-        try validateScheduledMessage(
-            cid: cid,
-            text: content?.text,
-            quotedMessageId: content?.quotedMessageId,
-            scheduledAt: scheduledAt,
-            editing: id
-        )
+        if let content {
+            try validateSchedulable(content, cid: cid)
+        } else {
+            try validateQuotedMessage(dto.quotedMessageId)
+        }
+        if let scheduledAt {
+            try validateScheduledAt(scheduledAt, cid: cid)
+        }
 
         if let content {
             // Without a thread, the message keeps the thread it was scheduled in.
@@ -295,23 +295,6 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
         return dto
     }
 
-    func validateScheduledMessage(
-        cid: ChannelId?,
-        text: String?,
-        quotedMessageId: MessageId?,
-        scheduledAt: Date?,
-        editing id: String?
-    ) throws {
-        try validateScheduledMessage(
-            cid: cid,
-            text: text,
-            quotedMessageId: quotedMessageId,
-            scheduledAt: scheduledAt,
-            editing: id,
-            excludingId: nil
-        )
-    }
-
     func scheduledMessagesUsage(cid: ChannelId) throws -> ScheduledMessagesUsage {
         try scheduledMessagesUsage(cid: cid, excludingId: nil)
     }
@@ -319,9 +302,18 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
     func saveScheduledMessage(payload: ScheduledMessageResponse) throws -> ScheduledMessageDTO {
         let cid = try ChannelId(cid: payload.cid)
         let dto = ScheduledMessageDTO.loadOrCreate(id: payload.id, context: self)
+        // The server moves the date of a message sent now to now, and reports it scheduled until it starts sending.
+        // The message keeps its date and stays sending, so it keeps its place in the list until it is sent.
+        let isSendingNow = dto.isPendingSendNow || ScheduledMessageServerStatus(rawValue: dto.status) == .sending
+        let scheduledAt = isSendingNow ? dto.scheduledAt.bridgeDate : payload.scheduledAt
 
         dto.cid = cid.rawValue
-        dto.status = payload.status.rawValue
+        if !isSendingNow || payload.status != .scheduled {
+            dto.status = payload.status.rawValue
+        }
+        if payload.status == .failed {
+            dto.isPendingSendNow = false
+        }
         dto.failureReason = payload.failureReason?.rawValue
         dto.createdAt = payload.createdAt.bridgeDate
         dto.updatedAt = payload.updatedAt.bridgeDate
@@ -344,7 +336,7 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
         dto.syncErrorReason = nil
         dto.syncErrorMessage = nil
         dto.isSyncErrorLocal = false
-        dto.scheduledAt = payload.scheduledAt.bridgeDate
+        dto.scheduledAt = scheduledAt.bridgeDate
         dto.hasPendingScheduledAt = false
         dto.quotedMessageId = content.quotedMessageId
 
@@ -376,9 +368,9 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
         message.poll = content.pollId.flatMap { try? poll(id: $0) }
         message.pinned = content.pinned ?? false
         message.pinnedBy = message.pinned ? user : nil
-        message.pinnedAt = message.pinned ? payload.scheduledAt.bridgeDate : nil
+        message.pinnedAt = message.pinned ? scheduledAt.bridgeDate : nil
         message.pinExpires = message.pinned ? content.pinExpires?.bridgeDate : nil
-        message.createdAt = payload.scheduledAt.bridgeDate
+        message.createdAt = scheduledAt.bridgeDate
         message.updatedAt = payload.updatedAt.bridgeDate
 
         let attachments = try (content.attachments ?? []).enumerated().map { index, attachment in
@@ -402,7 +394,9 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
     }
 
     func deleteScheduledMessages(notIn ids: Set<String>, cid: ChannelId?) {
-        let request = cid.map(ScheduledMessageDTO.fetchRequest(cid:)) ?? ScheduledMessageDTO.scheduledMessagesFetchRequest(query: .init())
+        // Messages deleted locally are included, so the ones the server no longer has are removed.
+        let request = cid.map(ScheduledMessageDTO.fetchRequest(cid:))
+            ?? NSFetchRequest<ScheduledMessageDTO>(entityName: ScheduledMessageDTO.entityName)
         ScheduledMessageDTO.load(by: request, context: self)
             .filter { !ids.contains($0.id) && !$0.isLocalOnly }
             .forEach { deleteScheduledMessage(id: $0.id) }
@@ -417,6 +411,14 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
         request.predicate = NSPredicate(format: "message.localMessageStateRaw == %@", LocalMessageState.syncing.rawValue)
         ScheduledMessageDTO.load(by: request, context: self).forEach {
             $0.message?.localMessageState = .pendingSync
+        }
+    }
+
+    func restartFailedScheduledMessageDeletes() {
+        let request = NSFetchRequest<ScheduledMessageDTO>(entityName: ScheduledMessageDTO.entityName)
+        request.predicate = NSPredicate(format: "message.localMessageStateRaw == %@", LocalMessageState.deletingFailed.rawValue)
+        ScheduledMessageDTO.load(by: request, context: self).forEach {
+            $0.message?.localMessageState = .deleting
         }
     }
 
@@ -459,68 +461,20 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
         return message
     }
 
-    // The saves and `validateForScheduling` run the same checks, so they can't disagree. `nil` values are not checked.
-    private func validateScheduledMessage(
-        cid: ChannelId?,
-        text: String?,
-        quotedMessageId: MessageId?,
-        scheduledAt: Date?,
-        editing id: String?,
-        excludingId: String?
-    ) throws {
-        guard currentUser != nil else {
-            throw ClientError.CurrentUserDoesNotExist()
-        }
-        var cid = cid
-        var text = text
-        var quotedMessageId = quotedMessageId
-        var isNew = id == nil
-        if let id {
-            guard let dto = scheduledMessage(id: id), let message = dto.message else {
-                throw ClientError.ScheduledMessageDoesNotExist(id: id)
-            }
-            cid = try ChannelId(cid: dto.cid)
-            // A message the server failed to send is scheduled again as a new message.
-            if dto.isServerFailed {
-                isNew = true
-            }
-            // Without new content, the message keeps its own.
-            if text == nil {
-                text = isNew ? message.text : nil
-                quotedMessageId = dto.quotedMessageId
-            }
-        }
-        guard let cid else {
-            throw ClientError.ChannelNotCreatedYet()
-        }
-        if let text {
-            try validateCommand(text, cid: cid)
-        }
-        try validateQuotedMessage(quotedMessageId)
-        if let scheduledAt {
-            try validateScheduledAt(scheduledAt, cid: cid)
-        }
-        if isNew {
-            try validateScheduledMessagesLimits(cid: cid, excludingId: excludingId)
-        }
-    }
-
     /// The server never schedules a slash command, which runs side effects or shows ephemeral output when it is sent,
     /// in a channel with commands. It is refused locally, so it is not saved and sent to fail.
-    private func validateCommand(_ text: String, cid: ChannelId) throws {
-        if text.hasPrefix("/"), (channel(cid: cid)?.config.commands.count ?? 0) > 0 {
+    private func validateSchedulable(_ content: ScheduledMessageContent, cid: ChannelId) throws {
+        if content.text.hasPrefix("/"), (channel(cid: cid)?.config.commands.count ?? 0) > 0 {
             throw ClientError.ScheduledMessageHasACommand()
         }
+        try validateQuotedMessage(content.quotedMessageId)
     }
 
-    /// The server rejects a date sooner than the minimum lead time of the app, or further ahead than the maximum lead
-    /// time. It is refused locally when the channel config has the limit.
+    /// The server rejects a date further ahead than the maximum lead time of the app. It is refused locally when the
+    /// channel config has the limit.
     private func validateScheduledAt(_ scheduledAt: Date, cid: ChannelId) throws {
-        let config = channel(cid: cid)?.config
-        if let minLeadTime = config?.scheduledMessagesMinLeadTime?.doubleValue, scheduledAt.timeIntervalSinceNow < minLeadTime {
-            throw ClientError.ScheduledMessageIsTooSoon(minLeadTime: minLeadTime)
-        }
-        if let maxLeadTime = config?.scheduledMessagesMaxLeadTime?.doubleValue, scheduledAt.timeIntervalSinceNow > maxLeadTime {
+        guard let maxLeadTime = channel(cid: cid)?.config.scheduledMessagesMaxLeadTime?.doubleValue else { return }
+        if scheduledAt.timeIntervalSinceNow > maxLeadTime {
             throw ClientError.ScheduledMessageIsTooFarAhead(maxLeadTime: maxLeadTime)
         }
     }
@@ -528,7 +482,7 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
     /// The server rejects a new scheduled message once the current user has as many pending ones as the app allows,
     /// in the channel or in all channels. Failed messages don't count, except ones whose edit failed. It is refused
     /// locally when the channel config has the limits, counting the pending messages saved locally.
-    private func validateScheduledMessagesLimits(cid: ChannelId, excludingId id: String?) throws {
+    private func validateScheduledMessagesLimits(cid: ChannelId, excludingId id: String) throws {
         let usage = try scheduledMessagesUsage(cid: cid, excludingId: id)
         if let limit = usage.channelLimit, usage.channelCount >= limit {
             throw ClientError.ScheduledMessagesChannelLimitReached(limit: limit)
@@ -541,11 +495,14 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
     private func scheduledMessagesUsage(cid: ChannelId, excludingId id: String?) throws -> ScheduledMessagesUsage {
         let config = channel(cid: cid)?.config
         // The server still has a message whose edit failed.
-        let pending = NSPredicate(
-            format: "(isPending == YES OR message.localMessageStateRaw == %@) AND id != %@",
-            LocalMessageState.syncingFailed.rawValue,
-            id ?? ""
-        )
+        let pending = NSCompoundPredicate(andPredicateWithSubpredicates: [
+            NSPredicate(
+                format: "(isPending == YES OR message.localMessageStateRaw == %@) AND id != %@",
+                LocalMessageState.syncingFailed.rawValue,
+                id ?? ""
+            ),
+            ScheduledMessageDTO.notDeletedLocallyPredicate
+        ])
         let channelRequest = NSFetchRequest<ScheduledMessageDTO>(entityName: ScheduledMessageDTO.entityName)
         channelRequest.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
             pending, NSPredicate(format: "cid == %@", cid.rawValue)
@@ -665,54 +622,5 @@ extension DatabaseSession {
     func validateQuotedMessage(_ id: MessageId?) throws {
         guard let id, message(id: id)?.deletedAt != nil else { return }
         throw ClientError.ScheduledMessageQuotesADeletedMessage()
-    }
-
-    func scheduleFailedMessageAgain(
-        id: String,
-        content: ScheduledMessageContent?,
-        scheduledAt: Date
-    ) throws -> ScheduledMessageDTO {
-        guard let dto = scheduledMessage(id: id), let message = dto.message else {
-            throw ClientError.ScheduledMessageDoesNotExist(id: id)
-        }
-        try validateScheduledMessage(
-            cid: nil,
-            text: content?.text,
-            quotedMessageId: content?.quotedMessageId,
-            scheduledAt: scheduledAt,
-            editing: id
-        )
-        let cid = try ChannelId(cid: dto.cid)
-        var newContent = try content ?? ScheduledMessageContent(
-            text: message.text,
-            attachments: message.attachments
-                .sorted { ($0.attachmentID?.index ?? 0) < ($1.attachmentID?.index ?? 0) }
-                .map { AnyAttachmentPayload(type: $0.attachmentType, payload: try JSONDecoder.stream.decodeRawJSON(from: $0.data), localFileURL: nil) },
-            mentionedUserIds: message.mentionedUserIds,
-            mentionedHere: message.mentionedHere,
-            mentionedChannel: message.mentionedChannel,
-            mentionedGroupIds: message.mentionedGroupIds,
-            mentionedRoles: message.mentionedRoles,
-            quotedMessageId: dto.quotedMessageId,
-            parentId: message.parentMessageId,
-            showReplyInChannel: message.showReplyInChannel,
-            isSilent: message.isSilent,
-            extraData: JSONDecoder.stream.decodeRawJSON(from: message.extraData)
-        )
-        // Without a thread, the message keeps the thread it was scheduled in.
-        if newContent.parentId == nil {
-            newContent.parentId = message.parentMessageId
-            newContent.showReplyInChannel = message.showReplyInChannel
-        }
-        newContent.skipPush = message.skipPush
-        let new = try createNewScheduledMessage(id: .newUniqueId, cid: cid, content: newContent, scheduledAt: scheduledAt)
-        new.channelName = new.channelName ?? dto.channelName
-        new.channelImageURL = new.channelImageURL ?? dto.channelImageURL
-        if new.channelMembers.isEmpty {
-            new.channelMemberCount = dto.channelMemberCount
-            new.channelMembers = dto.channelMembers
-        }
-        deleteScheduledMessage(id: id)
-        return new
     }
 }

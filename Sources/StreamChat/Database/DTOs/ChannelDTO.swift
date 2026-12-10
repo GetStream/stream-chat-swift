@@ -689,7 +689,7 @@ extension ChatChannel {
         
         let pushPreference = try dto.pushPreference?.asModel()
         let scheduledMessages = dto.scheduledMessages
-            .filter { !$0.isDeleted }
+            .filter { !$0.isDeleted && !$0.isDeletedLocally }
             .compactMap { try? $0.asModel() }
             .sorted { ($0.status == .failed ? 1 : 0, $0.scheduledAt) < ($1.status == .failed ? 1 : 0, $1.scheduledAt) }
 

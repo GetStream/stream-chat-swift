@@ -663,8 +663,9 @@ public extension Appearance {
         public var scheduledMessageFailedIndicator: UIImage = loadSafely(systemName: "exclamationmark.triangle.fill")
         /// The icon of the scheduled messages banner in the composer.
         public var scheduledMessagesBanner: UIImage = loadSafely(systemName: "clock")
-        /// The icon of the scheduled messages banner in the composer when a scheduled message failed.
-        public var scheduledMessagesBannerFailed: UIImage = loadSafely(systemName: "exclamationmark.circle")
+        /// The icon of a notice about failed scheduled messages, such as the scheduled messages banner in the composer and
+        /// the limit notice in the time picker.
+        public var scheduledMessagesFailed: UIImage = loadSafely(systemName: "exclamationmark.circle")
         /// The icon shown when the scheduled messages fail to load.
         public var scheduledMessagesLoadError: UIImage = loadSafely(systemName: "exclamationmark.circle")
         /// The icon of a time to schedule a message at.
@@ -672,8 +673,6 @@ public extension Appearance {
 
         // MARK: - V5 - Notification Icons
 
-        /// The icon of an error notification.
-        public var notificationError: UIImage = loadSafely(systemName: "exclamationmark.circle")
         /// The icon of an informational notification.
         public var notificationInfo: UIImage = loadSafely(systemName: "info.circle")
         /// The icon of an error snack bar.
