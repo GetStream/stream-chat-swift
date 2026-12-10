@@ -111,7 +111,7 @@ public class Chat: @unchecked Sendable {
     ///
     /// - Throws: An error while communicating with the Stream API.
     public func watch() async throws {
-        try await channelUpdater.startWatching(cid: cid, isInRecoveryMode: false)
+        try await channelUpdater.startWatching(cid: cid, includeScheduledMessages: state.channelQuery.includeScheduledMessages, isInRecoveryMode: false)
         client.syncRepository.startTrackingChat(self)
     }
     
@@ -1274,6 +1274,25 @@ public class Chat: @unchecked Sendable {
         try await messageUpdater.translate(messageId: messageId, to: language)
     }
     
+    // MARK: - Voice Transcription
+
+    /// Requests a transcript of the voice recordings of the message.
+    ///
+    /// Transcription runs in the background. Until it finishes, the voice recordings without a transcript have
+    /// a `.pending` ``VoiceTranscript``, and the transcript is delivered with the message update.
+    /// Recordings that already have a transcript are not transcribed again. When every voice recording of the
+    /// message already has one, no request is sent and it fails with ``ClientError/MessageAlreadyTranscribed``.
+    ///
+    /// The current user needs the ``ChannelCapability/transcribeVoiceMessage`` capability.
+    ///
+    /// - Parameter messageId: The id of the message with voice recordings to transcribe.
+    ///
+    /// - Throws: ``ClientError/MessageAlreadyTranscribed`` when every voice recording already has a transcript,
+    ///   or an error while communicating with the Stream API.
+    public func transcribeMessage(_ messageId: MessageId) async throws {
+        try await messageUpdater.transcribe(messageId: messageId)
+    }
+
     // MARK: - Muting or Hiding the Channel
     
     /// Mutes the channel which disables push notifications and unread count for new messages.
@@ -1353,6 +1372,17 @@ public class Chat: @unchecked Sendable {
 
     // MARK: - Scheduling Messages
 
+    /// Loads how many scheduled messages the current user has in the channel and in all channels, next to the limits of the app.
+    ///
+    /// Use it to tell whether a limit is reached before scheduling a message, for example to disable scheduling in the UI.
+    /// The counts come from the local database. The server can still reject a scheduled message later.
+    ///
+    /// - Throws: `ClientError.ChannelNotCreatedYet` when the channel is not created yet, or an error reading the local database.
+    /// - Returns: The usage of the current user.
+    public func scheduledMessagesUsage() async throws -> ScheduledMessagesUsage {
+        try await scheduledMessagesRepository.usage(cid: cid)
+    }
+
     /// Schedules a new message to be sent to the channel at a later date.
     ///
     /// The message is not added to the channel until it is sent. It is saved locally first and sent to the server
@@ -1365,10 +1395,16 @@ public class Chat: @unchecked Sendable {
     ///   - attachments: An array of the attachments for the message.
     ///   - quotedMessageId: An id of the quoted message.
     ///   - mentions: An array of mentioned user ids.
+    ///   - mentionedHere: If true, the message mentions users currently online in the channel.
+    ///   - mentionedChannel: If true, the message mentions all members of the channel.
+    ///   - mentionedGroupIds: The list of user group ids mentioned in the message.
+    ///   - mentionedRoles: The list of roles mentioned in the message.
     ///   - messageId: A custom id for the scheduled message. Scheduling twice with the same id returns the existing scheduled message.
     ///   - scheduledAt: When to send the message, at most 120 days from now. The server rounds it up to the next whole minute,
     ///   at least 1 minute from now. A date in the past sends the message right away.
     ///   - extraData: Additional extra data of the message object.
+    ///   - silent: If true, the message doesn't increase the unread messages count and mark a channel as unread.
+    ///   - skipPushNotification: If true, skips sending push notification to channel members.
     ///
     /// - Throws: An error while saving the scheduled message locally, not an error of the server. Unlike `sendMessage`, it
     /// does not wait for the server: the server answers later, on the scheduled message, and a rejection sets
@@ -1380,18 +1416,30 @@ public class Chat: @unchecked Sendable {
         attachments: [AnyAttachmentPayload] = [],
         quote quotedMessageId: MessageId? = nil,
         mentions: [UserId] = [],
+        mentionedHere: Bool = false,
+        mentionedChannel: Bool = false,
+        mentionedGroupIds: [String] = [],
+        mentionedRoles: [String] = [],
         messageId: MessageId? = nil,
         scheduledAt: Date,
-        extraData: [String: RawJSON] = [:]
+        extraData: [String: RawJSON] = [:],
+        silent: Bool = false,
+        skipPushNotification: Bool = false
     ) async throws -> ScheduledMessage {
         let cid = try await self.cid
         let content = ScheduledMessageContent(
             text: text,
             attachments: attachments,
             mentionedUserIds: mentions,
+            mentionedHere: mentionedHere,
+            mentionedChannel: mentionedChannel,
+            mentionedGroupIds: mentionedGroupIds,
+            mentionedRoles: mentionedRoles,
             quotedMessageId: quotedMessageId,
             parentId: nil,
             showReplyInChannel: false,
+            isSilent: silent,
+            skipPush: skipPushNotification,
             extraData: extraData
         )
         return try await scheduledMessagesRepository.schedule(
@@ -1414,10 +1462,16 @@ public class Chat: @unchecked Sendable {
     ///   - attachments: An array of the attachments for the reply.
     ///   - quotedMessageId: An id of the quoted message.
     ///   - mentions: An array of mentioned user ids.
+    ///   - mentionedHere: If true, the reply mentions users currently online in the channel.
+    ///   - mentionedChannel: If true, the reply mentions all members of the channel.
+    ///   - mentionedGroupIds: The list of user group ids mentioned in the reply.
+    ///   - mentionedRoles: The list of roles mentioned in the reply.
     ///   - messageId: A custom id for the scheduled message. Scheduling twice with the same id returns the existing scheduled message.
     ///   - scheduledAt: When to send the reply, at most 120 days from now. The server rounds it up to the next whole minute,
     ///   at least 1 minute from now. A date in the past sends the reply right away.
     ///   - extraData: Additional extra data of the reply.
+    ///   - silent: If true, the message doesn't increase the unread messages count and mark a channel as unread.
+    ///   - skipPushNotification: If true, skips sending push notification to channel members.
     ///
     /// - Throws: An error while saving the scheduled reply locally, not an error of the server. Unlike `sendMessage`, it
     /// does not wait for the server: the server answers later, on the scheduled message, and a rejection sets
@@ -1431,18 +1485,30 @@ public class Chat: @unchecked Sendable {
         attachments: [AnyAttachmentPayload] = [],
         quote quotedMessageId: MessageId? = nil,
         mentions: [UserId] = [],
+        mentionedHere: Bool = false,
+        mentionedChannel: Bool = false,
+        mentionedGroupIds: [String] = [],
+        mentionedRoles: [String] = [],
         messageId: MessageId? = nil,
         scheduledAt: Date,
-        extraData: [String: RawJSON] = [:]
+        extraData: [String: RawJSON] = [:],
+        silent: Bool = false,
+        skipPushNotification: Bool = false
     ) async throws -> ScheduledMessage {
         let cid = try await self.cid
         let content = ScheduledMessageContent(
             text: text,
             attachments: attachments,
             mentionedUserIds: mentions,
+            mentionedHere: mentionedHere,
+            mentionedChannel: mentionedChannel,
+            mentionedGroupIds: mentionedGroupIds,
+            mentionedRoles: mentionedRoles,
             quotedMessageId: quotedMessageId,
             parentId: parentMessageId,
             showReplyInChannel: showReplyInChannel,
+            isSilent: silent,
+            skipPush: skipPushNotification,
             extraData: extraData
         )
         return try await scheduledMessagesRepository.schedule(
@@ -1458,15 +1524,23 @@ public class Chat: @unchecked Sendable {
     /// A scheduled reply stays in its thread. A failed scheduled message can not be changed: delete it and schedule a new one.
     /// The changes are sent to the server once its attachments are uploaded, see `ScheduledMessage.status`.
     ///
+    /// - Important: The update replaces the content of the message, so content that is left out is cleared. The message
+    /// keeps its `skipPush`.
+    ///
     /// - Parameters:
     ///   - id: The id of the scheduled message.
     ///   - text: The new text of the message.
     ///   - attachments: The new attachments of the message.
     ///   - quotedMessageId: The new quoted message of the message.
     ///   - mentions: The new mentioned user ids of the message.
+    ///   - mentionedHere: If true, the message mentions users currently online in the channel.
+    ///   - mentionedChannel: If true, the message mentions all members of the channel.
+    ///   - mentionedGroupIds: The list of user group ids mentioned in the message.
+    ///   - mentionedRoles: The list of roles mentioned in the message.
     ///   - scheduledAt: When to send the message, not in the past. The server rounds it up to the next whole minute.
     ///   `nil` keeps the current date.
     ///   - extraData: The new extra data of the message.
+    ///   - silent: If true, the message doesn't increase the unread messages count and mark a channel as unread.
     ///
     /// - Throws: An error while updating the scheduled message locally, not an error of the server. Unlike `sendMessage`, it
     /// does not wait for the server: the server answers later, on the scheduled message, and a rejection sets
@@ -1479,16 +1553,26 @@ public class Chat: @unchecked Sendable {
         attachments: [AnyAttachmentPayload] = [],
         quote quotedMessageId: MessageId? = nil,
         mentions: [UserId] = [],
+        mentionedHere: Bool = false,
+        mentionedChannel: Bool = false,
+        mentionedGroupIds: [String] = [],
+        mentionedRoles: [String] = [],
         scheduledAt: Date? = nil,
-        extraData: [String: RawJSON] = [:]
+        extraData: [String: RawJSON] = [:],
+        silent: Bool = false
     ) async throws -> ScheduledMessage {
         let content = ScheduledMessageContent(
             text: text,
             attachments: attachments,
             mentionedUserIds: mentions,
+            mentionedHere: mentionedHere,
+            mentionedChannel: mentionedChannel,
+            mentionedGroupIds: mentionedGroupIds,
+            mentionedRoles: mentionedRoles,
             quotedMessageId: quotedMessageId,
             parentId: nil,
             showReplyInChannel: false,
+            isSilent: silent,
             extraData: extraData
         )
         return try await scheduledMessagesRepository.update(id: id, content: content, scheduledAt: scheduledAt)
@@ -1514,9 +1598,12 @@ public class Chat: @unchecked Sendable {
 
     /// Deletes a scheduled message, so it is never sent.
     ///
+    /// The message is removed locally right away, also without a connection, and deleted on the server once connected.
+    /// A message the server is already sending can still be sent.
+    ///
     /// - Parameter id: The id of the scheduled message.
     ///
-    /// - Throws: An error while deleting the scheduled message.
+    /// - Throws: An error when the message could not be removed locally.
     public func deleteScheduledMessage(id: String) async throws {
         try await scheduledMessagesRepository.delete(id: id)
     }

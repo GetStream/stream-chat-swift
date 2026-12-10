@@ -8,8 +8,9 @@ require 'xcodeproj'
 import 'Sonarfile'
 import 'Allurefile'
 
-xcode_version = ENV['XCODE_VERSION'] || '26.2'
+xcode_version = ENV['XCODE_VERSION'] || '26.6'
 xcode_project = 'StreamChat.xcodeproj'
+package_resolved = "#{xcode_project}/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
 sdk_names = ['StreamChat', 'StreamChatUI', 'StreamChatCommonUI', 'StreamChatAI', 'StreamChatA2UI', 'StreamChatOpenUI']
 github_repo = ENV['GITHUB_REPOSITORY'] || 'GetStream/stream-chat-swift'
 stress_tests_cycles = 50
@@ -30,7 +31,7 @@ xcodebuild_formatter = FastlaneCore::Globals.verbose? ? '' : nil
 
 # These lanes do not build anything, so they can run on Linux.
 lanes_without_xcode = [
-  :sonar_upload, :allure_launch, :allure_upload, :copyright, :merge_main, :merge_release, :publish_release,
+  :sonar_upload, :allure_launch, :allure_upload, :copyright, :merge_main, :release, :merge_release, :publish_release,
   :lint_pr, :rubocop, :run_swift_format, :validate_public_interface, :required_checks
 ]
 
@@ -39,8 +40,26 @@ before_all do |lane|
   if is_ci
     setup_ci
     setup_git_config
-    select_xcode(version: xcode_version) unless lanes_without_xcode.include?(lane)
+    unless lanes_without_xcode.include?(lane)
+      select_xcode(version: xcode_version)
+      wait_for_simulator_runtime
+    end
   end
+end
+
+# The CI image remounts the iOS 26.5 runtime on first simulator use.
+# Simulator lookups and asset catalog builds fail until that ends.
+# ponytail: waits up to 90s for the remount marker. Remove this once the
+# image ships with the runtime already remounted.
+private_lane :wait_for_simulator_runtime do
+  sh('xcrun simctl list devices > /dev/null')
+  remounted = 45.times.any? do
+    next true if sh('xcrun simctl runtime list', log: false).include?('Cryptex Mount Preferred')
+
+    sleep(2)
+    false
+  end
+  UI.important('Runtime remount marker not seen after 90s. This wait may no longer be needed.') unless remounted
 end
 
 after_all do |lane|
@@ -49,6 +68,9 @@ end
 
 desc 'Start a new release'
 lane :release do |options|
+  # Reuse the sizes from the SDK Size workflow, so no archive is needed.
+  sizes = benchmark_sdk_sizes
+
   extra_changes = lambda do |release_version|
     # Set the framework version in SystemEnvironment+Version.swift
     old_content = File.read(swift_environment_path)
@@ -57,7 +79,7 @@ lane :release do |options|
     File.open(swift_environment_path, 'w') { |f| f.puts(new_content) }
 
     # Update sdk sizes
-    Dir.chdir('fastlane') { update_img_shields_sdk_sizes }
+    Dir.chdir('fastlane') { update_img_shields_sdk_sizes(sizes: sizes) }
   end
 
   lint_swift_package
@@ -255,7 +277,7 @@ lane :stop_mock_server do
   end
 end
 
-lane :build_test_app_and_frameworks do
+lane :build_test_app_and_frameworks do |options|
   scan(
     project: xcode_project,
     scheme: 'StreamChatUITestsApp',
@@ -265,6 +287,8 @@ lane :build_test_app_and_frameworks do
     cloned_source_packages_path: source_packages_path,
     clean: is_localhost,
     build_for_testing: true,
+    # Scan's default simulator lookup fails with Xcode 26.6.
+    devices: options[:device],
     xcodebuild_formatter: xcodebuild_formatter
   )
 end
@@ -856,7 +880,9 @@ private_lane :build_example_app do |options|
     derived_data_path: derived_data_path,
     cloned_source_packages_path: source_packages_path,
     build_for_testing: true,
-    devices: options[:device],
+    # Scan's default simulator lookup fails with Xcode 26.6.
+    destination: 'generic/platform=iOS Simulator',
+    skip_detect_devices: true,
     xcodebuild_formatter: xcodebuild_formatter
   )
 end
@@ -935,11 +961,11 @@ end
 lane :impact_analysis do
   {
     e2e: {
-      sources: ['Sources', 'DemoApp', 'StreamChatUITestsAppUITests', 'StreamChatUITestsApp', 'TestTools/StreamChatTestMockServer', 'Package.swift'],
+      sources: ['Sources', 'DemoApp', 'StreamChatUITestsAppUITests', 'StreamChatUITestsApp', 'TestTools/StreamChatTestMockServer', 'Package.swift', package_resolved],
       checks: ['Test E2E UI (Debug) Result']
     },
     llc: {
-      sources: ['Sources/StreamChat', 'Tests/StreamChatTests', 'Tests/Shared', 'TestTools/StreamChatTestTools', 'Package.swift'],
+      sources: ['Sources/StreamChat', 'Tests/StreamChatTests', 'Tests/Shared', 'TestTools/StreamChatTestTools', 'Package.swift', package_resolved],
       checks: ['Test LLC (Debug)', 'Build SDKs (Old Xcode)']
     },
     tvos: {
@@ -947,23 +973,23 @@ lane :impact_analysis do
       checks: ['Build LLC (tvOS)']
     },
     ui: {
-      sources: ['Sources', 'Tests/StreamChatUITests', 'Tests/Shared', 'Package.swift'],
+      sources: ['Sources', 'Tests/StreamChatUITests', 'Tests/Shared', 'Package.swift', package_resolved],
       checks: ['Test UI (Debug)', 'Build SDKs (Old Xcode)']
     },
     common_ui: {
-      sources: ['Sources', 'Tests/StreamChatCommonUITests', 'Tests/Shared', 'Package.swift'],
+      sources: ['Sources', 'Tests/StreamChatCommonUITests', 'Tests/Shared', 'Package.swift', package_resolved],
       checks: ['Test Common UI (Debug)', 'Build SDKs (Old Xcode)']
     },
     ai: {
-      sources: ['Sources/StreamChatAI', 'Tests/StreamChatAITests', 'Package.swift'],
+      sources: ['Sources/StreamChatAI', 'Tests/StreamChatAITests', 'Package.swift', package_resolved],
       checks: ['Test AI (Debug)', 'Build SDKs (Old Xcode)']
     },
     a2ui: {
-      sources: ['Sources/StreamChatAI', 'Sources/StreamChatA2UI', 'Tests/StreamChatA2UITests', 'Package.swift'],
+      sources: ['Sources/StreamChatAI', 'Sources/StreamChatA2UI', 'Tests/StreamChatA2UITests', 'Package.swift', package_resolved],
       checks: ['Test A2UI (Debug)', 'Build SDKs (Old Xcode)']
     },
     openui: {
-      sources: ['Sources/StreamChatAI', 'Sources/StreamChatOpenUI', 'Tests/StreamChatOpenUITests', 'Package.swift'],
+      sources: ['Sources/StreamChatAI', 'Sources/StreamChatOpenUI', 'Tests/StreamChatOpenUITests', 'Package.swift', package_resolved],
       checks: ['Test OpenUI (Debug)', 'Build SDKs (Old Xcode)']
     },
     sample_apps: {
@@ -981,6 +1007,15 @@ lane :impact_analysis do
     public_interface: {
       sources: ['Sources'],
       checks: ['Automated Code Review']
+    },
+    generated_code: {
+      sources: [
+        'Sources/StreamChat/.sourcery.yml',
+        'Sources/StreamChat/Query/ChannelListQuery.swift',
+        'Sources/StreamChat/Query/Sorting/ChannelListSortingKey.swift',
+        'Sources/StreamChat/Generated/PredefinedFilter'
+      ],
+      checks: ['Validate Generated Code']
     },
     size: {
       sources: ['Sources', 'StreamChat.xcodeproj'],
@@ -1014,6 +1049,33 @@ lane :copyright do
   pr_create(
     title: '[CI] Update Copyright',
     head_branch: "ci/update-copyright-#{Time.now.to_i}"
+  )
+end
+
+desc 'Updates the packages pinned in the Xcode project to the newest versions their requirements allow'
+lane :update_package_resolved do
+  head_branch_prefix = 'ci/update-package-resolved-'
+  if is_ci
+    pulls = github_api(api_bearer: ENV.fetch('GITHUB_TOKEN'), path: "/repos/#{github_repo}/pulls?state=open&per_page=100")[:json]
+    if pulls.any? { |pull| pull['head']['ref'].start_with?(head_branch_prefix) }
+      UI.important('A pull request that updates Package.resolved is already open.')
+      next
+    end
+  end
+
+  # Empty directories, so that no cached checkout hides a new release.
+  Dir.mktmpdir do |dir|
+    Dir.chdir('..') do
+      FileUtils.rm_f(package_resolved)
+      sh("xcodebuild -resolvePackageDependencies -project #{xcode_project} -clonedSourcePackagesDirPath #{dir}/sources -packageCachePath #{dir}/cache")
+    end
+  end
+  next unless is_ci
+
+  pr_create(
+    title: '[CI] Update Package.resolved',
+    head_branch: "#{head_branch_prefix}#{Time.now.to_i}",
+    git_add: package_resolved
   )
 end
 
@@ -1083,6 +1145,19 @@ lane :update_img_shields_sdk_sizes do |options|
     readme_path: 'README.md',
     sizes: options[:sizes] || frameworks_sizes
   )
+end
+
+# SDK sizes that the SDK Size workflow saved for the current branch.
+private_lane :benchmark_sdk_sizes do
+  Dir.mktmpdir do |dir|
+    clone_internal_metrics(path: dir)
+    path = File.join(dir, "#{github_repo.split('/').last}-size.json")
+    branch = current_branch
+    sizes = JSON.parse(File.read(path))[branch]
+    UI.user_error!("No SDK sizes for #{branch} in #{File.basename(path)}") if sizes.nil?
+
+    sizes
+  end
 end
 
 private_lane :frameworks_sizes do

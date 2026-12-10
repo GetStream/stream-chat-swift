@@ -60,8 +60,9 @@ enum ContainerComponents {
     /// A dialog opened by a trigger component.
     ///
     /// The trigger is rendered inline; interacting with it presents the content
-    /// as a sheet. The trigger's own action, if it has one, still fires, and a
-    /// disabled button trigger doesn't open the modal.
+    /// as a sheet. A button trigger's function call still runs, but its event
+    /// isn't sent to the agent, and a disabled button trigger doesn't open the
+    /// modal.
     static let modal = ComponentDefinition(
         name: "Modal",
         description: "A dialog that appears over the main content, triggered by a component in the main content.",
@@ -94,6 +95,7 @@ enum ContainerComponents {
             A2UIModalView(
                 trigger: context.childView(triggerId),
                 content: context.childView(context.childId("content")),
+                triggerId: triggerId,
                 triggerIsButton: triggerId.flatMap { context.renderer.component($0)?.type } == ButtonComponent.button.name
             )
         )
@@ -124,9 +126,9 @@ private struct A2UITabsView: View {
     var body: some View {
         let selected = selection ?? tabs.first?.id
 
-        return VStack(alignment: .leading, spacing: A2UILayout.spacing) {
+        return VStack(alignment: .leading, spacing: theme.spacing.s) {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
+                HStack(spacing: theme.spacing.xs) {
                     ForEach(tabs) { tab in
                         Button {
                             selection = tab.id
@@ -134,8 +136,8 @@ private struct A2UITabsView: View {
                             Text(tab.title)
                                 .font(theme.label)
                                 .foregroundColor(selected == tab.id ? theme.accent : theme.secondaryText)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
+                                .padding(.horizontal, theme.spacing.m)
+                                .padding(.vertical, theme.spacing.s)
                                 .background(
                                     selected == tab.id ? theme.accent.opacity(0.15) : Color.clear
                                 )
@@ -153,19 +155,21 @@ private struct A2UITabsView: View {
     }
 }
 
-// Buttons in the trigger open the modal from their own action, so VoiceOver, keyboard and pointer
+// A Button trigger opens the modal from its own action, so VoiceOver, keyboard and pointer
 // activation all open it. Any other trigger is made a button for assistive technologies.
 @available(iOS 15.0, macOS 12.0, *)
 private struct A2UIModalView: View {
     let trigger: AnyView
     let content: AnyView
+    let triggerId: String?
     let triggerIsButton: Bool
 
     @State private var isPresented = false
+    @Environment(\.a2uiTheme) private var theme
 
     var body: some View {
         interactiveTrigger
-            .environment(\.a2uiModalPresenter, A2UIModalPresenter { isPresented = true })
+            .environment(\.a2uiModalPresenter, A2UIModalPresenter(triggerId: triggerId) { isPresented = true })
             .sheet(isPresented: $isPresented) {
                 sheet.environment(\.a2uiModalPresenter, nil)
             }
@@ -190,7 +194,7 @@ private struct A2UIModalView: View {
         #if os(iOS) || os(tvOS)
         NavigationView {
             ScrollView {
-                content.padding()
+                content.padding(theme.spacing.l)
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -203,7 +207,7 @@ private struct A2UIModalView: View {
             Button("Close") { isPresented = false }
             ScrollView { content }
         }
-        .padding()
+        .padding(theme.spacing.l)
         .frame(minWidth: 320, minHeight: 240)
         #endif
     }
@@ -211,6 +215,8 @@ private struct A2UIModalView: View {
 
 @available(iOS 15.0, macOS 12.0, *)
 struct A2UIModalPresenter {
+    // The component that opens the modal: of the buttons in it, only that one, if it is one.
+    let triggerId: String?
     let present: @MainActor () -> Void
 }
 

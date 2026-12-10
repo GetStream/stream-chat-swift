@@ -18,12 +18,14 @@ struct AIComposerContentView<ComposerFactory: AIComposerViewFactory>: View {
     @Injected(\.aiAppearance.tokens.layout) private var layout
 
     var body: some View {
-        HStack {
+        HStack(alignment: .bottom, spacing: layout.spacingXs) {
             viewFactory.makeLeadingComposerView(
                 options: .init(onTap: {
                     viewModel.sheetShown = true
                 })
             )
+            // A smaller view sits level with the field's last line.
+            .frame(minHeight: layout.buttonVisualHeightLg)
 
             viewFactory.makeComposerInputView(
                 options: .init(
@@ -33,11 +35,14 @@ struct AIComposerContentView<ComposerFactory: AIComposerViewFactory>: View {
                     onStopGenerating: onStopGenerating
                 )
             )
+            // Only the field: a view beside it, such as a filled button, keeps its own colors.
+            .foregroundStyle(Color(colors.composerText))
 
             viewFactory.makeTrailingComposerView(options: .init())
+                .frame(minHeight: layout.buttonVisualHeightLg)
         }
-        .padding(.all, layout.spacingXs)
-        .foregroundStyle(Color(colors.composerText))
+        .padding(.horizontal, layout.spacingMd)
+        .padding(.vertical, layout.spacingXs)
         .sheet(isPresented: $viewModel.sheetShown) {
             let picker = viewFactory.makeComposerPickerView(options: .init(viewModel: viewModel))
             if #available(iOS 16, *) {
@@ -45,6 +50,16 @@ struct AIComposerContentView<ComposerFactory: AIComposerViewFactory>: View {
             } else {
                 picker
             }
+        }
+        .onDisappear {
+            // Ends dictation, which silences other audio while it is active, or cancels it while
+            // it still waits for a permission or the audio session, so it doesn't start off screen.
+            speechHandler.stop()
+        }
+        .onChange(of: ObjectIdentifier(viewModel)) { _ in
+            // What the person says belongs in the draft they started it in, not another
+            // conversation's.
+            speechHandler.stop()
         }
     }
 }

@@ -520,6 +520,78 @@ final class ChatMessage_Tests: XCTestCase {
         XCTAssertEqual(actualIds, expectedIds)
     }
 
+    // MARK: - isVoiceTranscriptRequestable
+
+    func test_isVoiceTranscriptRequestable_whenVoiceRecordingHasNoTranscript_returnsTrue() {
+        for type in [MessageType.regular, .reply] {
+            let message = ChatMessage.mock(type: type, attachments: [voiceRecording(transcript: nil)])
+
+            XCTAssertTrue(message.isVoiceTranscriptRequestable, type.rawValue)
+        }
+    }
+
+    func test_isVoiceTranscriptRequestable_whenOneOfTheVoiceRecordingsHasNoTranscript_returnsTrue() {
+        let message = ChatMessage.mock(
+            type: .regular,
+            attachments: [
+                voiceRecording(transcript: VoiceTranscript(status: .completed, text: "Hello")),
+                voiceRecording(transcript: nil)
+            ]
+        )
+
+        XCTAssertTrue(message.isVoiceTranscriptRequestable)
+    }
+
+    func test_isVoiceTranscriptRequestable_whenEveryVoiceRecordingHasTranscript_returnsFalse() {
+        let transcripts: [VoiceTranscript] = [
+            VoiceTranscript(status: .pending),
+            VoiceTranscript(status: .completed, text: "Hello"),
+            VoiceTranscript(status: .failed, failureReason: .unavailable)
+        ]
+
+        for transcript in transcripts {
+            let message = ChatMessage.mock(type: .regular, attachments: [voiceRecording(transcript: transcript)])
+
+            XCTAssertFalse(message.isVoiceTranscriptRequestable, transcript.status.rawValue)
+        }
+    }
+
+    func test_isVoiceTranscriptRequestable_whenMessageHasNoVoiceRecording_returnsFalse() {
+        let message = ChatMessage.mock(type: .regular, attachments: [.dummy(type: .audio)])
+
+        XCTAssertFalse(message.isVoiceTranscriptRequestable)
+    }
+
+    func test_isVoiceTranscriptRequestable_whenMessageIsNotSent_returnsFalse() {
+        let message = ChatMessage.mock(
+            type: .regular,
+            attachments: [voiceRecording(transcript: nil)],
+            localState: .pendingSend
+        )
+
+        XCTAssertFalse(message.isVoiceTranscriptRequestable)
+    }
+
+    func test_isVoiceTranscriptRequestable_whenMessageIsEphemeralOrError_returnsFalse() {
+        for type in [MessageType.ephemeral, .error] {
+            let message = ChatMessage.mock(type: type, attachments: [voiceRecording(transcript: nil)])
+
+            XCTAssertFalse(message.isVoiceTranscriptRequestable, type.rawValue)
+        }
+    }
+
+    func test_isVoiceTranscriptRequestable_whenMessageIsDeleted_returnsFalse() {
+        let deleted = ChatMessage.mock(type: .regular, deletedAt: .unique, attachments: [voiceRecording(transcript: nil)])
+        let deletedForMe = ChatMessage.mock(
+            type: .regular,
+            attachments: [voiceRecording(transcript: nil)],
+            deletedForMe: true
+        )
+
+        XCTAssertFalse(deleted.isVoiceTranscriptRequestable)
+        XCTAssertFalse(deletedForMe.isVoiceTranscriptRequestable)
+    }
+
     // MARK: - replacing
 
     func test_replacing() {
@@ -718,5 +790,11 @@ final class ChatMessage_Tests: XCTestCase {
         XCTAssertEqual(fullyChangedMessage.id, originalMessage.id)
         XCTAssertEqual(fullyChangedMessage.cid, originalMessage.cid)
         XCTAssertEqual(fullyChangedMessage.author, originalMessage.author)
+    }
+
+    // MARK: - Helpers
+
+    private func voiceRecording(transcript: VoiceTranscript?) -> AnyChatMessageAttachment {
+        ChatMessageVoiceRecordingAttachment.mock(id: .unique, voiceTranscript: transcript).asAnyAttachment
     }
 }

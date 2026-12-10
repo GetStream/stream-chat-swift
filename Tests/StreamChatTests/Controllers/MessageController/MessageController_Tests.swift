@@ -2350,6 +2350,34 @@ final class MessageController_Tests: XCTestCase {
         AssertAsync.staysTrue(weakController() != nil)
     }
 
+    // MARK: - Transcribe message
+
+    func test_transcribe_callsUpdaterWithMessageId() {
+        controller.transcribe()
+
+        XCTAssertEqual(env.messageUpdater.transcribe_messageId, controller.messageId)
+    }
+
+    func test_transcribe_propagatesError() throws {
+        let updaterError = TestError()
+
+        let completionError = try waitFor { done in
+            controller.transcribe(completion: done)
+            env.messageUpdater.transcribe_completion!(updaterError)
+        }
+
+        XCTAssertEqual(completionError as? TestError, updaterError)
+    }
+
+    func test_transcribe_propagatesNilError() throws {
+        let completionError = try waitFor { done in
+            controller.transcribe(completion: done)
+            env.messageUpdater.transcribe_completion!(nil)
+        }
+
+        XCTAssertNil(completionError)
+    }
+
     // MARK: - Translate message
 
     func test_translate_propagatesError() {
@@ -2767,6 +2795,74 @@ final class MessageController_Tests: XCTestCase {
 
         // Then
         XCTAssertTrue(receivedError is ClientError.MessageLiveLocationAlreadyStopped)
+    }
+
+    // MARK: - Scheduled Messages
+
+    func test_scheduleReply_savesTheMentionsSilentAndSkipPush() throws {
+        try client.databaseContainer.createCurrentUser(id: currentUserId)
+
+        let scheduledMessage = try waitFor {
+            controller.scheduleReply(
+                messageId: "scheduled-id",
+                text: "Later",
+                mentionedUserIds: ["user-id"],
+                mentionedHere: true,
+                mentionedChannel: true,
+                mentionedGroupIds: ["group-id"],
+                mentionedRoles: ["admin"],
+                showReplyInChannel: true,
+                silent: true,
+                skipPush: true,
+                scheduledAt: Date().addingTimeInterval(3600),
+                completion: $0
+            )
+        }.get()
+
+        XCTAssertEqual(scheduledMessage.cid, cid)
+        XCTAssertEqual(scheduledMessage.message.text, "Later")
+        XCTAssertEqual(scheduledMessage.message.parentMessageId, messageId)
+        XCTAssertTrue(scheduledMessage.message.showReplyInChannel)
+        XCTAssertTrue(scheduledMessage.message.isSilent)
+        XCTAssertTrue(scheduledMessage.message.mentionedHere)
+        XCTAssertTrue(scheduledMessage.message.mentionedChannel)
+        XCTAssertEqual(scheduledMessage.message.mentionedRoles, ["admin"])
+        let stored = try client.databaseContainer.readSynchronously { session in
+            let message = session.scheduledMessage(id: "scheduled-id")?.message
+            return [message?.mentionedUserIds == ["user-id"], message?.mentionedGroupIds == ["group-id"], message?.skipPush == true]
+        }
+        XCTAssertEqual(stored, [true, true, true])
+    }
+
+    func test_updateScheduledReply_savesTheMentionsAndSilent() throws {
+        try client.databaseContainer.createCurrentUser(id: currentUserId)
+        _ = try waitFor {
+            controller.scheduleReply(messageId: "scheduled-id", text: "Later", scheduledAt: Date().addingTimeInterval(3600), completion: $0)
+        }.get()
+
+        let updated = try waitFor {
+            controller.updateScheduledReply(
+                id: "scheduled-id",
+                text: "Edited",
+                mentionedHere: true,
+                mentionedChannel: true,
+                mentionedGroupIds: ["group-id"],
+                mentionedRoles: ["admin"],
+                showReplyInChannel: true,
+                silent: true,
+                completion: $0
+            )
+        }.get()
+
+        XCTAssertEqual(updated.message.text, "Edited")
+        XCTAssertEqual(updated.message.parentMessageId, messageId)
+        XCTAssertTrue(updated.message.showReplyInChannel)
+        XCTAssertTrue(updated.message.isSilent)
+        XCTAssertTrue(updated.message.mentionedHere)
+        XCTAssertTrue(updated.message.mentionedChannel)
+        XCTAssertEqual(updated.message.mentionedRoles, ["admin"])
+        let groupIds = try client.databaseContainer.readSynchronously { $0.scheduledMessage(id: "scheduled-id")?.message?.mentionedGroupIds }
+        XCTAssertEqual(groupIds, ["group-id"])
     }
 }
 

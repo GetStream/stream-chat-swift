@@ -36,7 +36,7 @@ struct FormControlView: View {
         let error = fieldName.flatMap { validation?.error(for: $0) }
 
         VStack(alignment: .leading, spacing: theme.spacing.s) {
-            HStack(spacing: 2) {
+            HStack(spacing: theme.spacing.xxs) {
                 Text(context.props.text("label") ?? "")
                     .font(theme.fonts.bodySmall.weight(.medium))
                     .foregroundStyle(theme.colors.textPrimary)
@@ -70,7 +70,7 @@ struct FieldChrome: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(.horizontal, theme.spacing.m)
-            .padding(.vertical, 10)
+            .padding(.vertical, theme.spacing.m)
             .background(theme.colors.sunkenSurface, in: RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous)
@@ -94,12 +94,13 @@ struct TextInputView: View {
         let name = props.text("name") ?? ""
         let componentType = multiline ? "TextArea" : "Input"
         let type = props.string("type") ?? "text"
+        let isSecret = !multiline && type == "password"
         let field = context.runtime.stateField(
             name: name,
             binding: props["value"],
             formName: formName,
             componentType: componentType,
-            isSecret: !multiline && type == "password"
+            isSecret: isSecret
         )
         let rules = FormValidation.rules(from: props["rules"])
         let text = Binding<String>(
@@ -138,7 +139,7 @@ struct TextInputView: View {
             }
         }
         .registersValidation(name: name, rules: rules, isStreaming: context.isStreaming) {
-            context.runtime.stateField(name: name, binding: props["value"], formName: formName).value
+            context.runtime.stateField(name: name, binding: props["value"], formName: formName, isSecret: isSecret).value
         }
     }
 
@@ -173,10 +174,7 @@ struct SelectView: View {
         let name = props.text("name") ?? ""
         let field = context.runtime.stateField(name: name, binding: props["value"], formName: formName, componentType: "Select")
         let rules = FormValidation.rules(from: props["rules"])
-        let items: [(value: String, label: String)] = props.elements("items").compactMap { item in
-            guard let value = item.props["value"].map({ JS.toString($0) }), !value.isEmpty, !(item.props["value"]?.isNull ?? true) else { return nil }
-            return (value, item.props["label"].map { JS.toString($0) } ?? value)
-        }
+        let items = Self.items(props.elements("items"))
         let selected = field.value.flatMap { JS.isNullish($0) ? nil : JS.toString($0) }
         let selectedLabel = items.first { $0.value == selected }?.label
 
@@ -194,7 +192,7 @@ struct SelectView: View {
                 }
             }
         } label: {
-            HStack {
+            HStack(spacing: theme.spacing.s) {
                 Text(selectedLabel ?? props.text("placeholder") ?? L10n.Select.placeholder)
                     .foregroundStyle(selectedLabel == nil ? theme.colors.textTertiary : theme.colors.textPrimary)
                     .lineLimit(1)
@@ -204,13 +202,23 @@ struct SelectView: View {
                     .foregroundStyle(theme.colors.textSecondary)
                     .accessibilityHidden(true)
             }
-            .font(props.string("size") == "small" ? theme.fonts.bodySmall : .body)
+            .font(props.string("size") == "small" ? theme.fonts.bodySmall : theme.fonts.body)
             .contentShape(Rectangle())
             .modifier(FieldChrome(hasError: validation?.error(for: name) != nil, isFocused: false))
         }
         .disabled(context.isStreaming)
         .registersValidation(name: name, rules: rules, isStreaming: context.isStreaming) {
             context.runtime.stateField(name: name, binding: props["value"], formName: formName).value
+        }
+    }
+
+    // The options with a value, each value once.
+    static func items(_ elements: [ElementNode]) -> [(value: String, label: String)] {
+        var values = Set<String>()
+        return elements.compactMap { item in
+            guard let value = item.props["value"].map({ JS.toString($0) }), !value.isEmpty, !(item.props["value"]?.isNull ?? true),
+                  values.insert(value).inserted else { return nil }
+            return (value, item.props["label"].map { JS.toString($0) } ?? value)
         }
     }
 }
@@ -255,7 +263,7 @@ struct DatePickerView: View {
             }
         }
         .padding(.horizontal, theme.spacing.m)
-        .padding(.vertical, 6)
+        .padding(.vertical, theme.spacing.s)
         .background(theme.colors.sunkenSurface, in: RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous)
@@ -274,7 +282,7 @@ struct DatePickerView: View {
 
     @ViewBuilder
     private func dateRow(_ title: String, date: Date?, minimum: Date? = nil, onChange: @escaping @MainActor (Date) -> Void) -> some View {
-        HStack {
+        HStack(spacing: theme.spacing.s) {
             Text(title)
                 .font(theme.fonts.bodySmall)
                 .foregroundStyle(theme.colors.textSecondary)
@@ -320,7 +328,7 @@ struct SliderView: View {
         let label = props.text("label") ?? name
 
         VStack(alignment: .leading, spacing: theme.spacing.xs) {
-            HStack {
+            HStack(spacing: theme.spacing.s) {
                 Text(label)
                     .font(theme.fonts.bodySmall)
                     .foregroundStyle(theme.colors.textSecondary)
@@ -336,7 +344,7 @@ struct SliderView: View {
                     commit(next, field: field, name: name, rules: rules)
                 }
             }
-            HStack {
+            HStack(spacing: theme.spacing.s) {
                 Text(NumberFormatting.decimal(bounds.lowerBound))
                 Spacer()
                 Text(NumberFormatting.decimal(bounds.upperBound))
@@ -347,7 +355,7 @@ struct SliderView: View {
             .accessibilityHidden(true)
         }
         .disabled(context.isStreaming)
-        .savesDefault(isStreaming: context.isStreaming) {
+        .savesDefault(isStreaming: context.isStreaming, defaultValue: SliderValues.stored(stored)) {
             guard !field.isReactive else { return }
             FieldDefault.save(SliderValues.stored(stored), runtime: context.runtime, formName: formName, componentType: "Slider", name: name)
         }
@@ -455,7 +463,7 @@ struct ToggleGroupView: View {
             }
             .openUISurface(isSwitch ? (props.string("variant") ?? "clear") : "clear", padding: theme.spacing.m)
             .disabled(context.isStreaming)
-            .savesDefault(isStreaming: context.isStreaming) {
+            .savesDefault(isStreaming: context.isStreaming, defaultValue: .object(aggregate)) {
                 guard !field.isReactive, !aggregate.isEmpty else { return }
                 FieldDefault.save(.object(aggregate), runtime: context.runtime, formName: formName, componentType: componentType, name: name)
             }
@@ -544,7 +552,7 @@ struct RadioGroupView: View {
                 }
             }
             .disabled(context.isStreaming)
-            .savesDefault(isStreaming: context.isStreaming) {
+            .savesDefault(isStreaming: context.isStreaming, defaultValue: shown.map(OpenUIValue.string)) {
                 guard !field.isReactive, let shown else { return }
                 FieldDefault.save(.string(shown), runtime: context.runtime, formName: formName, componentType: "RadioGroup", name: name)
             }
@@ -590,7 +598,7 @@ struct SelectionFieldView: View {
                 }
             }
         }
-        .savesDefault(isStreaming: context.isStreaming) {
+        .savesDefault(isStreaming: context.isStreaming, defaultValue: SelectionField.storedDefault(single: single, defaultValue: props["defaultValue"])) {
             SelectionField.hydrateDefault(runtime: runtime, formName: formName, componentType: componentType, name: name, single: single, defaultValue: props["defaultValue"])
         }
         .registersValidation(name: name, rules: rules, isStreaming: context.isStreaming) {
@@ -622,7 +630,7 @@ struct SelectionFieldView: View {
         let selected = selection.contains(value)
         let disabled = props.bool("disabled") ?? false
         return Button(action: action) {
-            HStack(spacing: 6) {
+            HStack(spacing: theme.spacing.s) {
                 if let icon = props.element("icon") {
                     OpenUIIconImage(element: icon)
                         .font(theme.fonts.bodySmall.weight(.semibold))
@@ -636,8 +644,8 @@ struct SelectionFieldView: View {
                         .accessibilityHidden(true)
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
+            .padding(.horizontal, theme.spacing.m)
+            .padding(.vertical, theme.spacing.s)
             .foregroundStyle(selected ? theme.colors.accent : theme.colors.textPrimary)
             .background(selected ? theme.colors.accent.opacity(0.14) : theme.colors.sunkenSurface, in: Capsule())
             .overlay(Capsule().stroke(selected ? theme.colors.accent : .clear, lineWidth: 1))

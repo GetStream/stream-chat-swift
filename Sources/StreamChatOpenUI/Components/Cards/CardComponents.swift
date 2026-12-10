@@ -11,14 +11,13 @@ import SwiftUI
 struct TextBlockView: View {
     let context: ComponentContext
     let bold: Bool
-    var sizeOverride: String?
     @Environment(\.openUITheme) private var theme
 
     var body: some View {
         let props = context.props
-        let size = sizeOverride ?? props.string("size") ?? "md"
+        let size = props.string("size") ?? "md"
         let isNumber = props.string("variant") == "number"
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: theme.spacing.xxs) {
             Text(InlineMarkdown.cached(props.text("value") ?? ""))
                 .font(primaryFont(size).weight(bold ? .semibold : .regular))
                 .monospacedDigit(isNumber)
@@ -26,7 +25,7 @@ struct TextBlockView: View {
                 .fixedSize(horizontal: false, vertical: true)
             if let subtext = props.text("subtext"), !subtext.isEmpty {
                 Text(subtext)
-                    .font(subtextFont(size))
+                    .font(theme.fonts.caption)
                     .monospacedDigit(props.string("subtextVariant") != "text")
                     .foregroundStyle(subtextColor(subtext, variant: props.string("subtextVariant")))
             }
@@ -35,15 +34,11 @@ struct TextBlockView: View {
 
     private func primaryFont(_ size: String) -> Font {
         switch size {
-        case "xs": return .footnote
-        case "sm": return .subheadline
-        case "lg": return bold ? .title2 : .title3
-        default: return bold ? .title3 : .body
+        case "xs": return theme.fonts.caption
+        case "sm": return theme.fonts.bodySmall
+        case "lg": return bold ? theme.fonts.title : theme.fonts.bodyLarge
+        default: return bold ? theme.fonts.bodyLarge : theme.fonts.body
         }
-    }
-
-    private func subtextFont(_ size: String) -> Font {
-        size == "xs" || size == "sm" ? .caption2 : .caption
     }
 
     private func subtextColor(_ subtext: String, variant: String?) -> Color {
@@ -128,7 +123,7 @@ struct TitleSubtitle: View {
     @Environment(\.openUITheme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: theme.spacing.xxs) {
             Text(InlineMarkdown.cached(title))
                 .font(theme.fonts.bodySmall.weight(bold ? .semibold : .medium))
                 .foregroundStyle(theme.colors.textPrimary)
@@ -151,7 +146,7 @@ struct ImageTextView: View {
 
     var body: some View {
         let props = context.props
-        let size = CGFloat(props.number("imageSize") ?? 40)
+        let size = clampedDimension(props.number("imageSize"), in: 16...200, default: 40)
         let vertical = props.string("layout") == "vertical"
         let layout = vertical
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: theme.spacing.s))
@@ -192,7 +187,7 @@ struct TrendBadge: View {
             let up = direction == "up"
             let value = JS.toNumber(trend["value"])
             let color = up ? theme.colors.success : theme.colors.danger
-            HStack(spacing: 2) {
+            HStack(spacing: theme.spacing.xxs) {
                 Image(systemName: up ? "arrow.up.right" : "arrow.down.right")
                     .accessibilityHidden(true)
                 Text(NumberFormatting.percent(abs(value)))
@@ -200,8 +195,8 @@ struct TrendBadge: View {
             .font(theme.fonts.caption.weight(.semibold))
             .monospacedDigit()
             .foregroundStyle(color)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
+            .padding(.horizontal, theme.spacing.s)
+            .padding(.vertical, theme.spacing.xxs)
             .background(color.opacity(0.12), in: Capsule())
             .accessibilityLabel(Text(up ? L10n.Trend.up(NumberFormatting.decimal(abs(value))) : L10n.Trend.down(NumberFormatting.decimal(abs(value)))))
         }
@@ -215,7 +210,7 @@ struct MetricInlineView: View {
     @Environment(\.openUITheme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: theme.spacing.xxs) {
             HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {
                 Text(props.text("value") ?? "")
                     .font(theme.fonts.metric)
@@ -240,7 +235,7 @@ struct MetricStrikethroughView: View {
     @Environment(\.openUITheme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: theme.spacing.xxs) {
             HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {
                 Text(props.text("value") ?? "")
                     .font(theme.fonts.metric)
@@ -336,7 +331,7 @@ private struct CardBlockProps {
         layout = props.string("layout") ?? "grid"
         action = props["action"].flatMap { $0.isNull ? nil : $0 }
         switch props["gap"] {
-        case .number(let number)?: gap = CGFloat(number)
+        case .number(let number)?: gap = clampedDimension(number, in: 0...64, default: theme.spacing.m)
         case .string(let token)?: gap = theme.spacing.value(token, default: theme.spacing.m)
         default: gap = nil
         }
@@ -719,7 +714,7 @@ private struct VisualCard: View {
             RemoteImage(url: props.string("bgImageSrc"), alt: props.text("bgImageAlt"))
                 .filling(height: 190, cornerRadius: 0)
             LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: theme.spacing.xxs) {
                 Text(bodyProps?.text("value") ?? "")
                     .font(theme.fonts.bodySmall.weight(.semibold))
                     .foregroundStyle(.white)

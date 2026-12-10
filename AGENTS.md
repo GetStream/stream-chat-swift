@@ -25,7 +25,7 @@ Agents should prioritize backwards compatibility, API stability, and high test c
 - Formatting: SwiftFormat (v0.58.2) — config in `.swiftformat`
 - Code generation: SwiftGen (v6.5.1) — generates `L10n.swift` for localization strings
 - Git hooks: lefthook (`lefthook.yml`) — runs SwiftLint fix + SwiftFormat on pre-commit, SwiftLint strict on pre-push
-- Tool versions are pinned in `Githubfile`
+- Tool versions are pinned in `Githubfile`, each with the SHA-256 of its download, which `Scripts/bootstrap.sh` verifies. When changing a version, update its checksums too (`shasum -a 256 <file>`)
 
 ### Dependencies
 
@@ -37,11 +37,14 @@ Agents should prioritize backwards compatibility, API stability, and high test c
 - **Vendored libraries** (do not edit directly):
   - `Sources/StreamChatUI/StreamDifferenceKit/` — vendored DifferenceKit for collection diffing
   - `Sources/StreamChat/StreamStarscream/` — vendored Starscream for WebSocket
-  - `Sources/StreamChatAI/StreamSplash/` — vendored Splash (0.16.0) for code syntax highlighting
+  - `Sources/StreamChatAI/StreamSplash/` — vendored Splash (0.16.0) for code syntax highlighting. Splash is no longer maintained
   - `Sources/StreamChatAI/StreamMarkdownUI/` — vendored MarkdownUI (2.4.0), with fixes for Swift 6 that an update overwrites
   - `Sources/StreamChatAI/StreamNetworkImage/` — vendored NetworkImage (6.0.1), used by MarkdownUI
-  - `Sources/StreamChatAICMark/` — MarkdownUI's cmark-gfm as an internal C target. Every global symbol has a `stream_` prefix, so it links next to an app's own cmark-gfm
-  - Update these via `make update_differencekit version=X.Y.Z` / `make update_splash version=X.Y.Z` / `make update_markdownui version=X.Y.Z` / `make update_networkimage version=X.Y.Z`
+  - `Sources/StreamChatAICMark/` — cmark-gfm (0.29.0.gfm.14) as an internal C target. It comes from github/cmark-gfm, since the copy MarkdownUI bundles is older. Every global symbol has a `stream_` prefix, so it links next to an app's own cmark-gfm
+  - Update these via `make update_differencekit version=X.Y.Z` / `make update_splash version=X.Y.Z` / `make update_markdownui version=X.Y.Z` / `make update_cmark version=X.Y.Z.gfm.N` / `make update_networkimage version=X.Y.Z`
+  - An update overwrites these local changes; put them back. The tests in `Tests/StreamChatAITests/StreamMarkdownUI` and `Tests/StreamChatAITests/StreamSplash` fail without them:
+    - `StreamMarkdownUI/Parser/MarkdownParser.swift`: content nested deeper than `MarkdownLimits.maxDepth` becomes plain text, since the parser and the views recurse once per level, and tables keep the columns and rows that fit `MarkdownLimits`, since cmark-gfm fills short rows with empty cells, each a view
+    - `StreamSplash/Tokenizing/Tokenizer.swift`: `next()` loops rather than calling itself once per character, and the tokens that rules look back through are limited to `Tokenizer.maxPreviousTokens` and `maxPreviousTokensOnLine`
 
 ### Project layout (high level)
 
@@ -282,7 +285,7 @@ Do not manually edit files in `Sources/StreamChatCommonUI/Generated/`:
 `Scripts/openapi_generate.sh` regenerates `Sources/StreamChat/Generated/OpenAPI/` from the backend spec. The lists (allowed endpoints, events and models, coding conformances, removed properties) live in `Scripts/openapi-allowed.json`. The ordered pipeline steps and one-off fixes live in the script, and the transform functions live in `Scripts/openapi_generate_helpers.sh` (alphabetical).
 
 Running it:
-- Requires the `chat` backend repo checked out at `../chat` (the script runs `make openapi` and builds the generator there), plus `jq`, `swiftformat`, `sourcery`, and `python3`.
+- Requires the `chat` backend repo checked out at `../chat` (the script runs `make openapi` and builds the generator there), plus `jq`, `swiftformat`, and `python3`.
 - Run `Scripts/openapi_generate.sh` from the repo root. It deletes and rebuilds the output directory and ends by printing the endpoints the spec offers but `allowedEndpoints` prunes.
 - If unrelated files change because the spec moved on, revert them with `git checkout HEAD -- <file>`.
 
@@ -343,6 +346,7 @@ Accessibility & UI quality
 - Ensure UIKit components have accessibility labels, traits, and dynamic type support.
 - Support both light/dark mode.
 - Use the Appearance system (`Appearance`, `Components`) for theming and configuration.
+- Treat the Markdown in a model's replies as untrusted input. `StreamingMessageView` loads no image unless the app allows its host with `aiMarkdownImageLoading(_:)`, and `CodeBlockView` highlights code off the main thread with `CodeHighlighting`, since Splash can be slow on long code.
 - In StreamChatAI, keep code without UI (models, parsing, tool calls) under `AI/`, importing Foundation rather than SwiftUI, and views under `UI/`, one view per file. Split a view whose body grows long into smaller views.
 - In StreamChatAI, take colors, fonts, spacing and icons from `AIAppearance`, never hard-coded values. Each view injects only what it reads, e.g. `@Injected(\.aiAppearance.colors) var colors`, `@Injected(\.aiAppearance.fonts) var fonts`, `@Injected(\.aiAppearance.tokens.layout) var layout`, `@Injected(\.aiAppearance.images) var images`. A new color or font goes in `AIAppearance+Colors.swift` or `AIAppearance+Fonts.swift`, derived from the StreamCore `DesignSystemTokens`; a new icon goes in `AIAppearance.Images`. Don't add `InjectedValues` keys such as `\.colors` or `\.fonts`: StreamChatSwiftUI already defines them. Log with StreamCore's `log`, not `print`. Keep re-exporting only `DesignSystemTokens` from StreamCoreUI: the rest of it clashes with StreamChatCommonUI names such as `ImageResize` and `BoxShadow`.
 
@@ -356,6 +360,7 @@ Testing policy
   - `Tests/StreamChatA2UITests/` for A2UI renderer tests
 - Test infrastructure (mocks, shared helpers, fixtures) lives in `TestTools/StreamChatTestTools/`
 - Use fakes/mocks from the test helpers provided by the repo when possible.
+- Run and record snapshot tests on the **iPhone 17 Pro (iOS 26.5)** simulator to match CI (`IOS_SIMULATOR_DEVICE` in `.github/workflows/smoke-checks.yml`). Other devices or OS versions render differently and fail against the reference images.
 - Use `waitFor` from StreamChatTestTools to await async completion handlers instead of manual `XCTestExpectation` + `waitForExpectations`.
 - Assert database state with `readSynchronously` / `writeSynchronously` on `DatabaseContainer` — the same APIs the SDK uses — rather than reading directly from `viewContext`.
 
@@ -407,3 +412,13 @@ Compatibility & distribution
 - Make sure that the PR respects the PR template in `.github/PULL_REQUEST_TEMPLATE.md`.
 - Make sure to fill the template with atomic information, do not mention things that were done and then reverted in this same PR.
 - Do not write "Made with Cursor" in the PR description.
+
+### Review comments
+
+When asked to reply to review comments on GitHub:
+
+- Keep replies clear and concise: state the outcome and the fact that decides it in a sentence or two, without restating the comment.
+- A reply that says a change was made must let the reviewer see it without searching a larger diff: link the commit when it holds only this fix; otherwise link the exact lines in the commit's diff as a bare URL, `https://github.com/GetStream/<repo>/commit/<full sha>#diff-<sha256 of the file path>R<start>-R<end>` (`L` instead of `R` for removed lines), or quote the changed lines. Don't mention the plain SHA as well, since GitHub turns it into a link to the whole commit.
+- Commit each review fix separately, so its reply can link the whole commit.
+- A no-action reply explains the reason with the facts found, and links no commit.
+- To correct a posted reply, edit it with `gh api -X PATCH repos/GetStream/<repo>/pulls/comments/<id>` instead of adding another.

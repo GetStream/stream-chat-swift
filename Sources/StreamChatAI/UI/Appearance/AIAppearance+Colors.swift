@@ -16,15 +16,20 @@ extension AIAppearance {
 
         // MARK: - Composer
 
-        public lazy var composerBackground: UIColor = colors.backgroundCoreSurfaceDefault
+        public lazy var composerBackground: UIColor = colors.backgroundCoreElevation1
+        /// The outline of the text field and of the attachment button.
+        public lazy var composerBorder: UIColor = colors.buttonSecondaryBorder
         public lazy var composerText: UIColor = colors.inputTextDefault
+        public lazy var composerPlaceholder: UIColor = colors.inputTextPlaceholder
         /// The dictation and stop-generating buttons.
-        public lazy var composerIcon: UIColor = colors.inputTextIcon
-        public lazy var composerAttachmentButtonBackground: UIColor = colors.backgroundCoreSurfaceDefault
-        public lazy var composerAttachmentButtonIcon: UIColor = colors.inputTextIcon
-        /// The chip of the selected chat option.
-        public lazy var composerChatOptionBackground: UIColor = colors.backgroundCoreElevation1
-        public lazy var composerChatOptionText: UIColor = colors.accentPrimary
+        public lazy var composerIcon: UIColor = colors.buttonSecondaryText
+        public lazy var composerAttachmentButtonBackground: UIColor = colors.backgroundCoreElevation1
+        public lazy var composerAttachmentButtonIcon: UIColor = colors.buttonSecondaryText
+        public lazy var composerSendButtonBackground: UIColor = colors.buttonPrimaryBackground
+        public lazy var composerSendButtonIcon: UIColor = colors.buttonPrimaryTextOnAccent
+        /// The chips of the selected chat option and of the message being edited.
+        public lazy var composerChatOptionBackground: UIColor = colors.backgroundCoreInverse
+        public lazy var composerChatOptionText: UIColor = colors.textOnInverse
 
         // MARK: - Attachment Picker
 
@@ -103,6 +108,12 @@ extension AIAppearance {
         /// The bubble of a message the person sent.
         public lazy var userMessageBackground: UIColor = colors.backgroundCoreSurfaceDefault
         public lazy var userMessageText: UIColor = colors.textPrimary
+        /// The answer of a reply.
+        public lazy var assistantMessageText: UIColor = colors.textPrimary
+        /// The links in a reply.
+        public lazy var assistantMessageLink: UIColor = colors.textLink
+        /// The borders of the tables in a reply.
+        public lazy var assistantMessageTableBorder: UIColor = colors.borderCoreDefault
         /// The buttons under a reply, such as copy and regenerate.
         public lazy var messageAction: UIColor = colors.textSecondary
         /// The spinner at the start of the list while older messages load.

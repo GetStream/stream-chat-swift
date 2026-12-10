@@ -31,6 +31,7 @@ public struct SidebarView<Menu: View, Content: View>: View {
     @State private var isDragActive = false
 
     @Injected(\.aiAppearance.colors) private var colors
+    @Injected(\.aiAppearance.tokens.layout) private var layout
     
     private let sidebarAnimation = Animation.spring(response: 0.28, dampingFraction: 0.85)
     
@@ -56,8 +57,6 @@ public struct SidebarView<Menu: View, Content: View>: View {
         self.splitWidthRatio = splitWidthRatio
         self.edgeActivationWidth = edgeActivationWidth
         self.excludedBottomHeight = excludedBottomHeight
-        self.dragOffset = dragOffset
-        self.isDragActive = isDragActive
     }
     
     public var body: some View {
@@ -78,12 +77,20 @@ public struct SidebarView<Menu: View, Content: View>: View {
                     menu()
                         .frame(width: splitWidth, height: geometry.size.height)
                         .background(Color(colors.sidebarBackground))
-                        .shadow(color: .black.opacity(0.15), radius: 12, x: 4, y: 0)
+                        .elevation(light: layout.lightElevation3, dark: layout.darkElevation3, axis: .horizontal)
                         .simultaneousGesture(contentGesture, including: .gesture)
-                    
+                        // VoiceOver reads only the side that shows.
+                        .accessibilityHidden(!isOpen)
+                        // The content is hidden from VoiceOver while it is open, so its escape
+                        // gesture closes it.
+                        .accessibilityAction(.escape) {
+                            closeSplitView(animated: true)
+                        }
+
                     content()
                         .frame(width: geometry.size.width, height: geometry.size.height)
                         .simultaneousGesture(contentGesture, including: .gesture)
+                        .accessibilityHidden(isOpen)
                 }
                 .offset(x: totalOffset)
                 
@@ -96,6 +103,12 @@ public struct SidebarView<Menu: View, Content: View>: View {
                             closeSplitView(animated: true)
                         }
                         .gesture(overlayGesture)
+                        .accessibilityElement()
+                        .accessibilityLabel(L10n.Sidebar.close)
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAction {
+                            closeSplitView(animated: true)
+                        }
                 }
             }
             .animation(sidebarAnimation, value: isOpen)

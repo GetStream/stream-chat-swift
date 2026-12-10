@@ -3,9 +3,94 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 # Upcoming
 
+## StreamChat
+### ✅ Added
+- Add `scheduledMessagesUsage` to `ChatChannelController` and `Chat` for the scheduled message counts and limits [#4429](https://github.com/GetStream/stream-chat-swift/pull/4429)
+- Add `ScheduledMessageSentEvent.isSentNow` for a scheduled message the server sent right away [#4429](https://github.com/GetStream/stream-chat-swift/pull/4429)
+- Add `memberCount` and `members` to `ScheduledMessageChannel` [#4429](https://github.com/GetStream/stream-chat-swift/pull/4429)
+- Add `mentionedHere`, `mentionedChannel`, `mentionedGroupIds`, `mentionedRoles` and `silent` to `ChatChannelController.scheduleMessage()`, `ChatChannelController.updateScheduledMessage()`, `ChatMessageController.scheduleReply()`, `ChatMessageController.updateScheduledReply()`, `Chat.scheduleMessage()`, `Chat.scheduleReply()` and `Chat.updateScheduledMessage()` [#4430](https://github.com/GetStream/stream-chat-swift/pull/4430)
+- Add `skipPush` to `ChatChannelController.scheduleMessage()` and `ChatMessageController.scheduleReply()`, and `skipPushNotification` to `Chat.scheduleMessage()` and `Chat.scheduleReply()` [#4430](https://github.com/GetStream/stream-chat-swift/pull/4430)
+- Add `VoiceRecordingAttachmentPayload.voiceTranscript` for the transcripts of voice messages [#4450](https://github.com/GetStream/stream-chat-swift/pull/4450)
+- Add `ChatMessageController.transcribe()` and `Chat.transcribeMessage(_:)` for requesting voice message transcripts [#4450](https://github.com/GetStream/stream-chat-swift/pull/4450)
+- Add `ScheduledMessageChannel.isDirectMessageChannel` [#4464](https://github.com/GetStream/stream-chat-swift/pull/4464)
+### 🐞 Fixed
+- Fix scheduled messages going out of sync with the server [#4426](https://github.com/GetStream/stream-chat-swift/pull/4426)
+- Fix a scheduled message sent now moving to the top of the list before it is sent [#4465](https://github.com/GetStream/stream-chat-swift/pull/4465)
+### 🔄 Changed
+- `ScheduledMessageFailure.isRetryable` is false when the server is unavailable or rate limits the request [#4464](https://github.com/GetStream/stream-chat-swift/pull/4464)
+- Delete a scheduled message right away, also offline. The completion no longer waits for the server [#4465](https://github.com/GetStream/stream-chat-swift/pull/4465)
+
+## StreamChatCommonUI
+### ✅ Added
+- Add the `voiceTranscript` icon [#4450](https://github.com/GetStream/stream-chat-swift/pull/4450)
+- Add `ChannelNameFormatter.format(channel:forCurrentUserId:)` for a `ScheduledMessageChannel` [#4464](https://github.com/GetStream/stream-chat-swift/pull/4464)
+- Add the scheduled message icons to `Appearance.Images`, and `accentPrimarySubtle` and `backgroundUtilityErrorSubtle` to `Appearance.ColorPalette` [#4464](https://github.com/GetStream/stream-chat-swift/pull/4464)
+
+## StreamChatAI
+### ✅ Added
+- Add `assistantMessageText`, `assistantMessageLink` and `assistantMessageTableBorder` colors, and `attachmentPickerTileFailureIcon`, `attachmentBadgeIcon` and `reasoningDisclosure` fonts to `AIAppearance` [#4444](https://github.com/GetStream/stream-chat-swift/pull/4444)
+- Add `composerBorder`, `composerPlaceholder`, `composerSendButtonBackground` and `composerSendButtonIcon` colors, and `composerInput`, `composerIcon` and `composerSendButtonIcon` fonts to `AIAppearance` [#4445](https://github.com/GetStream/stream-chat-swift/pull/4445)
+### 🔄 Changed
+- Take the spacing, sizes, fonts, shadows and reply colors of the AI components from the design tokens [#4444](https://github.com/GetStream/stream-chat-swift/pull/4444)
+- Match the AI composer's look to the SwiftUI SDK's composer [#4445](https://github.com/GetStream/stream-chat-swift/pull/4445)
+### 🎭 New Localizations
+- Add `composer.button.*` keys for the composer buttons' accessibility labels [#4445](https://github.com/GetStream/stream-chat-swift/pull/4445)
+
+## StreamChatA2UI
+### ✅ Added
+- Add `spacing`, `buttonHorizontalPadding` and `buttonVerticalPadding` to `A2UITheme` [#4444](https://github.com/GetStream/stream-chat-swift/pull/4444)
+### 🐞 Fixed
+- Fix fields, chips and buttons blending into cards in dark mode [#4444](https://github.com/GetStream/stream-chat-swift/pull/4444)
+- Fix the extra space after the last child of a `Row` or `Column` [#4444](https://github.com/GetStream/stream-chat-swift/pull/4444)
+### 🔄 Changed
+- Take the components' spacing from the theme, and their controls' color from its accent [#4444](https://github.com/GetStream/stream-chat-swift/pull/4444)
+- Show buttons in the design system's style, as wide as a column that stretches them, and chips as wide as their labels [#4444](https://github.com/GetStream/stream-chat-swift/pull/4444)
+
+## StreamChatOpenUI
+### ✅ Added
+- Add `OpenUITheme.Spacing.xxs`, `OpenUITheme.Radius.button` and `OpenUITheme.buttonHeights` [#4444](https://github.com/GetStream/stream-chat-swift/pull/4444)
+### 🐞 Fixed
+- Fix fields, chips and option cards blending into cards in dark mode, and tags in light mode [#4444](https://github.com/GetStream/stream-chat-swift/pull/4444)
+### 🔄 Changed
+- Take the components' spacing and fonts from the theme and design tokens, and their controls' color from its accent [#4444](https://github.com/GetStream/stream-chat-swift/pull/4444)
+- Show buttons in the design system's style instead of the system's [#4444](https://github.com/GetStream/stream-chat-swift/pull/4444)
+
+# [5.18.0](https://github.com/GetStream/stream-chat-swift/releases/tag/5.18.0)
+_November 25, 2026_
+
 ## StreamChatUI
 ### 🐞 Fixed
 - Fix the composer sending typing events when attachments are added or removed [#4407](https://github.com/GetStream/stream-chat-swift/pull/4407)
+
+## StreamChatAI
+### ✅ Added
+- Add `transcription.error.speech_recognition_denied`, `transcription.error.microphone_denied` and `sidebar.button.close` localization keys [#4422](https://github.com/GetStream/stream-chat-swift/pull/4422)
+- Add `aiMarkdownImageLoading(_:)` to choose which hosts images in agent replies load from [#4437](https://github.com/GetStream/stream-chat-swift/pull/4437)
+- Add the `streaming.image_link` localization key [#4437](https://github.com/GetStream/stream-chat-swift/pull/4437)
+### 🐞 Fixed
+- Fix late replies, stops and repeated edits showing the wrong state in `AIConversation` [#4422](https://github.com/GetStream/stream-chat-swift/pull/4422)
+- Fix streamed answers freezing, repeating or dropping characters [#4422](https://github.com/GetStream/stream-chat-swift/pull/4422)
+- Fix picked photos being sent without the person's edits, and attachments needing text to send [#4422](https://github.com/GetStream/stream-chat-swift/pull/4422)
+- Fix dictation starting without speech or microphone permission, or after the composer went away [#4422](https://github.com/GetStream/stream-chat-swift/pull/4422)
+- Fix charts crashing on extreme values [#4422](https://github.com/GetStream/stream-chat-swift/pull/4422)
+- Fix finished replies growing as they scroll into `AIConversationView` [#4425](https://github.com/GetStream/stream-chat-swift/pull/4425)
+### 🔄 Changed
+- Update the bundled cmark-gfm to 0.29.0.gfm.14 [#4436](https://github.com/GetStream/stream-chat-swift/pull/4436)
+- Show images in agent replies as links unless the app allows their host [#4437](https://github.com/GetStream/stream-chat-swift/pull/4437)
+- Highlight code in agent replies off the main thread [#4437](https://github.com/GetStream/stream-chat-swift/pull/4437)
+- Show content nested deeper than 32 levels as plain text, and at most 32 columns and 2,000 cells of a table [#4437](https://github.com/GetStream/stream-chat-swift/pull/4437)
+
+## StreamChatA2UI
+### 🐞 Fixed
+- Fix agent messages that could freeze the app or bypass the component limit [#4423](https://github.com/GetStream/stream-chat-swift/pull/4423)
+- Follow the A2UI 1.0 envelope keys, boolean coercion, regex rules and error codes [#4423](https://github.com/GetStream/stream-chat-swift/pull/4423)
+- Fix modal triggers, date inputs, sliders and media links [#4423](https://github.com/GetStream/stream-chat-swift/pull/4423)
+
+## StreamChatOpenUI
+### 🐞 Fixed
+- Fix programs and tool results that could freeze the app or overflow the stack [#4424](https://github.com/GetStream/stream-chat-swift/pull/4424)
+- Fix forms that couldn't be submitted or lost their values [#4424](https://github.com/GetStream/stream-chat-swift/pull/4424)
+- Fix images loading from partial links and replies showing blank before their UI starts [#4424](https://github.com/GetStream/stream-chat-swift/pull/4424)
 
 # [5.17.0](https://github.com/GetStream/stream-chat-swift/releases/tag/5.17.0)
 _November 12, 2026_

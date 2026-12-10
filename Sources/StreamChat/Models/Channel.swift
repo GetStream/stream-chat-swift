@@ -472,7 +472,7 @@ extension ChatChannel {
     /// Returns `true` when the channel is a direct-message channel.
     /// A "direct message" channel is created when client sends only the user id's for the channel and not an explicit `cid`,
     /// so backend creates a `cid` based on member's `id`s
-    public var isDirectMessageChannel: Bool { cid.id.hasPrefix("!members") }
+    public var isDirectMessageChannel: Bool { cid.isDirectMessageChannel }
 
     /// Returns `true` if the channel has one or more unread messages for the current user.
     public var isUnread: Bool { unreadCount != .noUnread }
@@ -741,6 +741,19 @@ public extension ChatChannel {
     /// Can the current user cast a poll vote in this channel.
     var canCastPollVote: Bool {
         ownCapabilities.contains(.castPollVote)
+    }
+
+    /// Can the current user request a transcript of a voice recording in this channel.
+    var canTranscribeVoiceMessage: Bool {
+        ownCapabilities.contains(.transcribeVoiceMessage)
+    }
+
+    /// Can the current user request a transcript of the voice recordings of the message in this channel.
+    ///
+    /// It needs the ``ChannelCapability/transcribeVoiceMessage`` capability, and a sent message
+    /// with a voice recording that has no transcript.
+    func canRequestVoiceTranscript(for message: ChatMessage) -> Bool {
+        canTranscribeVoiceMessage && message.isVoiceTranscriptRequestable
     }
 
     /// Can the current user share location in this channel.

@@ -900,6 +900,25 @@ public class ChatMessageController: DataController, DelegateCallable, DataStoreP
         }
     }
 
+    /// Requests a transcript of the voice recordings of the message.
+    ///
+    /// Transcription runs in the background. Until it finishes, the voice recordings without a transcript have
+    /// a `.pending` ``VoiceTranscript``, and the transcript is delivered with the message update.
+    /// Recordings that already have a transcript are not transcribed again. When every voice recording of the
+    /// message already has one, no request is sent and it fails with ``ClientError/MessageAlreadyTranscribed``.
+    ///
+    /// The current user needs the ``ChannelCapability/transcribeVoiceMessage`` capability.
+    ///
+    /// - Parameter completion: The completion. Will be called on a **callbackQueue** when the request is finished.
+    ///                         If the request fails, the completion is called with the error.
+    public func transcribe(completion: (@MainActor (Error?) -> Void)? = nil) {
+        messageUpdater.transcribe(messageId: messageId) { error in
+            self.callback {
+                completion?(error)
+            }
+        }
+    }
+
     /// Marks the thread read if this message is the root of a thread.
     public func markThreadRead(completion: (@MainActor (Error?) -> Void)? = nil) {
         messageUpdater.markThreadRead(cid: cid, threadId: messageId) { error in
@@ -1142,8 +1161,14 @@ public class ChatMessageController: DataController, DelegateCallable, DataStoreP
     ///   - text: Text of the reply.
     ///   - attachments: An array of the attachments for the reply.
     ///   - mentionedUserIds: An array of the users mentioned in the reply.
+    ///   - mentionedHere: If true, the reply mentions users currently online in the channel.
+    ///   - mentionedChannel: If true, the reply mentions all members of the channel.
+    ///   - mentionedGroupIds: The list of user group ids mentioned in the reply.
+    ///   - mentionedRoles: The list of roles mentioned in the reply.
     ///   - showReplyInChannel: Set this flag to `true` if you want the reply to be shown in the channel as well.
+    ///   - silent: A flag indicating whether the reply is a silent message.
     ///   - quotedMessageId: An id of the message the reply quotes.
+    ///   - skipPush: If true, skips sending push notification to channel members.
     ///   - scheduledAt: When to send the reply, at most 120 days from now. The server rounds it up to the next whole minute,
     ///   at least 1 minute from now. A date in the past sends the reply right away.
     ///   - extraData: Additional extra data of the reply.
@@ -1155,8 +1180,14 @@ public class ChatMessageController: DataController, DelegateCallable, DataStoreP
         text: String,
         attachments: [AnyAttachmentPayload] = [],
         mentionedUserIds: [UserId] = [],
+        mentionedHere: Bool = false,
+        mentionedChannel: Bool = false,
+        mentionedGroupIds: [String] = [],
+        mentionedRoles: [String] = [],
         showReplyInChannel: Bool = false,
+        silent: Bool = false,
         quotedMessageId: MessageId? = nil,
+        skipPush: Bool = false,
         scheduledAt: Date,
         extraData: [String: RawJSON] = [:],
         completion: (@MainActor (Result<ScheduledMessage, Error>) -> Void)? = nil
@@ -1165,9 +1196,15 @@ public class ChatMessageController: DataController, DelegateCallable, DataStoreP
             text: text,
             attachments: attachments,
             mentionedUserIds: mentionedUserIds,
+            mentionedHere: mentionedHere,
+            mentionedChannel: mentionedChannel,
+            mentionedGroupIds: mentionedGroupIds,
+            mentionedRoles: mentionedRoles,
             quotedMessageId: quotedMessageId,
             parentId: self.messageId,
             showReplyInChannel: showReplyInChannel,
+            isSilent: silent,
+            skipPush: skipPush,
             extraData: extraData
         )
         client.scheduledMessagesRepository.schedule(
@@ -1184,12 +1221,20 @@ public class ChatMessageController: DataController, DelegateCallable, DataStoreP
     ///
     /// A failed scheduled reply can not be changed: delete it and schedule a new one.
     ///
+    /// - Important: The update replaces the content of the reply, so content that is left out is cleared. The reply
+    /// keeps its `skipPush`.
+    ///
     /// - Parameters:
     ///   - id: The id of the scheduled message.
     ///   - text: The new text of the reply.
     ///   - attachments: The new attachments of the reply.
     ///   - mentionedUserIds: The new mentioned users of the reply.
+    ///   - mentionedHere: If true, the reply mentions users currently online in the channel.
+    ///   - mentionedChannel: If true, the reply mentions all members of the channel.
+    ///   - mentionedGroupIds: The list of user group ids mentioned in the reply.
+    ///   - mentionedRoles: The list of roles mentioned in the reply.
     ///   - showReplyInChannel: Set this flag to `true` if you want the reply to be shown in the channel as well.
+    ///   - silent: A flag indicating whether the reply is a silent message.
     ///   - quotedMessageId: The new quoted message of the reply.
     ///   - scheduledAt: When to send the reply, not in the past. The server rounds it up to the next whole minute.
     ///   `nil` keeps the current date.
@@ -1201,7 +1246,12 @@ public class ChatMessageController: DataController, DelegateCallable, DataStoreP
         text: String,
         attachments: [AnyAttachmentPayload] = [],
         mentionedUserIds: [UserId] = [],
+        mentionedHere: Bool = false,
+        mentionedChannel: Bool = false,
+        mentionedGroupIds: [String] = [],
+        mentionedRoles: [String] = [],
         showReplyInChannel: Bool = false,
+        silent: Bool = false,
         quotedMessageId: MessageId? = nil,
         scheduledAt: Date? = nil,
         extraData: [String: RawJSON] = [:],
@@ -1211,9 +1261,14 @@ public class ChatMessageController: DataController, DelegateCallable, DataStoreP
             text: text,
             attachments: attachments,
             mentionedUserIds: mentionedUserIds,
+            mentionedHere: mentionedHere,
+            mentionedChannel: mentionedChannel,
+            mentionedGroupIds: mentionedGroupIds,
+            mentionedRoles: mentionedRoles,
             quotedMessageId: quotedMessageId,
             parentId: messageId,
             showReplyInChannel: showReplyInChannel,
+            isSilent: silent,
             extraData: extraData
         )
         client.scheduledMessagesRepository.update(id: id, content: content, scheduledAt: scheduledAt) { result in
@@ -1371,6 +1426,12 @@ public extension ClientError {
     final class MessageLiveLocationAlreadyStopped: ClientError, @unchecked Sendable {
         override public var localizedDescription: String {
             "The live location sharing has already been stopped."
+        }
+    }
+
+    final class MessageAlreadyTranscribed: ClientError, @unchecked Sendable {
+        override public var localizedDescription: String {
+            "Every voice recording of the message already has a transcript."
         }
     }
 }

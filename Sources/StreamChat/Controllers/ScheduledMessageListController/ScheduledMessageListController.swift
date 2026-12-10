@@ -200,9 +200,12 @@ public class ScheduledMessageListController: DataController, DelegateCallable, D
 
     /// Deletes a scheduled message, so it is never sent.
     ///
+    /// The message is removed locally right away, also without a connection, and deleted on the server once connected.
+    /// A message the server is already sending can still be sent.
+    ///
     /// - Parameters:
     ///   - id: The id of the scheduled message.
-    ///   - completion: Called when the message is deleted, with an error if it failed.
+    ///   - completion: Called when the message is removed locally, with an error if it could not be removed.
     public func deleteScheduledMessage(id: String, completion: (@MainActor (Error?) -> Void)? = nil) {
         scheduledMessagesRepository.delete(id: id) { error in
             self.callback { completion?(error) }

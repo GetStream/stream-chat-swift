@@ -143,31 +143,13 @@ enum LayoutComponents {
             """
         ]
     ) { context in
-        let isHorizontal = context.option("direction", default: "vertical") == "horizontal"
-        let align = context.option("align", default: "stretch")
-        let children = context.resolvedChildren()
-
-        if isHorizontal {
-            return AnyView(
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: A2UILayout.verticalAlignment(align), spacing: A2UILayout.spacing) {
-                        ForEach(children) { child in
-                            context.childView(child)
-                        }
-                    }
-                }
+        AnyView(
+            A2UIListView(
+                isHorizontal: context.option("direction", default: "vertical") == "horizontal",
+                align: context.option("align", default: "stretch"),
+                children: context.resolvedChildren(),
+                context: context
             )
-        }
-        return AnyView(
-            LazyVStack(alignment: A2UILayout.horizontalAlignment(align), spacing: A2UILayout.spacing) {
-                ForEach(children) { child in
-                    context.childView(child)
-                        .frame(
-                            maxWidth: align == "stretch" ? .infinity : nil,
-                            alignment: A2UILayout.frameAlignment(align, axis: .vertical)
-                        )
-                }
-            }
         )
     }
 
@@ -221,6 +203,40 @@ enum LayoutComponents {
 }
 
 @available(iOS 15.0, macOS 12.0, *)
+private struct A2UIListView: View {
+    let isHorizontal: Bool
+    let align: String
+    let children: [ResolvedChild]
+    let context: ComponentRenderContext
+
+    @Environment(\.a2uiTheme) private var theme
+
+    var body: some View {
+        if isHorizontal {
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: A2UILayout.verticalAlignment(align), spacing: theme.spacing.s) {
+                    ForEach(children) { child in
+                        context.childView(child)
+                            .modifier(A2UIHorizontalListItemWidth())
+                    }
+                }
+            }
+        } else {
+            LazyVStack(alignment: A2UILayout.horizontalAlignment(align), spacing: theme.spacing.s) {
+                ForEach(children) { child in
+                    context.childView(child)
+                        .frame(
+                            maxWidth: align == "stretch" ? .infinity : nil,
+                            alignment: A2UILayout.frameAlignment(align, axis: .vertical)
+                        )
+                        .environment(\.a2uiStretchedChildId, align == "stretch" ? child.componentId : nil)
+                }
+            }
+        }
+    }
+}
+
+@available(iOS 15.0, macOS 12.0, *)
 private struct A2UICardView: View {
     let context: ComponentRenderContext
 
@@ -228,7 +244,7 @@ private struct A2UICardView: View {
 
     var body: some View {
         context.childView(context.childId())
-            .padding(12)
+            .padding(theme.spacing.m)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(theme.surface)
             .clipShape(RoundedRectangle(cornerRadius: theme.cornerRadius, style: .continuous))
@@ -250,5 +266,40 @@ private struct A2UIDividerView: View {
         } else {
             Divider().overlay(theme.border)
         }
+    }
+}
+
+// A horizontal list offers its children all the width they want, so a long text in one would
+// stay on one line; each child is as wide as it likes, up to a card's width, and wraps within it.
+@available(iOS 15.0, macOS 12.0, *)
+private struct A2UIHorizontalListItemWidth: ViewModifier {
+    static let maxWidth: CGFloat = 280
+
+    func body(content: Content) -> some View {
+        if #available(iOS 16.0, macOS 13.0, *) {
+            A2UIWidthCapLayout(maxWidth: Self.maxWidth) { content }
+        } else {
+            content.frame(width: Self.maxWidth)
+        }
+    }
+}
+
+@available(iOS 16.0, macOS 13.0, *)
+private struct A2UIWidthCapLayout: Layout {
+    let maxWidth: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        return child.sizeThatFits(ProposedViewSize(width: width(of: child), height: proposal.height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let child = subviews.first else { return }
+        child.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
+    }
+
+    private func width(of child: LayoutSubview) -> CGFloat {
+        let ideal = child.sizeThatFits(.unspecified).width
+        return ideal.isFinite ? min(ideal, maxWidth) : maxWidth
     }
 }

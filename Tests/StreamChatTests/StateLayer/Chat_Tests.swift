@@ -1832,6 +1832,23 @@ final class Chat_Tests: XCTestCase {
     
     // MARK: - Message Translations
     
+    func test_transcribeMessage_whenMessageUpdaterSucceeds_thenSucceeds() async throws {
+        let messageId: MessageId = .unique
+        env.messageUpdaterMock.transcribe_completion_result = .success(())
+        try await chat.transcribeMessage(messageId)
+        XCTAssertEqual(messageId, env.messageUpdaterMock.transcribe_messageId)
+    }
+
+    func test_transcribeMessage_whenMessageUpdaterFails_thenThrows() async throws {
+        let messageId: MessageId = .unique
+        env.messageUpdaterMock.transcribe_completion_result = .failure(expectedTestError)
+        await XCTAssertAsyncFailure(
+            try await chat.transcribeMessage(messageId),
+            expectedTestError
+        )
+        XCTAssertEqual(messageId, env.messageUpdaterMock.transcribe_messageId)
+    }
+
     func test_translateMessageState_whenMessageUpdaterSucceeds_thenTranslateMessageActionSucceeds() async throws {
         let messageId: MessageId = .unique
         let text: String = "Test message"
@@ -2108,7 +2125,17 @@ final class Chat_Tests: XCTestCase {
     func test_scheduleMessage_thenTheScheduledMessageIsSavedLocally() async throws {
         let scheduledAt = Date().addingTimeInterval(3600)
 
-        let scheduledMessage = try await chat.scheduleMessage(with: "Later", messageId: "scheduled-id", scheduledAt: scheduledAt)
+        let scheduledMessage = try await chat.scheduleMessage(
+            with: "Later",
+            mentionedHere: true,
+            mentionedChannel: true,
+            mentionedGroupIds: ["group-id"],
+            mentionedRoles: ["admin"],
+            messageId: "scheduled-id",
+            scheduledAt: scheduledAt,
+            silent: true,
+            skipPushNotification: true
+        )
 
         XCTAssertEqual("scheduled-id", scheduledMessage.id)
         XCTAssertEqual(channelId, scheduledMessage.cid)
@@ -2116,8 +2143,16 @@ final class Chat_Tests: XCTestCase {
         XCTAssertEqual(nil, scheduledMessage.message.parentMessageId)
         XCTAssertEqual(scheduledAt.timeIntervalSince1970, scheduledMessage.scheduledAt.timeIntervalSince1970, accuracy: 0.001)
         XCTAssertEqual(.preparingToSchedule, scheduledMessage.status)
-        let isStored = try env.client.databaseContainer.readSynchronously { $0.scheduledMessage(id: "scheduled-id") != nil }
-        XCTAssertTrue(isStored)
+        XCTAssertTrue(scheduledMessage.message.mentionedHere)
+        XCTAssertTrue(scheduledMessage.message.mentionedChannel)
+        XCTAssertEqual(["admin"], scheduledMessage.message.mentionedRoles)
+        XCTAssertTrue(scheduledMessage.message.isSilent)
+        let stored = try env.client.databaseContainer.readSynchronously { session in
+            let message = session.scheduledMessage(id: "scheduled-id")?.message
+            return (message?.mentionedGroupIds, message?.skipPush)
+        }
+        XCTAssertEqual(["group-id"], stored.0)
+        XCTAssertEqual(true, stored.1)
     }
 
     func test_scheduleReply_thenTheScheduledReplyIsInTheThread() async throws {
@@ -2127,20 +2162,42 @@ final class Chat_Tests: XCTestCase {
             to: parentMessageId,
             text: "Later",
             showReplyInChannel: true,
-            scheduledAt: Date().addingTimeInterval(3600)
+            mentionedHere: true,
+            mentionedChannel: true,
+            mentionedRoles: ["admin"],
+            scheduledAt: Date().addingTimeInterval(3600),
+            silent: true
         )
 
         XCTAssertEqual(parentMessageId, scheduledMessage.message.parentMessageId)
         XCTAssertEqual(true, scheduledMessage.message.showReplyInChannel)
+        XCTAssertTrue(scheduledMessage.message.mentionedHere)
+        XCTAssertTrue(scheduledMessage.message.mentionedChannel)
+        XCTAssertEqual(["admin"], scheduledMessage.message.mentionedRoles)
+        XCTAssertTrue(scheduledMessage.message.isSilent)
     }
 
     func test_updateScheduledMessage_thenTheContentIsUpdatedLocally() async throws {
         let scheduledMessage = try await chat.scheduleMessage(with: "Later", scheduledAt: Date().addingTimeInterval(3600))
 
-        let updated = try await chat.updateScheduledMessage(id: scheduledMessage.id, text: "Edited")
+        let updated = try await chat.updateScheduledMessage(
+            id: scheduledMessage.id,
+            text: "Edited",
+            mentionedHere: true,
+            mentionedChannel: true,
+            mentionedGroupIds: ["group-id"],
+            mentionedRoles: ["admin"],
+            silent: true
+        )
 
         XCTAssertEqual("Edited", updated.message.text)
         XCTAssertEqual(scheduledMessage.scheduledAt, updated.scheduledAt)
+        XCTAssertTrue(updated.message.mentionedHere)
+        XCTAssertTrue(updated.message.mentionedChannel)
+        XCTAssertEqual(["admin"], updated.message.mentionedRoles)
+        XCTAssertTrue(updated.message.isSilent)
+        let groupIds = try env.client.databaseContainer.readSynchronously { $0.scheduledMessage(id: scheduledMessage.id)?.message?.mentionedGroupIds }
+        XCTAssertEqual(["group-id"], groupIds)
     }
 
     func test_rescheduleMessage_thenTheDateIsUpdatedLocally() async throws {
@@ -2161,6 +2218,23 @@ final class Chat_Tests: XCTestCase {
         XCTAssertFalse(isStored)
     }
 
+    func test_deleteScheduledMessage_whenItIsOnTheServer_thenItIsRemovedWithoutWaitingForTheServer() async throws {
+        let userId = currentUserId!
+        let cid = channelId!
+        try await env.client.databaseContainer.write { session in
+            try session.saveScheduledMessage(payload: .dummy(id: "scheduled-id", cid: cid, user: .dummy(userId: userId)))
+        }
+
+        try await chat.deleteScheduledMessage(id: "scheduled-id")
+
+        let localState = try env.client.databaseContainer.readSynchronously {
+            $0.scheduledMessage(id: "scheduled-id")?.message?.localMessageState
+        }
+        XCTAssertEqual(.deleting, localState)
+        let deletePath = EndpointPath.deleteScheduledMessage(id: "scheduled-id").value
+        XCTAssertFalse(env.client.mockAPIClient.request_allRecordedCalls.contains { $0.endpoint.path.value == deletePath })
+    }
+
     func test_sendScheduledMessageNow_thenItIsMarkedToBeSent() async throws {
         let scheduledMessage = try await chat.scheduleMessage(with: "Later", scheduledAt: Date().addingTimeInterval(3600))
 
@@ -2170,6 +2244,30 @@ final class Chat_Tests: XCTestCase {
             $0.scheduledMessage(id: scheduledMessage.id)?.isPendingSendNow
         }
         XCTAssertEqual(true, isPendingSendNow)
+    }
+
+    func test_scheduledMessagesUsage_whenAMessageIsScheduled_thenItHasTheCountsAndLimits() async throws {
+        try saveChannel(config: .mock(scheduledMessagesMaxPerChannel: 1, scheduledMessagesMaxPerUser: 5))
+        try await chat.scheduleMessage(with: "Later", scheduledAt: Date().addingTimeInterval(3600))
+
+        let usage = try await chat.scheduledMessagesUsage()
+
+        XCTAssertEqual(ScheduledMessagesUsage(channelCount: 1, channelLimit: 1, userCount: 1, userLimit: 5), usage)
+    }
+
+    func test_watch_whenTheQueryIncludesScheduledMessages_thenTheyAreIncludedInTheRequest() async throws {
+        var query = ChannelQuery(cid: channelId)
+        query.includeScheduledMessages = true
+        await chat.state.setChannelQuery(query)
+        env.channelUpdaterMock.startWatching_completion_result = .success(())
+        try await chat.watch()
+        XCTAssertEqual(true, env.channelUpdaterMock.startWatching_includeScheduledMessages)
+    }
+
+    private func saveChannel(config: ChannelConfig) throws {
+        try env.client.databaseContainer.writeSynchronously { [channelId] session in
+            try session.saveChannel(payload: .dummy(channel: .dummy(cid: channelId!, config: config)))
+        }
     }
 
     // MARK: - Test Data

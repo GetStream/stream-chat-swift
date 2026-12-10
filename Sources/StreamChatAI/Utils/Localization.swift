@@ -30,11 +30,38 @@ enum L10n {
         static var cancelEditing: String {
             localized("composer.button.cancel_editing", comment: "Accessibility label of the button that stops editing a message.")
         }
+
+        static var addAttachments: String {
+            localized("composer.button.add_attachments", comment: "Accessibility label of the button that opens the attachment picker.")
+        }
+
+        static var send: String {
+            localized("composer.button.send", comment: "Accessibility label of the button that sends the message.")
+        }
+
+        static var stopGenerating: String {
+            localized("composer.button.stop_generating", comment: "Accessibility label of the button that stops the response being generated.")
+        }
+
+        static var startDictation: String {
+            localized("composer.button.start_dictation", comment: "Accessibility label of the button that starts dictating into the composer.")
+        }
+
+        static var stopDictation: String {
+            localized("composer.button.stop_dictation", comment: "Accessibility label of the button that stops dictating into the composer.")
+        }
     }
     
     enum StreamingMessage {
         static var codeBlockLanguageFallback: String {
             localized("streaming.code_block.language_fallback", comment: "Fallback name for code blocks when no language is provided.")
+        }
+
+        static func imageLink(_ description: String) -> String {
+            String(
+                format: localized("streaming.image_link", comment: "A link to an image in a reply, shown instead of the image. The argument is the image's description, or the name of the site that has it."),
+                description
+            )
         }
     }
     
@@ -45,6 +72,12 @@ enum L10n {
 
         static var agentError: String {
             localized("conversation.error.agent", comment: "Shown when the agent couldn't answer, or didn't in time, without saying why.")
+        }
+    }
+
+    enum Sidebar {
+        static var close: String {
+            localized("sidebar.button.close", comment: "Accessibility label of the dimmed content next to the open sidebar, which closes it.")
         }
     }
 
@@ -231,6 +264,14 @@ enum L10n {
     enum Transcription {
         static var recognizerUnavailable: String {
             localized("transcription.error.recognizer_unavailable", comment: "Error shown when the speech recognizer cannot be used.")
+        }
+
+        static var speechRecognitionDenied: String {
+            localized("transcription.error.speech_recognition_denied", comment: "Error shown when the person hasn't allowed speech recognition.")
+        }
+
+        static var microphoneDenied: String {
+            localized("transcription.error.microphone_denied", comment: "Error shown when the person hasn't allowed the microphone.")
         }
     }
 

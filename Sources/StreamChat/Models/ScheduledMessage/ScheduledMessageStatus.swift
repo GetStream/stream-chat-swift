@@ -31,6 +31,7 @@ public struct ScheduledMessageStatus: RawRepresentable, Hashable, Sendable, Expr
     ///
     /// This happens on the server, not on the device: changes the device has not sent yet are `preparingToSchedule`.
     /// The message can no longer be edited, rescheduled or deleted, and it leaves the list once it is sent.
+    /// A message sent now keeps its `scheduledAt` while it is sending.
     public static let sending: Self = "sending"
 
     /// The message could not be scheduled or sent. See ``ScheduledMessage/failure``.

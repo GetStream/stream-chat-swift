@@ -13,10 +13,16 @@ import Foundation
 ///     3. When all the attachments are uploaded, the scheduler sends the message with its schedule date, and the local
 ///     state changes to `sending`.
 ///     4. If the request is successful, the local state of the message is changed to `nil`. If the request fails, the local
-///     state is changed to `sendingFailed`. Without a connection, the message is sent again once connected.
+///     state is changed to `sendingFailed`. Without a connection, the message is sent again once connected, and
+///     attachments that failed to upload are uploaded again.
 ///
 /// Editing or rescheduling a message goes through the same phases, with the `pendingSync`, `syncing` and
 /// `syncingFailed` local states.
+///
+/// A message deleted locally gets the `deleting` local state and is left out of the lists. The scheduler deletes it on the
+/// server, and removes it locally once the server no longer has it. Without a connection it is deleted again once
+/// connected. When the server rejects the delete, the local state is changed to `deletingFailed`, and it is deleted
+/// again on the next connection.
 class MessageScheduler: Worker, @unchecked Sendable {
     @Atomic private var pendingIds: Set<String> = []
     @Atomic private var isProcessing = false
@@ -24,8 +30,14 @@ class MessageScheduler: Worker, @unchecked Sendable {
 
     private let observer: StateLayerDatabaseObserver<ListResult, String, ScheduledMessageDTO>
     private let scheduledMessagesRepository: ScheduledMessagesRepository
+    private let eventNotificationCenter: EventNotificationCenter
 
-    init(scheduledMessagesRepository: ScheduledMessagesRepository, database: DatabaseContainer, apiClient: APIClient) {
+    init(
+        scheduledMessagesRepository: ScheduledMessagesRepository,
+        eventNotificationCenter: EventNotificationCenter,
+        database: DatabaseContainer,
+        apiClient: APIClient
+    ) {
         observer = StateLayerDatabaseObserver(
             database: database,
             fetchRequest: ScheduledMessageDTO.pendingRequestsFetchRequest(),
@@ -33,13 +45,19 @@ class MessageScheduler: Worker, @unchecked Sendable {
             itemReuseKeyPaths: nil
         )
         self.scheduledMessagesRepository = scheduledMessagesRepository
+        self.eventNotificationCenter = eventNotificationCenter
         super.init(database: database, apiClient: apiClient)
 
         startObserving()
     }
 
     func didUpdateConnectionState(_ state: WebSocketConnectionState) {
-        guard state.isConnected, isWaitingForConnection else { return }
+        guard state.isConnected else { return }
+        database.write {
+            $0.restartFailedUploadsOfPendingScheduledMessages()
+            $0.restartFailedScheduledMessageDeletes()
+        }
+        guard isWaitingForConnection else { return }
         isWaitingForConnection = false
         log.debug("Message scheduler resumed sending scheduled messages after establishing internet connection")
         enqueue(observer.items)
@@ -74,16 +92,19 @@ class MessageScheduler: Worker, @unchecked Sendable {
             guard !isProcessing, !isWaitingForConnection, let id = pendingIds.first else { return }
             isProcessing = true
             nextId = id
+            // Removed before the request, so a change made meanwhile, like a delete, is sent next.
+            _pendingIds.mutate { $0.remove(id) }
         }
         guard let id = nextId else { return }
 
-        scheduledMessagesRepository.sendPendingChanges(id: id) { [weak self] result in
+        scheduledMessagesRepository.sendPendingChanges(id: id, didSendNow: { [eventNotificationCenter] in
+            eventNotificationCenter.process($0)
+        }) { [weak self] result in
             guard let self else { return }
             if let error = result.error, ClientError.isEphemeral(error: error) {
                 isWaitingForConnection = true
                 log.debug("Message scheduler started waiting for connection")
             }
-            _pendingIds.mutate { $0.remove(id) }
             isProcessing = false
             processNextMessage()
         }

@@ -27,6 +27,10 @@ public struct VoiceRecordingAttachmentPayload: AttachmentPayload {
     public var duration: TimeInterval?
     /// The waveformData that can be used to create waveform visualisation of the attached Audio file
     public var waveformData: [Float]?
+    /// The speech-to-text transcript of the recording, if it was transcribed.
+    ///
+    /// The transcript is managed by Stream and is never sent to the server.
+    public var voiceTranscript: VoiceTranscript?
 
     /// An extra data.
     public var extraData: [String: RawJSON]?
@@ -49,7 +53,8 @@ public struct VoiceRecordingAttachmentPayload: AttachmentPayload {
         file: AttachmentFile,
         duration: TimeInterval?,
         waveformData: [Float]?,
-        extraData: [String: RawJSON]?
+        extraData: [String: RawJSON]?,
+        voiceTranscript: VoiceTranscript? = nil
     ) {
         self.title = title
         voiceRecordingURL = voiceRecordingRemoteURL
@@ -57,6 +62,7 @@ public struct VoiceRecordingAttachmentPayload: AttachmentPayload {
         self.duration = duration
         self.waveformData = waveformData
         self.extraData = extraData
+        self.voiceTranscript = voiceTranscript
     }
 }
 
@@ -92,6 +98,10 @@ extension VoiceRecordingAttachmentPayload: Encodable {
         values[AttachmentFile.CodingKeys.mimeType.rawValue] = file.mimeType.map { .string($0) }
         values[VoiceRecordingAttachmentPayload.CodingKeys.duration.rawValue] = duration.map { .number(Double($0)) }
         values[VoiceRecordingAttachmentPayload.CodingKeys.waveformData.rawValue] = waveformData.map { waveformData in .array(waveformData.map { .number(Double($0)) }) }
+        if let voiceTranscript {
+            let data = try JSONEncoder.stream.encode(voiceTranscript.payload)
+            values[StringCodingKey.voiceTranscript.stringValue] = try JSONDecoder.stream.decode(RawJSON.self, from: data)
+        }
         try values.encode(to: encoder)
     }
 }
@@ -103,13 +113,19 @@ extension VoiceRecordingAttachmentPayload: Decodable {
         let container = try decoder.container(keyedBy: AttachmentCodingKeys.self)
         let voiceRecordingContainer = try decoder.container(keyedBy: CodingKeys.self)
 
+        var extraData = try Self.decodeExtraData(from: decoder)
+        extraData?.removeValue(forKey: StringCodingKey.voiceTranscript.stringValue)
         self.init(
             title: try container.decodeIfPresent(String.self, forKey: .title),
             voiceRecordingRemoteURL: try container.decode(URL.self, forKey: .assetURL),
             file: try AttachmentFile(from: decoder),
             duration: try voiceRecordingContainer.decodeIfPresent(TimeInterval.self, forKey: .duration),
             waveformData: try voiceRecordingContainer.decodeIfPresent([Float].self, forKey: .waveformData),
-            extraData: try Self.decodeExtraData(from: decoder)
+            extraData: extraData?.isEmpty == true ? nil : extraData,
+            // A malformed transcript must not fail decoding the voice recording.
+            voiceTranscript: try? decoder.container(keyedBy: StringCodingKey.self)
+                .decodeIfPresent(AttachmentTranscriptResponse.self, forKey: .voiceTranscript)
+                .map(VoiceTranscript.init(payload:))
         )
     }
 }

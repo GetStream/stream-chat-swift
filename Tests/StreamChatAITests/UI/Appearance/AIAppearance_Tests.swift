@@ -29,9 +29,45 @@ final class AIAppearance_Tests: XCTestCase {
         let appearance = AIAppearance(tokens: tokens)
 
         XCTAssertEqual(appearance.colors.toolCallAccent, .systemPurple)
-        XCTAssertEqual(appearance.colors.composerChatOptionText, .systemPurple)
+        XCTAssertEqual(appearance.colors.composerSendButtonBackground, .systemPurple)
         XCTAssertEqual(appearance.colors.reasoningTitle, .systemTeal)
         XCTAssertEqual(appearance.colors.attachmentPickerOptionDescription, .systemTeal)
+    }
+
+    func test_replyColors_deriveFromTheSharedTokens() {
+        let tokens = DesignSystemTokens()
+        tokens.colors.textPrimary = .systemIndigo
+        tokens.colors.textLink = .systemPurple
+        tokens.colors.borderCoreDefault = .systemTeal
+
+        let colors = AIAppearance(tokens: tokens).colors
+
+        XCTAssertEqual(colors.assistantMessageText, .systemIndigo)
+        XCTAssertEqual(colors.assistantMessageLink, .systemPurple)
+        XCTAssertEqual(colors.assistantMessageTableBorder, .systemTeal)
+    }
+
+    func test_composerColors_deriveFromTheSharedTokens() {
+        let tokens = DesignSystemTokens()
+        tokens.colors.backgroundCoreElevation1 = .systemIndigo
+        tokens.colors.borderCoreDefault = .systemTeal
+        tokens.colors.textTertiary = .systemPink
+        tokens.colors.textPrimary = .systemBrown
+        tokens.colors.textOnAccent = .systemMint
+        tokens.colors.backgroundCoreInverse = .systemOrange
+        tokens.colors.textOnInverse = .systemYellow
+
+        let colors = AIAppearance(tokens: tokens).colors
+
+        XCTAssertEqual(colors.composerBackground, .systemIndigo)
+        XCTAssertEqual(colors.composerAttachmentButtonBackground, .systemIndigo)
+        XCTAssertEqual(colors.composerBorder, .systemTeal)
+        XCTAssertEqual(colors.composerPlaceholder, .systemPink)
+        XCTAssertEqual(colors.composerIcon, .systemBrown)
+        XCTAssertEqual(colors.composerAttachmentButtonIcon, .systemBrown)
+        XCTAssertEqual(colors.composerSendButtonIcon, .systemMint)
+        XCTAssertEqual(colors.composerChatOptionBackground, .systemOrange)
+        XCTAssertEqual(colors.composerChatOptionText, .systemYellow)
     }
 
     func test_colors_canBeOverriddenWithoutChangingTheTokens() {
@@ -80,6 +116,22 @@ final class AIAppearance_Tests: XCTestCase {
         XCTAssertEqual(appearance.fonts.messagePart, .title)
         XCTAssertEqual(appearance.fonts.suggestion, .title)
         XCTAssertEqual(appearance.fonts.chatOptionTitle, .largeTitle)
+    }
+
+    func test_smallFonts_deriveFromTheSharedTokens() {
+        let tokens = DesignSystemTokens()
+        tokens.fonts.caption1 = .footnote
+        tokens.fonts.title2 = .title
+        tokens.layout.iconSizeXs = 14
+
+        let fonts = AIAppearance(tokens: tokens).fonts
+
+        XCTAssertEqual(fonts.codeBlockLanguage, Font.footnote.monospaced())
+        XCTAssertEqual(fonts.chartAnnotation, .footnote)
+        XCTAssertEqual(fonts.reasoningFootnote, .footnote)
+        XCTAssertEqual(fonts.reasoningDisclosure, Font.footnote.weight(.semibold))
+        XCTAssertEqual(fonts.attachmentPickerTileFailureIcon, Font.title.weight(.semibold))
+        XCTAssertEqual(fonts.attachmentBadgeIcon, Font.system(size: 14, weight: .bold))
     }
 
     func test_codeColors_haveLightAndDarkVariants() {
