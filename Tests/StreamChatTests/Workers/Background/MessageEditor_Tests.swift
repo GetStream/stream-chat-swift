@@ -258,4 +258,16 @@ final class MessageEditor_Tests: XCTestCase {
         // Assert editor can be released even though response hasn't come yet
         AssertAsync.canBeReleased(&editor)
     }
+
+    func test_editor_whenCreated_doesNotWaitForTheDatabase() throws {
+        let unblock = database.backgroundReadOnlyContext.blockQueue()
+        defer { unblock() }
+
+        try waitFor { done in
+            DispatchQueue.global().async { [messageRepository, database, apiClient] in
+                _ = MessageEditor(messageRepository: messageRepository!, database: database!, apiClient: apiClient!)
+                done(())
+            }
+        }
+    }
 }

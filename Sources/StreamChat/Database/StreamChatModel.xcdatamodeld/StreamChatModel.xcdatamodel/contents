@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <model type="com.apple.IDECoreDataModeler.DataModel" documentVersion="1.0" lastSavedToolsVersion="24411" systemVersion="25B78" minimumToolsVersion="Automatic" sourceLanguage="Swift" userDefinedModelVersionIdentifier="">
-    <entity name="AttachmentDTO" representedClassName="AttachmentDTO" syncable="YES">
+    <entity name="AttachmentDTO" representedClassName="AttachmentDTO" versionHashModifier="4.104.0" syncable="YES">
         <attribute name="data" attributeType="Binary"/>
         <attribute name="id" attributeType="String"/>
         <attribute name="localDownloadStateRaw" optional="YES" attributeType="String"/>
@@ -10,6 +10,9 @@
         <attribute name="localURL" optional="YES" attributeType="URI"/>
         <attribute name="type" optional="YES" attributeType="String"/>
         <relationship name="message" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="MessageDTO" inverseName="attachments" inverseEntity="MessageDTO"/>
+        <fetchIndex name="localStateRaw" partialIndexPredicate="localStateRaw != nil">
+            <fetchIndexElement property="localStateRaw" type="Binary" order="ascending"/>
+        </fetchIndex>
         <uniquenessConstraints>
             <uniquenessConstraint>
                 <constraint value="id"/>
@@ -227,7 +230,7 @@
             </uniquenessConstraint>
         </uniquenessConstraints>
     </entity>
-    <entity name="MessageDTO" representedClassName="MessageDTO" syncable="YES">
+    <entity name="MessageDTO" representedClassName="MessageDTO" versionHashModifier="4.104.0" syncable="YES">
         <attribute name="args" optional="YES" attributeType="String"/>
         <attribute name="channelRole" optional="YES" attributeType="String"/>
         <attribute name="cid" optional="YES" attributeType="String"/>
@@ -300,6 +303,12 @@
         </fetchIndex>
         <fetchIndex name="defaultSortingAt">
             <fetchIndexElement property="defaultSortingKey" type="Binary" order="ascending"/>
+        </fetchIndex>
+        <fetchIndex name="isActiveLiveLocation">
+            <fetchIndexElement property="isActiveLiveLocation" type="Binary" order="ascending"/>
+        </fetchIndex>
+        <fetchIndex name="localMessageStateRaw" partialIndexPredicate="localMessageStateRaw != nil">
+            <fetchIndexElement property="localMessageStateRaw" type="Binary" order="ascending"/>
         </fetchIndex>
         <uniquenessConstraints>
             <uniquenessConstraint>

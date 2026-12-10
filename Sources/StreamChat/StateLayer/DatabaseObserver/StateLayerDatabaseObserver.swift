@@ -192,6 +192,25 @@ extension StateLayerDatabaseObserver where ResultType == ListResult {
         try frc.performFetch()
         return items
     }
+
+    func startObserving(waitForInitialFetch: Bool, onContextDidChange: @escaping @Sendable (StreamCollection<Item>, [ListChange<Item>]) -> Void) {
+        let start: @Sendable () -> Void = { [weak self] in
+            guard let self else { return }
+            do {
+                let items = try self.startObserving(onContextDidChange: onContextDidChange)
+                guard !items.isEmpty else { return }
+                let changes = items.enumerated().map { ListChange.insert($0.element, index: IndexPath(item: $0.offset, section: 0)) }
+                onContextDidChange(items, changes)
+            } catch {
+                log.error("Failed to start observing \(self.request.entityName ?? "the database"). \(error)")
+            }
+        }
+        if waitForInitialFetch {
+            context.performAndWait(start)
+        } else {
+            context.perform(start)
+        }
+    }
     
     private func updateItems(_ changes: [ListChange<Item>]?) -> [Item] {
         let items = DatabaseItemConverter.convert(
