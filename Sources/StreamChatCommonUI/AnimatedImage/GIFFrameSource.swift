@@ -22,6 +22,7 @@ final class GIFFrameSource: @unchecked Sendable {
 
     private let source: CGImageSource
     private let maxPixelSize: Int?
+    private let canvasMask: GIFCanvasMask?
 
     init?(data: Data, targetPixelSize: CGSize?) {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
@@ -38,6 +39,13 @@ final class GIFFrameSource: @unchecked Sendable {
         maxPixelSize = Self.maxPixelSize(pixelSize: pixelSize, targetPixelSize: targetPixelSize)
         decodedPixelSize = Self.decodedSize(pixelSize: pixelSize, maxPixelSize: maxPixelSize)
         bytesPerFrame = Int(decodedPixelSize.width * decodedPixelSize.height) * 4
+
+        let canvasMask = GIFCanvasMask(data: data)
+        if let canvasMask, canvasMask.needsMasking, canvasMask.frameCount == frameCount, canvasMask.canvasSize == pixelSize {
+            self.canvasMask = canvasMask
+        } else {
+            self.canvasMask = nil
+        }
     }
 
     static func decodedPixelSize(pixelSize: CGSize, targetPixelSize: CGSize?) -> CGSize {
@@ -60,10 +68,39 @@ final class GIFFrameSource: @unchecked Sendable {
             cgImage = CGImageSourceCreateImageAtIndex(source, index, options as CFDictionary)
         }
         guard let cgImage else { return nil }
-        return UIImage(cgImage: cgImage, scale: 1, orientation: .up)
+        let frame = canvasMask?.paintedRects(at: index).flatMap { masked(cgImage, to: $0) } ?? cgImage
+        return UIImage(cgImage: frame, scale: 1, orientation: .up)
     }
 
     // MARK: - Private
+
+    // Clears the pixels no frame has painted, which ImageIO fills with black in an opaque frame.
+    private func masked(_ image: CGImage, to paintedRects: [CGRect]) -> CGImage? {
+        guard [.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo),
+              let context = CGContext(
+                  data: nil,
+                  width: image.width,
+                  height: image.height,
+                  bitsPerComponent: 8,
+                  bytesPerRow: 0,
+                  space: image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              ) else { return nil }
+        let scaleX = CGFloat(image.width) / pixelSize.width
+        let scaleY = CGFloat(image.height) / pixelSize.height
+        let clipRects = paintedRects.map { rect in
+            let minX = (rect.minX * scaleX).rounded()
+            let maxX = (rect.maxX * scaleX).rounded()
+            let minY = (CGFloat(image.height) - rect.maxY * scaleY).rounded()
+            let maxY = (CGFloat(image.height) - rect.minY * scaleY).rounded()
+            return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+        }.filter { !$0.isEmpty }
+        if !clipRects.isEmpty {
+            context.clip(to: clipRects)
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }
+        return context.makeImage()
+    }
 
     private static func isGIF(_ source: CGImageSource) -> Bool {
         guard let uti = CGImageSourceGetType(source) as String? else { return false }

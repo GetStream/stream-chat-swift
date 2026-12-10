@@ -92,4 +92,77 @@ final class GIFFrameSource_Tests: XCTestCase {
         XCTAssertEqual(native?.decodedPixelSize.width, 4096)
         XCTAssertEqual(larger?.decodedPixelSize.width, 4096)
     }
+
+    // MARK: - Canvas mask
+
+    func test_decodeFrame_withPartlyPaintedCanvas_makesUnpaintedPixelsTransparent() throws {
+        let data = GIFFixtures.gifData(canvasSize: CGSize(width: 20, height: 20), frames: [
+            .init(rect: CGRect(x: 0, y: 5, width: 10, height: 10), disposal: 2, colorIndex: 1),
+            .init(rect: CGRect(x: 10, y: 5, width: 10, height: 10), disposal: 2, colorIndex: 2)
+        ])
+        let source = try XCTUnwrap(GIFFrameSource(data: data, targetPixelSize: nil))
+
+        let first = try XCTUnwrap(source.decodeFrame(at: 0))
+        let second = try XCTUnwrap(source.decodeFrame(at: 1))
+
+        assertColor(first, x: 5, y: 10, isRed: true)
+        XCTAssertEqual(GIFFixtures.rgba(of: first, x: 15, y: 10)?[3], 0)
+        assertColor(second, x: 15, y: 10, isRed: false)
+        XCTAssertEqual(GIFFixtures.rgba(of: second, x: 5, y: 10)?[3], 0)
+        XCTAssertEqual(GIFFixtures.rgba(of: second, x: 15, y: 2)?[3], 0)
+    }
+
+    func test_decodeFrame_withPartlyPaintedCanvasAndTargetSize_scalesTheMask() throws {
+        let data = GIFFixtures.gifData(canvasSize: CGSize(width: 30, height: 30), frames: [
+            .init(rect: CGRect(x: 0, y: 0, width: 10, height: 10), disposal: 2, colorIndex: 1),
+            .init(rect: CGRect(x: 7, y: 7, width: 16, height: 16), disposal: 2, colorIndex: 2)
+        ])
+        let source = try XCTUnwrap(GIFFrameSource(data: data, targetPixelSize: CGSize(width: 20, height: 20)))
+
+        let frame = try XCTUnwrap(source.decodeFrame(at: 1))
+
+        XCTAssertEqual(frame.size, CGSize(width: 20, height: 20))
+        assertColor(frame, x: 10, y: 10, isRed: false)
+        XCTAssertEqual(GIFFixtures.rgba(of: frame, x: 5, y: 10)?[3], 255)
+        XCTAssertEqual(GIFFixtures.rgba(of: frame, x: 4, y: 10)?[3], 0)
+        XCTAssertEqual(GIFFixtures.rgba(of: frame, x: 15, y: 10)?[3], 0)
+        XCTAssertEqual(GIFFixtures.rgba(of: frame, x: 2, y: 2)?[3], 0)
+    }
+
+    func test_decodeFrame_withFullCanvasFrames_keepsTheOpaqueFrame() throws {
+        let data = GIFFixtures.gifData(canvasSize: CGSize(width: 20, height: 20), frames: [
+            .init(rect: CGRect(x: 0, y: 0, width: 20, height: 20), colorIndex: 1),
+            .init(rect: CGRect(x: 5, y: 5, width: 5, height: 5), colorIndex: 2)
+        ])
+        let source = try XCTUnwrap(GIFFrameSource(data: data, targetPixelSize: nil))
+
+        let frame = try XCTUnwrap(source.decodeFrame(at: 1)?.cgImage)
+
+        XCTAssertTrue([.none, .noneSkipFirst, .noneSkipLast].contains(frame.alphaInfo))
+    }
+
+    func test_decodeFrame_withTransparencyFlag_keepsImageIOAlpha() throws {
+        let data = GIFFixtures.gifData(canvasSize: CGSize(width: 20, height: 20), frames: [
+            .init(rect: CGRect(x: 0, y: 5, width: 10, height: 10), disposal: 2, colorIndex: 1, hasTransparency: true),
+            .init(rect: CGRect(x: 10, y: 5, width: 10, height: 10), disposal: 2, colorIndex: 2, hasTransparency: true)
+        ])
+        let source = try XCTUnwrap(GIFFrameSource(data: data, targetPixelSize: nil))
+
+        let frame = try XCTUnwrap(source.decodeFrame(at: 1))
+
+        assertColor(frame, x: 15, y: 10, isRed: false)
+        XCTAssertEqual(GIFFixtures.rgba(of: frame, x: 5, y: 10)?[3], 0)
+    }
+
+    // MARK: - Helpers
+
+    // Red for index 1, green for index 2, both fully opaque.
+    private func assertColor(_ image: UIImage, x: Int, y: Int, isRed: Bool, file: StaticString = #filePath, line: UInt = #line) {
+        guard let pixel = GIFFixtures.rgba(of: image, x: x, y: y) else {
+            return XCTFail("No pixel", file: file, line: line)
+        }
+        XCTAssertEqual(pixel[3], 255, file: file, line: line)
+        XCTAssertGreaterThan(isRed ? pixel[0] : pixel[1], 200, file: file, line: line)
+        XCTAssertLessThan(isRed ? pixel[1] : pixel[0], 50, file: file, line: line)
+    }
 }
