@@ -15,6 +15,9 @@ public final class ScheduledMessageChannel: Equatable, Sendable {
     /// The identifier of the channel, without its type.
     public var id: String { cid.id }
 
+    /// Returns `true` when the channel is a direct-message channel, which the backend created from the ids of its members.
+    public var isDirectMessageChannel: Bool { cid.isDirectMessageChannel }
+
     /// The name of the channel, if it has one. Channels without a name, like most direct messages, are named after their members.
     public let name: String?
 

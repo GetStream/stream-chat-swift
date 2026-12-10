@@ -185,7 +185,7 @@ final class ScheduledMessagesRepository_Tests: XCTestCase {
         XCTAssertEqual(message.failure?.isRetryable, false)
     }
 
-    func test_sendPendingChanges_whenTheServerFails_isUnavailableAndRetryable() throws {
+    func test_sendPendingChanges_whenTheServerFails_isUnavailableAndNotRetryable() throws {
         _ = try schedule(id: "scheduled-id").get()
         let apiError = APIError(code: -1, message: "Internal error", statusCode: 503)
         apiClient.test_mockResponseResult(Result<SendMessageResponsePayload, Error>.failure(ClientError(with: apiError)))
@@ -197,10 +197,10 @@ final class ScheduledMessagesRepository_Tests: XCTestCase {
             return XCTFail("Expected a rejection of the server, got \(String(describing: message.failure))")
         }
         XCTAssertEqual(rejection.reason, .serverUnavailable)
-        XCTAssertEqual(message.failure?.isRetryable, true)
+        XCTAssertEqual(message.failure?.isRetryable, false)
     }
 
-    func test_sendPendingChanges_whenRateLimited_isRetryable() throws {
+    func test_sendPendingChanges_whenRateLimited_isNotRetryable() throws {
         _ = try schedule(id: "scheduled-id").get()
         let apiError = APIError(code: 9, message: "Too many requests", statusCode: 429)
         apiClient.test_mockResponseResult(Result<SendMessageResponsePayload, Error>.failure(ClientError(with: apiError)))
@@ -212,15 +212,13 @@ final class ScheduledMessagesRepository_Tests: XCTestCase {
             return XCTFail("Expected a rejection of the server, got \(String(describing: message.failure))")
         }
         XCTAssertEqual(rejection.reason, .rateLimited)
-        XCTAssertEqual(message.failure?.isRetryable, true)
+        XCTAssertEqual(message.failure?.isRetryable, false)
     }
 
-    func test_serverRejection_isRetryableOnlyForAKnownTemporaryReason() {
-        let retryable: [ScheduledMessageFailure.ServerRejection.Reason?] = [
-            .serverUnavailable, .rateLimited, .scheduledMessageConflict
-        ]
+    func test_serverRejection_isRetryableOnlyForAConflict() {
+        let retryable: [ScheduledMessageFailure.ServerRejection.Reason?] = [.scheduledMessageConflict]
         let notRetryable: [ScheduledMessageFailure.ServerRejection.Reason?] = [
-            nil, "unknown_reason", .scheduledMessageSending, .scheduledLimitChannel, .scheduledAtTooSoon
+            nil, "unknown_reason", .serverUnavailable, .rateLimited, .scheduledMessageSending, .scheduledLimitChannel, .scheduledAtTooSoon
         ]
 
         for reason in retryable {
