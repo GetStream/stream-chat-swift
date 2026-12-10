@@ -8,7 +8,6 @@ extension EndpointPath {
     var shouldBeQueuedOffline: Bool {
         switch self {
         case .createDraft,
-             .createMessageMark,
              .deleteDraft,
              .deleteMessage,
              .deleteReaction,
@@ -25,6 +24,7 @@ extension EndpointPath {
              .custom,
              .createDevice,
              .createGuest,
+             .createMessageMark,
              .createPoll,
              .createPollOption,
              .createReminder,

@@ -31,8 +31,8 @@ final class EndpointPathTests: XCTestCase {
         XCTAssertTrue(EndpointPath.updateMessagePartial(id: "").shouldBeQueuedOffline)
     }
 
-    func test_createMessageMark_shouldBeQueuedOffline() {
-        XCTAssertTrue(EndpointPath.createMessageMark(id: "").shouldBeQueuedOffline)
+    func test_createMessageMark_shouldNotBeQueuedOffline() {
+        XCTAssertFalse(EndpointPath.createMessageMark(id: "").shouldBeQueuedOffline)
     }
 
     func test_queryMessageMarks_shouldNotBeQueuedOffline() {
