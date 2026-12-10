@@ -262,6 +262,23 @@ final class MessageScheduler_Tests: XCTestCase {
         wait(until: { [self] in !isStored("scheduled-id") })
     }
 
+    func test_scheduler_whenCreated_doesNotWaitForTheDatabase() throws {
+        let unblock = database.backgroundReadOnlyContext.blockQueue()
+        defer { unblock() }
+
+        try waitFor { done in
+            DispatchQueue.global().async { [repository, eventNotificationCenter, database, apiClient] in
+                _ = MessageScheduler(
+                    scheduledMessagesRepository: repository!,
+                    eventNotificationCenter: eventNotificationCenter!,
+                    database: database!,
+                    apiClient: apiClient!
+                )
+                done(())
+            }
+        }
+    }
+
     // MARK: - Helpers
 
     private func saveOnServer(id: String) throws {

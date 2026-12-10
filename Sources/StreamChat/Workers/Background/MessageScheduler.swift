@@ -66,17 +66,12 @@ class MessageScheduler: Worker, @unchecked Sendable {
     // MARK: - Private
 
     private func startObserving() {
-        do {
-            try observer.startObserving(onContextDidChange: { [weak self] _, changes in
-                self?.enqueue(changes.pendingIds)
-            })
-            enqueue(observer.items)
-            // `.sending` messages are rescued with the other messages, by the `MessageSender`.
-            database.write {
-                $0.rescueScheduledMessagesStuckInSyncing()
-            }
-        } catch {
-            log.error("Failed to start MessageScheduler worker. \(error)")
+        observer.startObserving(waitForInitialFetch: false) { [weak self] _, changes in
+            self?.enqueue(changes.pendingIds)
+        }
+        // `.sending` messages are rescued with the other messages, by the `MessageSender`.
+        database.write {
+            $0.rescueScheduledMessagesStuckInSyncing()
         }
     }
 

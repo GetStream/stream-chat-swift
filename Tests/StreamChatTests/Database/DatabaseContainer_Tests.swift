@@ -457,6 +457,44 @@ final class DatabaseContainer_Tests: XCTestCase {
         // Assert `resetEphemeralValues` is not called on DatabaseContainer
         XCTAssertFalse(database.resetEphemeralValues_called)
     }
+
+    func test_messageEntity_hasFetchIndexesForLocalStates() throws {
+        let container = DatabaseContainer(kind: .inMemory)
+        let entity = try XCTUnwrap(container.managedObjectModel.entitiesByName[MessageDTO.entityName])
+        let indexes = entity.indexes
+
+        XCTAssertTrue(
+            indexes.contains {
+                $0.name == "localMessageStateRaw"
+                    && $0.elements.map(\.propertyName) == ["localMessageStateRaw"]
+                    && $0.partialIndexPredicate == NSPredicate(format: "localMessageStateRaw != nil")
+            },
+            "\(indexes)"
+        )
+        XCTAssertTrue(
+            indexes.contains {
+                $0.name == "isActiveLiveLocation"
+                    && $0.elements.map(\.propertyName) == ["isActiveLiveLocation"]
+                    && $0.partialIndexPredicate == nil
+            },
+            "\(indexes)"
+        )
+    }
+
+    func test_attachmentEntity_hasFetchIndexForLocalState() throws {
+        let container = DatabaseContainer(kind: .inMemory)
+        let entity = try XCTUnwrap(container.managedObjectModel.entitiesByName[AttachmentDTO.entityName])
+        let indexes = entity.indexes
+
+        XCTAssertTrue(
+            indexes.contains {
+                $0.name == "localStateRaw"
+                    && $0.elements.map(\.propertyName) == ["localStateRaw"]
+                    && $0.partialIndexPredicate == NSPredicate(format: "localStateRaw != nil")
+            },
+            "\(indexes)"
+        )
+    }
     
     // MARK: -
     
