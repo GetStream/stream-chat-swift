@@ -26,16 +26,8 @@ class ActiveLiveLocationsEndTimeTracker: Worker, @unchecked Sendable {
     }
 
     private func startObserving() {
-        do {
-            let items = try activeLiveLocationsObserver.startObserving(
-                onContextDidChange: { [weak self] _, changes in
-                    self?.handle(changes: changes)
-                }
-            )
-            let changes = items.map { ListChange.insert($0, index: .init(item: 0, section: 0)) }
-            handle(changes: changes)
-        } catch {
-            log.error("Failed to start ActiveLiveLocationsEndTimeTracker. \(error)")
+        activeLiveLocationsObserver.startObserving(waitForInitialFetch: false) { [weak self] _, changes in
+            self?.handle(changes: changes)
         }
     }
 
