@@ -448,3 +448,16 @@ extension DatabaseContainer {
         }
     }
 }
+
+extension NSManagedObjectContext {
+    func blockQueue() -> @Sendable () -> Void {
+        let isBlocked = DispatchSemaphore(value: 0)
+        let unblock = DispatchSemaphore(value: 0)
+        perform {
+            isBlocked.signal()
+            unblock.wait()
+        }
+        isBlocked.wait()
+        return { unblock.signal() }
+    }
+}

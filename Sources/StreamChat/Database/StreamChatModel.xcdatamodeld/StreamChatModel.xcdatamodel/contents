@@ -11,6 +11,9 @@
         <attribute name="localVoiceTranscriptStatusRaw" optional="YES" attributeType="String"/>
         <attribute name="type" optional="YES" attributeType="String"/>
         <relationship name="message" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="MessageDTO" inverseName="attachments" inverseEntity="MessageDTO"/>
+        <fetchIndex name="localStateRaw" partialIndexPredicate="localStateRaw != nil">
+            <fetchIndexElement property="localStateRaw" type="Binary" order="ascending"/>
+        </fetchIndex>
         <uniquenessConstraints>
             <uniquenessConstraint>
                 <constraint value="id"/>
@@ -347,6 +350,12 @@
         </fetchIndex>
         <fetchIndex name="defaultSortingAt">
             <fetchIndexElement property="defaultSortingKey" type="Binary" order="ascending"/>
+        </fetchIndex>
+        <fetchIndex name="isActiveLiveLocation">
+            <fetchIndexElement property="isActiveLiveLocation" type="Binary" order="ascending"/>
+        </fetchIndex>
+        <fetchIndex name="localMessageStateRaw" partialIndexPredicate="localMessageStateRaw != nil">
+            <fetchIndexElement property="localMessageStateRaw" type="Binary" order="ascending"/>
         </fetchIndex>
         <uniquenessConstraints>
             <uniquenessConstraint>
