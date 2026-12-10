@@ -115,26 +115,29 @@ public class UnifiedSearch: @unchecked Sendable {
         _ entity: UnifiedSearchEntity,
         limit: Int? = nil
     ) async throws -> UnifiedSearchResults {
-        guard let query = await state.query,
-              await state.resultsQuery == query,
-              let cursor = await state.nextCursor(for: entity),
-              let token = await state.beginLoadingMore(entity, cursor: cursor) else {
+        guard let load = await state.beginLoadingMore(entity) else {
             return .empty(for: entity)
         }
         let page: UnifiedSearchResults
         do {
-            var pageQuery = query
+            var pageQuery = load.query
             pageQuery.entities = [entity]
-            pageQuery.limit = limit ?? query.limit
-            page = try await loadPage(of: entity, query: pageQuery, cursor: cursor)
+            pageQuery.limit = limit ?? load.query.limit
+            page = try await loadPage(of: entity, query: pageQuery, cursor: load.cursor)
             if let error = page.error(for: entity) {
                 throw error
             }
         } catch {
-            await state.endLoadingMore(entity, token: token)
+            await state.endLoadingMore(entity, token: load.token)
             throw error
         }
-        guard await state.handleDidLoadMore(entity, token: token, query: query, cursor: cursor, page: page) else {
+        guard await state.handleDidLoadMore(
+            entity,
+            token: load.token,
+            generation: load.generation,
+            cursor: load.cursor,
+            page: page
+        ) else {
             return .empty(for: entity)
         }
         return page
@@ -150,17 +153,17 @@ public class UnifiedSearch: @unchecked Sendable {
     /// does not throw: it is returned, and kept in the state, with an ``UnifiedSearchSection/error``.
     /// - Returns: The loaded page, with a section only for the entity.
     @discardableResult public func reload(_ entity: UnifiedSearchEntity) async throws -> UnifiedSearchResults {
-        guard let query = await state.query else {
+        guard let reload = await state.beginReload(entity) else {
             throw ClientError("Call search() before reloading a section")
         }
-        var entityQuery = query
+        var entityQuery = reload.query
         entityQuery.entities = [entity]
         let results = try await repository.search(
             query: entityQuery,
             cursors: [:],
             currentUserId: currentUserId()
         )
-        await state.handleDidReload(entity, query: query, results: results)
+        await state.handleDidReload(entity, generation: reload.generation, token: reload.token, results: results)
         return results
     }
 
@@ -173,21 +176,16 @@ public class UnifiedSearch: @unchecked Sendable {
     // MARK: - Private
 
     private func performSearch(query: UnifiedSearchQuery) async throws -> UnifiedSearchResults {
-        // A superseded search must not publish its query. `state.query` is what
-        // `handleDidFetchQuery` compares against, so a stale write here would make the
-        // winning search discard its own results.
-        try await state.beginSearch(query)
+        let generation = try await state.beginSearch(query)
         let results: UnifiedSearchResults
         do {
             results = try await repository.search(query: query, cursors: [:], currentUserId: currentUserId())
         } catch {
             // The failure of a superseded search is not reported and must not clear newer results.
-            try Task.checkCancellation()
-            await state.handleDidFailQuery(query)
+            try await state.handleDidFailQuery(generation)
             throw error
         }
-        try Task.checkCancellation()
-        await state.handleDidFetchQuery(query, results: results)
+        try await state.handleDidFetchQuery(generation, results: results)
         return results
     }
 

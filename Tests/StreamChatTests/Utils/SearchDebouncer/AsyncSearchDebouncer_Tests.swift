@@ -137,6 +137,31 @@ final class AsyncSearchDebouncer_Tests: XCTestCase {
             XCTFail("Cancelled search should throw CancellationError")
         } catch is CancellationError {}
     }
+
+    func test_schedule_whenCallingTaskIsAlreadyCancelled_doesNotCancelPendingWork() async throws {
+        let debouncer = AsyncSearchDebouncer(policy: .constant(0.1))
+
+        async let activeSearch = debouncer.schedule(queryLength: 3) {
+            "active"
+        }
+        try await Task.sleep(nanoseconds: 10_000_000)
+
+        let cancelledTask = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await debouncer.schedule(queryLength: 3) {
+                XCTFail("Already cancelled task should not run")
+                return "cancelled"
+            }
+        }
+
+        do {
+            _ = try await cancelledTask.value
+            XCTFail("Already cancelled task should throw CancellationError")
+        } catch is CancellationError {}
+
+        let result = try await activeSearch
+        XCTAssertEqual(result, "active")
+    }
 }
 
 private actor DebouncerTestFlag {

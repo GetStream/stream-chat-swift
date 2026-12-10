@@ -20,7 +20,8 @@ public struct UnifiedSearchResults: Sendable {
     /// A warning about how the messages were searched, such as a limit on the searched channels.
     public let messagesWarning: UnifiedSearchMessagesWarning?
 
-    init(
+    /// Creates unified search results.
+    public init(
         messages: UnifiedSearchSection<UnifiedSearchMessageResult>? = nil,
         users: UnifiedSearchSection<ChatUser>? = nil,
         channels: UnifiedSearchSection<ChatChannel>? = nil,
@@ -48,18 +49,33 @@ public struct UnifiedSearchSection<Item: Sendable>: Sendable {
     public let isCursorRejected: Bool
 
     /// Whether more results can be loaded.
-    public var hasMoreItems: Bool { next != nil }
+    public let hasMoreItems: Bool
 
     let next: String?
 
+    /// Creates a section of unified search results.
+    public init(
+        items: [Item] = [],
+        hasMoreItems: Bool = false,
+        error: UnifiedSearchSectionError? = nil,
+        isCursorRejected: Bool = false
+    ) {
+        self.items = items
+        next = nil
+        self.hasMoreItems = hasMoreItems
+        self.error = error
+        self.isCursorRejected = isCursorRejected
+    }
+
     init(
         items: [Item] = [],
-        next: String? = nil,
+        next: String?,
         error: UnifiedSearchSectionError? = nil,
         isCursorRejected: Bool = false
     ) {
         self.items = items
         self.next = next
+        hasMoreItems = next != nil
         self.error = error
         self.isCursorRejected = isCursorRejected
     }
@@ -82,7 +98,8 @@ public struct UnifiedSearchMessageResult: Identifiable, Hashable, Sendable {
 
     public var id: MessageId { message.id }
 
-    init(message: ChatMessage, channel: ChatChannel?) {
+    /// Creates a message search result.
+    public init(message: ChatMessage, channel: ChatChannel? = nil) {
         self.message = message
         self.channel = channel
     }
@@ -99,7 +116,8 @@ public struct UnifiedSearchMessagesWarning: Equatable, Sendable {
     /// The number of channels that were searched.
     public let searchedChannelCount: Int?
 
-    init(description: String, code: Int, searchedChannelCount: Int?) {
+    /// Creates a warning about a unified search of messages.
+    public init(description: String, code: Int, searchedChannelCount: Int? = nil) {
         self.description = description
         self.code = code
         self.searchedChannelCount = searchedChannelCount

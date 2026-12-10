@@ -14,6 +14,7 @@ final class CancellableRequest<Response: Sendable>: @unchecked Sendable {
     private var pendingResult: Result<Response, Error>?
     private var isCompleted = false
     private var cancelled = false
+    private weak var operation: Operation?
     private var task: URLSessionDataTask?
     private var scheduledAttempts = 0
     private var startedAttempts = 0
@@ -43,6 +44,7 @@ final class CancellableRequest<Response: Sendable>: @unchecked Sendable {
             return
         }
         isCompleted = true
+        operation = nil
         task = nil
         guard let completion else {
             pendingResult = result
@@ -57,10 +59,22 @@ final class CancellableRequest<Response: Sendable>: @unchecked Sendable {
     func cancel() {
         lock.lock()
         cancelled = true
+        let operation = self.operation
+        self.operation = nil
         let task = self.task
         lock.unlock()
+        operation?.cancel()
         task?.cancel()
         complete(.failure(CancellationError()))
+    }
+
+    // Returns `false` when the request was already cancelled and the operation must not be queued.
+    func setOperation(_ operation: Operation) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !cancelled, !isCompleted else { return false }
+        self.operation = operation
+        return true
     }
 
     // Returns `false` when the request was already cancelled and the task must not start.
@@ -82,6 +96,7 @@ final class CancellableRequest<Response: Sendable>: @unchecked Sendable {
     func markStarted(_ attempt: Int) {
         lock.lock()
         defer { lock.unlock() }
+        operation = nil
         startedAttempts = max(startedAttempts, attempt)
     }
 

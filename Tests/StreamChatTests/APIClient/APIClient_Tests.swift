@@ -602,10 +602,34 @@ final class APIClient_Tests: XCTestCase {
         try await Task.sleep(nanoseconds: 100_000_000)
 
         apiClient.flushRequestsQueue()
-        apiClient.exitTokenFetchMode()
 
         await XCTAssertAsyncFailure(try await task.value) { $0 is ClientError }
+        apiClient.exitTokenFetchMode()
         XCTAssertTrue(encoder.encodeRequest_endpoints.isEmpty)
+    }
+
+    func test_cancellableRequest_whenRequestsQueueIsFlushedWhileInRecoveryMode_thenItFailsImmediately() async throws {
+        apiClient.enterRecoveryMode()
+        let task = Task { [apiClient] in
+            try await apiClient!.cancellableRequest(endpoint: Endpoint<TestUser>.mock())
+        }
+        try await Task.sleep(nanoseconds: 100_000_000)
+
+        apiClient.flushRequestsQueue()
+
+        await XCTAssertAsyncFailure(try await task.value) { $0 is ClientError }
+        apiClient.exitRecoveryMode()
+        XCTAssertTrue(encoder.encodeRequest_endpoints.isEmpty)
+    }
+
+    func test_cancellableRequest_whenTokenIsExpiredWithoutTokenRefresher_thenItFailsWithoutHanging() async throws {
+        apiClient.tokenRefresher = nil
+        decoder.decodeRequestResponse = .failure(ClientError.ExpiredToken())
+
+        await XCTAssertAsyncFailure(
+            try await apiClient.cancellableRequest(endpoint: Endpoint<TestUser>.mock())
+        ) { $0 is ClientError.ExpiredToken }
+        XCTEnsureRequestsWereExecuted(times: 1)
     }
 
     // MARK: - Flush

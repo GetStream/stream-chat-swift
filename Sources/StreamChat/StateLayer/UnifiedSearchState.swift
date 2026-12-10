@@ -34,9 +34,12 @@ import Foundation
     @Published public internal(set) var messagesWarning: UnifiedSearchMessagesWarning?
 
     var resultsQuery: UnifiedSearchQuery?
+    private var searchGeneration = UUID()
+    private var resultsGeneration: UUID?
     // A token per page request. New results for the entity remove it, so a request still in
     // flight for the previous results neither blocks nor changes the new ones.
     private var loadingMoreTokens = [UnifiedSearchEntity: UUID]()
+    private var reloadTokens = [UnifiedSearchEntity: UUID]()
 }
 
 extension UnifiedSearchState {
@@ -51,12 +54,17 @@ extension UnifiedSearchState {
 
     // The cancellation check runs in the same main actor turn as the write: a search which was
     // superseded or cleared while hopping here must not publish its query.
-    func beginSearch(_ query: UnifiedSearchQuery) throws {
+    func beginSearch(_ query: UnifiedSearchQuery) throws -> UUID {
         try Task.checkCancellation()
+        let generation = UUID()
+        searchGeneration = generation
         self.query = query
+        reloadTokens.removeAll()
+        return generation
     }
 
     func clear() {
+        searchGeneration = UUID()
         query = nil
         clearResults()
     }
@@ -70,27 +78,38 @@ extension UnifiedSearchState {
         }
     }
 
-    func handleDidFetchQuery(_ completedQuery: UnifiedSearchQuery, results: UnifiedSearchResults) {
-        guard query == completedQuery else { return }
+    func handleDidFetchQuery(_ generation: UUID, results: UnifiedSearchResults) throws {
+        try Task.checkCancellation()
+        guard searchGeneration == generation else { return }
         messages = results.messages
         users = results.users
         channels = results.channels
         messagesWarning = results.messagesWarning
-        resultsQuery = completedQuery
+        resultsGeneration = generation
+        resultsQuery = query
         loadingMoreTokens.removeAll()
+        reloadTokens.removeAll()
     }
 
-    func handleDidFailQuery(_ failedQuery: UnifiedSearchQuery) {
-        guard query == failedQuery else { return }
+    func handleDidFailQuery(_ generation: UUID) throws {
+        try Task.checkCancellation()
+        guard searchGeneration == generation else { return }
         clearResults()
     }
 
     // Returns `nil` when the entity has no page to load or is already loading one.
-    func beginLoadingMore(_ entity: UnifiedSearchEntity, cursor: String) -> UUID? {
-        guard nextCursor(for: entity) == cursor, loadingMoreTokens[entity] == nil else { return nil }
+    func beginLoadingMore(
+        _ entity: UnifiedSearchEntity
+    ) -> (query: UnifiedSearchQuery, generation: UUID, cursor: String, token: UUID)? {
+        guard let query,
+              resultsGeneration == searchGeneration,
+              let cursor = nextCursor(for: entity),
+              loadingMoreTokens[entity] == nil else {
+            return nil
+        }
         let token = UUID()
         loadingMoreTokens[entity] = token
-        return token
+        return (query, searchGeneration, cursor, token)
     }
 
     func endLoadingMore(_ entity: UnifiedSearchEntity, token: UUID) {
@@ -104,13 +123,15 @@ extension UnifiedSearchState {
     func handleDidLoadMore(
         _ entity: UnifiedSearchEntity,
         token: UUID,
-        query completedQuery: UnifiedSearchQuery,
+        generation: UUID,
         cursor: String,
         page: UnifiedSearchResults
     ) -> Bool {
         guard loadingMoreTokens[entity] == token else { return false }
         loadingMoreTokens[entity] = nil
-        guard query == completedQuery, resultsQuery == completedQuery, nextCursor(for: entity) == cursor else {
+        guard searchGeneration == generation,
+              resultsGeneration == generation,
+              nextCursor(for: entity) == cursor else {
             return false
         }
         switch entity {
@@ -129,15 +150,27 @@ extension UnifiedSearchState {
         return true
     }
 
+    func beginReload(
+        _ entity: UnifiedSearchEntity
+    ) -> (query: UnifiedSearchQuery, generation: UUID, token: UUID)? {
+        guard let query else { return nil }
+        let token = UUID()
+        reloadTokens[entity] = token
+        return (query, searchGeneration, token)
+    }
+
     func handleDidReload(
         _ entity: UnifiedSearchEntity,
-        query completedQuery: UnifiedSearchQuery,
+        generation: UUID,
+        token: UUID,
         results: UnifiedSearchResults
     ) {
-        guard query == completedQuery else { return }
-        if resultsQuery != completedQuery {
+        guard searchGeneration == generation, reloadTokens[entity] == token else { return }
+        reloadTokens[entity] = nil
+        if resultsGeneration != generation {
             clearResults()
-            resultsQuery = completedQuery
+            resultsGeneration = generation
+            resultsQuery = query
         }
         loadingMoreTokens[entity] = nil
         switch entity {
@@ -158,8 +191,10 @@ extension UnifiedSearchState {
         users = nil
         channels = nil
         messagesWarning = nil
+        resultsGeneration = nil
         resultsQuery = nil
         loadingMoreTokens.removeAll()
+        reloadTokens.removeAll()
     }
 }
 

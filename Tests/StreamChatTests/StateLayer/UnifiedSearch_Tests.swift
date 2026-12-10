@@ -668,6 +668,72 @@ final class UnifiedSearch_Tests: XCTestCase {
         }
     }
 
+    func test_reload_whenCalledConcurrently_thenOlderResponseIsDiscarded() async throws {
+        repository.search_result = .success(.mock(users: users(["u1"])))
+        try await search.search(text: "han")
+        let firstGate = Gate()
+        let calls = TestCounter()
+        repository.search_handler = { _ in
+            if await calls.increment() == 1 {
+                await firstGate.wait()
+                return .mock(users: users(["older"]))
+            }
+            return .mock(users: users(["newer"]))
+        }
+
+        let first = Task { [search] in try await search!.reload(.users) }
+        try await waitForSearchCalls(2)
+        try await search.reload(.users)
+        await firstGate.open()
+        _ = try await first.value
+
+        await MainActor.run {
+            XCTAssertEqual(["newer"], search.state.users?.items.map(\.id))
+        }
+    }
+
+    func test_reload_whenQueryChangedAndChangedBack_thenStaleReloadIsDiscarded() async throws {
+        repository.search_result = .success(.mock(users: users(["u1"]), channels: channels(["c1"])))
+        try await search.search(text: "han")
+        let staleReloadGate = Gate()
+        let newSearchGate = Gate()
+        let calls = TestCounter()
+        repository.search_handler = { call in
+            let index = await calls.increment()
+            if index == 1 {
+                await staleReloadGate.wait()
+                return .mock(users: users(["stale"]))
+            }
+            if call.query.text == "leia" {
+                return .mock(users: users(["leia-user"]), channels: channels(["leia-channel"]))
+            }
+            await newSearchGate.wait()
+            return .mock(users: users(["fresh"]), channels: channels(["fresh-channel"]))
+        }
+
+        let staleReload = Task { [search] in try await search!.reload(.users) }
+        try await waitForSearchCalls(2)
+        try await search.search(text: "leia")
+        let newSearch = Task { [search] in try await search!.search(text: "han") }
+        try await waitForSearchCalls(4)
+
+        await staleReloadGate.open()
+        _ = try await staleReload.value
+
+        await MainActor.run {
+            XCTAssertEqual(["leia-user"], search.state.users?.items.map(\.id))
+            XCTAssertEqual(["messaging:leia-channel"], search.state.channels?.items.map(\.id))
+        }
+
+        await newSearchGate.open()
+        _ = try await newSearch.value
+
+        await MainActor.run {
+            XCTAssertEqual(["fresh"], search.state.users?.items.map(\.id))
+            XCTAssertEqual(["messaging:fresh-channel"], search.state.channels?.items.map(\.id))
+        }
+    }
+
     func test_reload_whenMessagesAreReloaded_thenWarningIsReplaced() async throws {
         repository.search_result = .success(
             .mock(messages: messages(["m1"]), users: users(["u1"]), messagesWarning: .mock())
@@ -859,5 +925,14 @@ private actor Gate {
         isOpen = true
         waiters.forEach { $0.resume() }
         waiters.removeAll()
+    }
+}
+
+private actor TestCounter {
+    private var count = 0
+
+    func increment() -> Int {
+        count += 1
+        return count
     }
 }
