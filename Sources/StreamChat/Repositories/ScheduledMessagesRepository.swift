@@ -59,7 +59,8 @@ final class ScheduledMessagesRepository: @unchecked Sendable {
                     converting: { session in
                         let messages = response.scheduledMessages.compactMap { payload in
                             do {
-                                return try session.saveScheduledMessage(payload: payload).asModel()
+                                let dto = try session.saveScheduledMessage(payload: payload)
+                                return dto.isDeletedLocally ? nil : try dto.asModel()
                             } catch {
                                 log.error("Failed to save the scheduled message \(payload.id): \(error)")
                                 return nil
@@ -125,7 +126,7 @@ final class ScheduledMessagesRepository: @unchecked Sendable {
     /// Sends the local changes of a scheduled message that failed to reach the server again.
     func resend(id: String, completion: @escaping @Sendable (Result<ScheduledMessage, Error>) -> Void) {
         database.write(converting: { session in
-            guard let dto = session.scheduledMessage(id: id), let message = dto.message else {
+            guard let dto = session.scheduledMessage(id: id), !dto.isDeletedLocally, let message = dto.message else {
                 throw ClientError.ScheduledMessageDoesNotExist(id: id)
             }
             switch message.localMessageState {
@@ -143,50 +144,25 @@ final class ScheduledMessagesRepository: @unchecked Sendable {
         }, completion: completion)
     }
 
-    /// Deletes a scheduled message. One that is not on the server yet is only deleted locally.
+    /// Deletes a scheduled message locally. One that is not on the server yet is removed right away. Otherwise it is
+    /// left out of the lists until the `MessageScheduler` deletes it on the server.
     func delete(id: String, completion: @escaping @Sendable (Error?) -> Void) {
-        database.write(converting: { session in
-            guard let dto = session.scheduledMessage(id: id) else { return false }
-            guard dto.isLocalOnly else { return true }
-            session.deleteScheduledMessage(id: id)
-            return false
-        }, completion: { [weak self] result in
-            guard let self else { return }
-            switch result {
-            case .success(true):
-                apiClient.request(endpoint: .deleteScheduledMessage(id: id)) { [weak self] result in
-                    let apiError = (result.error as? ClientError)?.apiError
-                    let reason = apiError.flatMap(ScheduledMessageFailure.ServerRejection.Reason.init(apiError:))
-                    let isGoneFromServer = result.error?.isBackendNotFound404StatusCode == true
-                        || reason == .scheduledMessageAlreadySent || reason == .scheduledMessageCanceled
-                    if let error = result.error, !isGoneFromServer {
-                        completion(reason == .scheduledMessageSending ? ClientError.ScheduledMessageIsBeingSent(id: id) : error)
-                        return
-                    }
-                    self?.database.write({ session in
-                        session.deleteScheduledMessage(id: id)
-                    }, completion: { error in
-                        guard error == nil, isGoneFromServer else { return completion(error) }
-                        completion(
-                            reason == .scheduledMessageAlreadySent
-                                ? ClientError.ScheduledMessageAlreadySent(id: id)
-                                : ClientError.ScheduledMessageDoesNotExist(id: id)
-                        )
-                    })
-                }
-            case .success(false):
-                completion(nil)
-            case let .failure(error):
-                completion(error)
+        database.write({ session in
+            guard let dto = session.scheduledMessage(id: id) else { return }
+            switch dto.message?.localMessageState {
+            case .pendingSend, .sendingFailed:
+                session.deleteScheduledMessage(id: id)
+            default:
+                dto.message?.localMessageState = .deleting
             }
-        })
+        }, completion: completion)
     }
 
     /// Marks a scheduled message to be sent right away. The `MessageScheduler` sends it once its local changes and
     /// attachments are on the server, so it is never sent with older content.
     func sendNow(id: String, completion: @escaping @Sendable (Error?) -> Void) {
         database.write({ session in
-            guard let dto = session.scheduledMessage(id: id) else {
+            guard let dto = session.scheduledMessage(id: id), !dto.isDeletedLocally else {
                 throw ClientError.ScheduledMessageDoesNotExist(id: id)
             }
             try session.validateQuotedMessage(dto.quotedMessageId)
@@ -196,12 +172,12 @@ final class ScheduledMessagesRepository: @unchecked Sendable {
 
     // MARK: - Syncing with the server
 
-    /// Sends the local changes of a scheduled message to the server: schedules a new one, updates an existing one, or,
-    /// once they are on the server, sends it right away.
+    /// Sends the local changes of a scheduled message to the server: schedules a new one, updates an existing one,
+    /// once they are on the server sends it right away, or deletes one that was deleted locally.
     ///
     /// Called by the `MessageScheduler` once the attachments of the message are uploaded. Completes with `nil` when the
     /// message is no longer scheduled: the server sent it right away because its date passed while offline, it was
-    /// already sent, or it was deleted on another device.
+    /// already sent, or it was deleted.
     func sendPendingChanges(
         id: String,
         didSendNow: (@Sendable (ScheduledMessageSentEvent) -> Void)? = nil,
@@ -211,6 +187,7 @@ final class ScheduledMessagesRepository: @unchecked Sendable {
             case schedule(cid: ChannelId, request: SendMessageRequest)
             case update(UpdateScheduledMessageRequest)
             case sendNow
+            case delete
         }
 
         database.write(converting: { session -> Request in
@@ -236,6 +213,8 @@ final class ScheduledMessagesRepository: @unchecked Sendable {
                 ))
             case nil where dto.isPendingSendNow:
                 return .sendNow
+            case .deleting:
+                return .delete
             default:
                 throw ClientError.ScheduledMessageHasNoPendingChanges(id: id)
             }
@@ -288,6 +267,11 @@ final class ScheduledMessagesRepository: @unchecked Sendable {
                 apiClient.request(endpoint: .sendScheduledMessageNow(id: id)) { [weak self] result in
                     self?.completeSendNow(id: id, with: result.map(\.scheduledMessage), completion: completion)
                 }
+            case .success(.delete):
+                // Not queued offline: the `MessageScheduler` waits for the connection and deletes it again.
+                apiClient.request(endpoint: .deleteScheduledMessage(id: id)) { [weak self] result in
+                    self?.completeDelete(id: id, error: result.error, completion: completion)
+                }
             case let .failure(error):
                 completion(.failure(error))
             }
@@ -295,6 +279,31 @@ final class ScheduledMessagesRepository: @unchecked Sendable {
     }
 
     // MARK: - Helpers
+
+    private func completeDelete(
+        id: String,
+        error: Error?,
+        completion: @escaping @Sendable (Result<ScheduledMessage?, Error>) -> Void
+    ) {
+        let reason = ((error as? ClientError)?.apiError).flatMap(ScheduledMessageFailure.ServerRejection.Reason.init(apiError:))
+        let isGoneFromServer = error == nil || error?.isBackendNotFound404StatusCode == true
+            || reason == .scheduledMessageAlreadySent || reason == .scheduledMessageCanceled
+        let isEphemeral = error.map(ClientError.isEphemeral(error:)) ?? false
+        database.write({ session in
+            if isGoneFromServer {
+                session.deleteScheduledMessage(id: id)
+            } else if !isEphemeral, let message = session.scheduledMessage(id: id)?.message, message.localMessageState == .deleting {
+                // Deleted again on the server once connected.
+                message.localMessageState = .deletingFailed
+            }
+        }, completion: { writeError in
+            if let error = writeError ?? (isGoneFromServer ? nil : error) {
+                completion(.failure(error))
+            } else {
+                completion(.success(nil))
+            }
+        })
+    }
 
     private func completeSendNow(
         id: String,
@@ -307,8 +316,13 @@ final class ScheduledMessagesRepository: @unchecked Sendable {
             return
         }
         database.write(converting: { session -> ScheduledMessage? in
-            session.scheduledMessage(id: id)?.isPendingSendNow = false
-            return try session.saveScheduledMessage(payload: payload).asModel()
+            let dto = try session.saveScheduledMessage(payload: payload)
+            // The server queues it and tells nothing until it is sent.
+            if ScheduledMessageServerStatus(rawValue: dto.status) == .scheduled {
+                dto.status = ScheduledMessageServerStatus.sending.rawValue
+            }
+            dto.isPendingSendNow = false
+            return try dto.asModel()
         }, completion: completion)
     }
 
@@ -327,23 +341,11 @@ final class ScheduledMessagesRepository: @unchecked Sendable {
                 return
             }
             database.write(converting: { session -> ScheduledMessage? in
-                // Deleted locally while the request was in flight: saving the response would bring it back.
-                guard let dto = session.scheduledMessage(id: id) else { return nil }
+                // Deleted while the request was in flight: saving the response would bring it back.
+                guard let dto = session.scheduledMessage(id: id), !dto.isDeletedLocally else { return nil }
                 dto.message?.localMessageState = nil
                 return try session.saveScheduledMessage(payload: payload).asModel()
-            }, completion: { [weak self] result in
-                guard case .success(nil) = result, pendingState == .pendingSend, let self else {
-                    completion(result)
-                    return
-                }
-                // It was only deleted locally, since it was not on the server yet.
-                apiClient.request(endpoint: .deleteScheduledMessage(id: payload.id)) { deleteResult in
-                    if let error = deleteResult.error {
-                        log.error("Failed to delete the scheduled message \(payload.id) on the server: \(error)")
-                    }
-                    completion(.success(nil))
-                }
-            })
+            }, completion: completion)
         case let .failure(error):
             // Without a connection, the changes are sent again once connected.
             let isEphemeral = ClientError.isEphemeral(error: error)
@@ -362,7 +364,7 @@ final class ScheduledMessagesRepository: @unchecked Sendable {
                 return
             }
             database.write({ session in
-                guard let dto = session.scheduledMessage(id: id) else { return }
+                guard let dto = session.scheduledMessage(id: id), !dto.isDeletedLocally else { return }
                 dto.message?.localMessageState = isEphemeral ? pendingState : failedState
                 // Kept so the user sees why, for example that the scheduling limit of the channel is reached.
                 dto.syncErrorReason = isEphemeral ? nil : reason?.rawValue
@@ -414,20 +416,6 @@ extension ClientError {
     public final class ScheduledMessageDoesNotExist: ClientError, @unchecked Sendable {
         init(id: String) {
             super.init("There is no scheduled message with id: \(id).")
-        }
-    }
-
-    /// The scheduled message was already sent, so the server no longer has it.
-    public final class ScheduledMessageAlreadySent: ClientError, @unchecked Sendable {
-        init(id: String) {
-            super.init("The scheduled message with id: \(id) was already sent.")
-        }
-    }
-
-    /// The server is sending the scheduled message right now, so it can't be changed or deleted.
-    public final class ScheduledMessageIsBeingSent: ClientError, @unchecked Sendable {
-        init(id: String) {
-            super.init("The scheduled message with id: \(id) is being sent.")
         }
     }
 

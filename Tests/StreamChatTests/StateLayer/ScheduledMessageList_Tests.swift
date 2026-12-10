@@ -127,14 +127,12 @@ final class ScheduledMessageList_Tests: XCTestCase {
     @MainActor func test_deleteScheduledMessage_thenItIsRemovedFromTheState() async throws {
         let message = try await schedule()
         setUpScheduledMessageList()
-        apiClient.test_mockResponseResult(.success(
-            DeleteScheduledMessageResponse(scheduledMessage: .dummy(id: message.id, cid: cid, status: .canceled))
-        ))
 
         try await scheduledMessageList.deleteScheduledMessage(id: message.id)
 
         try await waitUntil { self.scheduledMessageList.state.scheduledMessages.isEmpty }
         XCTAssertEqual([], scheduledMessageList.state.scheduledMessages.map(\.id))
+        XCTAssertNil(apiClient.request_endpoint)
     }
 
     @MainActor func test_sendScheduledMessageNow_thenItIsMarkedUntilTheSchedulerSendsIt() async throws {

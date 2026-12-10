@@ -111,18 +111,29 @@ class ScheduledMessageDTO: NSManagedObject {
         request.sortDescriptors = sortDescriptors
 
         if let filter = query.filter, let predicate = filter.predicate {
-            request.predicate = predicate
+            request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [predicate, notDeletedLocallyPredicate])
+        } else {
+            request.predicate = notDeletedLocallyPredicate
         }
 
         return request
     }
 
+    /// Leaves out the messages deleted locally, which are kept until the server deletes them too.
+    static var notDeletedLocallyPredicate: NSPredicate {
+        NSPredicate(
+            format: "message.localMessageStateRaw == nil OR NOT (message.localMessageStateRaw IN %@)",
+            [LocalMessageState.deleting.rawValue, LocalMessageState.deletingFailed.rawValue]
+        )
+    }
+
     /// Returns a fetch request for the scheduled messages with local changes to send to the server, or to send right
-    /// away once their changes are sent, when all their attachments are uploaded.
+    /// away once their changes are sent, when all their attachments are uploaded, and for the messages deleted locally.
     static func pendingRequestsFetchRequest() -> NSFetchRequest<ScheduledMessageDTO> {
         let request = NSFetchRequest<ScheduledMessageDTO>(entityName: ScheduledMessageDTO.entityName)
         request.sortDescriptors = [NSSortDescriptor(keyPath: \ScheduledMessageDTO.createdAt, ascending: true)]
-        request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+        let deleting = NSPredicate(format: "message.localMessageStateRaw == %@", LocalMessageState.deleting.rawValue)
+        let changes = NSCompoundPredicate(andPredicateWithSubpredicates: [
             NSCompoundPredicate(orPredicateWithSubpredicates: [
                 NSPredicate(
                     format: "message.localMessageStateRaw IN %@",
@@ -138,6 +149,7 @@ class ScheduledMessageDTO: NSManagedObject {
                 NSPredicate(format: "SUBQUERY(message.attachments, $a, $a.localStateRaw == nil).@count == message.attachments.@count")
             ])
         ])
+        request.predicate = NSCompoundPredicate(orPredicateWithSubpredicates: [changes, deleting])
         return request
     }
 
@@ -171,7 +183,17 @@ class ScheduledMessageDTO: NSManagedObject {
     /// Whether the scheduled message has local changes the server does not have yet.
     var hasLocalChanges: Bool {
         switch message?.localMessageState {
-        case .pendingSend, .sending, .pendingSync, .syncing, .syncingFailed:
+        case .pendingSend, .sending, .pendingSync, .syncing, .syncingFailed, .deleting, .deletingFailed:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Whether the scheduled message was deleted locally and is kept until the server deletes it too.
+    var isDeletedLocally: Bool {
+        switch message?.localMessageState {
+        case .deleting, .deletingFailed:
             return true
         default:
             return false
@@ -230,7 +252,7 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
         content: ScheduledMessageContent?,
         scheduledAt: Date?
     ) throws -> ScheduledMessageDTO {
-        guard let dto = scheduledMessage(id: id), let message = dto.message else {
+        guard let dto = scheduledMessage(id: id), !dto.isDeletedLocally, let message = dto.message else {
             throw ClientError.ScheduledMessageDoesNotExist(id: id)
         }
         guard let currentUserDTO = currentUser else {
@@ -280,9 +302,18 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
     func saveScheduledMessage(payload: ScheduledMessageResponse) throws -> ScheduledMessageDTO {
         let cid = try ChannelId(cid: payload.cid)
         let dto = ScheduledMessageDTO.loadOrCreate(id: payload.id, context: self)
+        // The server moves the date of a message sent now to now, and reports it scheduled until it starts sending.
+        // The message keeps its date and stays sending, so it keeps its place in the list until it is sent.
+        let isSendingNow = dto.isPendingSendNow || ScheduledMessageServerStatus(rawValue: dto.status) == .sending
+        let scheduledAt = isSendingNow ? dto.scheduledAt.bridgeDate : payload.scheduledAt
 
         dto.cid = cid.rawValue
-        dto.status = payload.status.rawValue
+        if !isSendingNow || payload.status != .scheduled {
+            dto.status = payload.status.rawValue
+        }
+        if payload.status == .failed {
+            dto.isPendingSendNow = false
+        }
         dto.failureReason = payload.failureReason?.rawValue
         dto.createdAt = payload.createdAt.bridgeDate
         dto.updatedAt = payload.updatedAt.bridgeDate
@@ -305,7 +336,7 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
         dto.syncErrorReason = nil
         dto.syncErrorMessage = nil
         dto.isSyncErrorLocal = false
-        dto.scheduledAt = payload.scheduledAt.bridgeDate
+        dto.scheduledAt = scheduledAt.bridgeDate
         dto.hasPendingScheduledAt = false
         dto.quotedMessageId = content.quotedMessageId
 
@@ -337,9 +368,9 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
         message.poll = content.pollId.flatMap { try? poll(id: $0) }
         message.pinned = content.pinned ?? false
         message.pinnedBy = message.pinned ? user : nil
-        message.pinnedAt = message.pinned ? payload.scheduledAt.bridgeDate : nil
+        message.pinnedAt = message.pinned ? scheduledAt.bridgeDate : nil
         message.pinExpires = message.pinned ? content.pinExpires?.bridgeDate : nil
-        message.createdAt = payload.scheduledAt.bridgeDate
+        message.createdAt = scheduledAt.bridgeDate
         message.updatedAt = payload.updatedAt.bridgeDate
 
         let attachments = try (content.attachments ?? []).enumerated().map { index, attachment in
@@ -363,7 +394,9 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
     }
 
     func deleteScheduledMessages(notIn ids: Set<String>, cid: ChannelId?) {
-        let request = cid.map(ScheduledMessageDTO.fetchRequest(cid:)) ?? ScheduledMessageDTO.scheduledMessagesFetchRequest(query: .init())
+        // Messages deleted locally are included, so the ones the server no longer has are removed.
+        let request = cid.map(ScheduledMessageDTO.fetchRequest(cid:))
+            ?? NSFetchRequest<ScheduledMessageDTO>(entityName: ScheduledMessageDTO.entityName)
         ScheduledMessageDTO.load(by: request, context: self)
             .filter { !ids.contains($0.id) && !$0.isLocalOnly }
             .forEach { deleteScheduledMessage(id: $0.id) }
@@ -378,6 +411,14 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
         request.predicate = NSPredicate(format: "message.localMessageStateRaw == %@", LocalMessageState.syncing.rawValue)
         ScheduledMessageDTO.load(by: request, context: self).forEach {
             $0.message?.localMessageState = .pendingSync
+        }
+    }
+
+    func restartFailedScheduledMessageDeletes() {
+        let request = NSFetchRequest<ScheduledMessageDTO>(entityName: ScheduledMessageDTO.entityName)
+        request.predicate = NSPredicate(format: "message.localMessageStateRaw == %@", LocalMessageState.deletingFailed.rawValue)
+        ScheduledMessageDTO.load(by: request, context: self).forEach {
+            $0.message?.localMessageState = .deleting
         }
     }
 
@@ -454,11 +495,14 @@ extension NSManagedObjectContext: ScheduledMessageDatabaseSession {
     private func scheduledMessagesUsage(cid: ChannelId, excludingId id: String?) throws -> ScheduledMessagesUsage {
         let config = channel(cid: cid)?.config
         // The server still has a message whose edit failed.
-        let pending = NSPredicate(
-            format: "(isPending == YES OR message.localMessageStateRaw == %@) AND id != %@",
-            LocalMessageState.syncingFailed.rawValue,
-            id ?? ""
-        )
+        let pending = NSCompoundPredicate(andPredicateWithSubpredicates: [
+            NSPredicate(
+                format: "(isPending == YES OR message.localMessageStateRaw == %@) AND id != %@",
+                LocalMessageState.syncingFailed.rawValue,
+                id ?? ""
+            ),
+            ScheduledMessageDTO.notDeletedLocallyPredicate
+        ])
         let channelRequest = NSFetchRequest<ScheduledMessageDTO>(entityName: ScheduledMessageDTO.entityName)
         channelRequest.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
             pending, NSPredicate(format: "cid == %@", cid.rawValue)

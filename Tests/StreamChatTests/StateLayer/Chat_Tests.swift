@@ -2218,6 +2218,23 @@ final class Chat_Tests: XCTestCase {
         XCTAssertFalse(isStored)
     }
 
+    func test_deleteScheduledMessage_whenItIsOnTheServer_thenItIsRemovedWithoutWaitingForTheServer() async throws {
+        let userId = currentUserId!
+        let cid = channelId!
+        try await env.client.databaseContainer.write { session in
+            try session.saveScheduledMessage(payload: .dummy(id: "scheduled-id", cid: cid, user: .dummy(userId: userId)))
+        }
+
+        try await chat.deleteScheduledMessage(id: "scheduled-id")
+
+        let localState = try env.client.databaseContainer.readSynchronously {
+            $0.scheduledMessage(id: "scheduled-id")?.message?.localMessageState
+        }
+        XCTAssertEqual(.deleting, localState)
+        let deletePath = EndpointPath.deleteScheduledMessage(id: "scheduled-id").value
+        XCTAssertFalse(env.client.mockAPIClient.request_allRecordedCalls.contains { $0.endpoint.path.value == deletePath })
+    }
+
     func test_sendScheduledMessageNow_thenItIsMarkedToBeSent() async throws {
         let scheduledMessage = try await chat.scheduleMessage(with: "Later", scheduledAt: Date().addingTimeInterval(3600))
 

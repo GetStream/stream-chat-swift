@@ -675,6 +675,9 @@ protocol ScheduledMessageDatabaseSession {
     /// Uploads again the attachments of the scheduled messages whose upload failed without a connection. The messages
     /// stay pending meanwhile, and are sent once their attachments are uploaded.
     func restartFailedUploadsOfPendingScheduledMessages()
+
+    /// Deletes again on the server the scheduled messages whose delete the server rejected.
+    func restartFailedScheduledMessageDeletes()
 }
 
 protocol PollDatabaseSession {

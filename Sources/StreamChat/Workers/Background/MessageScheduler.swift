@@ -18,6 +18,11 @@ import Foundation
 ///
 /// Editing or rescheduling a message goes through the same phases, with the `pendingSync`, `syncing` and
 /// `syncingFailed` local states.
+///
+/// A message deleted locally gets the `deleting` local state and is left out of the lists. The scheduler deletes it on the
+/// server, and removes it locally once the server no longer has it. Without a connection it is deleted again once
+/// connected. When the server rejects the delete, the local state is changed to `deletingFailed`, and it is deleted
+/// again on the next connection.
 class MessageScheduler: Worker, @unchecked Sendable {
     @Atomic private var pendingIds: Set<String> = []
     @Atomic private var isProcessing = false
@@ -50,6 +55,7 @@ class MessageScheduler: Worker, @unchecked Sendable {
         guard state.isConnected else { return }
         database.write {
             $0.restartFailedUploadsOfPendingScheduledMessages()
+            $0.restartFailedScheduledMessageDeletes()
         }
         guard isWaitingForConnection else { return }
         isWaitingForConnection = false
@@ -86,6 +92,8 @@ class MessageScheduler: Worker, @unchecked Sendable {
             guard !isProcessing, !isWaitingForConnection, let id = pendingIds.first else { return }
             isProcessing = true
             nextId = id
+            // Removed before the request, so a change made meanwhile, like a delete, is sent next.
+            _pendingIds.mutate { $0.remove(id) }
         }
         guard let id = nextId else { return }
 
@@ -97,7 +105,6 @@ class MessageScheduler: Worker, @unchecked Sendable {
                 isWaitingForConnection = true
                 log.debug("Message scheduler started waiting for connection")
             }
-            _pendingIds.mutate { $0.remove(id) }
             isProcessing = false
             processNextMessage()
         }
