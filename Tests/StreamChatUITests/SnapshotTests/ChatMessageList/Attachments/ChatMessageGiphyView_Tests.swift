@@ -91,11 +91,62 @@ final class ChatMessageGiphyView_Tests: XCTestCase {
         let secondImage = solidImage()
 
         mediaLoader.completePendingRequest(at: 1, with: .success(MediaLoaderImage(image: secondImage)))
-        mediaLoader.completePendingRequest(at: 0, with: .success(MediaLoaderImage(image: solidImage())))
+        mediaLoader.completePendingRequest(
+            at: 0,
+            with: .success(MediaLoaderImage(image: solidImage(), animatedImageData: animatedGIFData()))
+        )
 
         XCTAssertEqual(view.imageView.image, secondImage)
+        XCTAssertNil(view.imageView.animatedImageData)
         XCTAssertFalse(view.hasFailed)
         XCTAssertTrue(view.loadingIndicator.isHidden)
+    }
+
+    func test_content_whenNewURLFails_clearsThePreviousGIF() {
+        mediaLoader.result = .success(MediaLoaderImage(image: solidImage(), animatedImageData: animatedGIFData()))
+        view.content = giphyAttachment(previewURL: URL(string: "https://example.com/first.gif")!)
+        mediaLoader.result = .failure(TestError())
+
+        view.content = giphyAttachment(previewURL: URL(string: "https://example.com/second.gif")!)
+
+        XCTAssertNil(view.imageView.image)
+        XCTAssertNil(view.imageView.animatedImageData)
+        XCTAssertTrue(view.hasFailed)
+    }
+
+    func test_content_whenNewURLIsLoading_clearsThePreviousGIF() {
+        mediaLoader.result = .success(MediaLoaderImage(image: solidImage(), animatedImageData: animatedGIFData()))
+        view.content = giphyAttachment(previewURL: URL(string: "https://example.com/first.gif")!)
+        mediaLoader.completesImmediately = false
+
+        view.content = giphyAttachment(previewURL: URL(string: "https://example.com/second.gif")!)
+
+        XCTAssertNil(view.imageView.image)
+        XCTAssertNil(view.imageView.animatedImageData)
+        XCTAssertFalse(view.loadingIndicator.isHidden)
+    }
+
+    func test_updateContent_whenURLIsUnchanged_keepsTheImageAndDoesNotLoadAgain() {
+        let animatedData = animatedGIFData()
+        mediaLoader.result = .success(MediaLoaderImage(image: solidImage(), animatedImageData: animatedData))
+        view.content = giphyAttachment()
+        let image = view.imageView.image
+
+        view.updateContent()
+
+        XCTAssertEqual(view.imageView.animatedImageData, animatedData)
+        XCTAssertEqual(view.imageView.image, image)
+        XCTAssertEqual(mediaLoader.loadImageCallCount, 1)
+    }
+
+    func test_content_whenSetToNil_clearsTheImage() {
+        mediaLoader.result = .success(MediaLoaderImage(image: solidImage(), animatedImageData: animatedGIFData()))
+        view.content = giphyAttachment()
+
+        view.content = nil
+
+        XCTAssertNil(view.imageView.image)
+        XCTAssertNil(view.imageView.animatedImageData)
     }
 
     // MARK: - Helpers

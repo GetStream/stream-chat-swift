@@ -34,6 +34,8 @@ open class ChatMessageGiphyView: _View, ComponentsProvider {
 
     public private(set) var hasFailed = false
 
+    private var displayedURL: URL?
+
     deinit {
         imageTask?.cancel()
     }
@@ -61,9 +63,15 @@ open class ChatMessageGiphyView: _View, ComponentsProvider {
     override open func updateContent() {
         super.updateContent()
 
-        guard let url = content?.previewURL else { return }
+        guard let url = content?.previewURL else {
+            imageTask = nil
+            loadingIndicator.isHidden = true
+            clearImage()
+            return
+        }
+        guard url != displayedURL else { return }
 
-        imageView.stopAnimating()
+        clearImage()
         loadingIndicator.isHidden = false
 
         imageTask = components.mediaLoader.loadImageTask(url: url, options: ImageLoadOptions()) { [weak self] result in
@@ -78,10 +86,17 @@ open class ChatMessageGiphyView: _View, ComponentsProvider {
                     imageView.clearAnimatedImage()
                     imageView.image = loadedImage.image
                 }
+                displayedURL = url
                 hasFailed = false
             case .failure:
                 hasFailed = true
             }
         }
+    }
+
+    private func clearImage() {
+        displayedURL = nil
+        imageView.clearAnimatedImage()
+        imageView.image = nil
     }
 }
