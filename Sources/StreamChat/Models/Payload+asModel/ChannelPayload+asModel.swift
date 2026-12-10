@@ -13,68 +13,105 @@ extension ChannelPayload {
         typingUsers: Set<TypingUser>?,
         unreadCount: ChannelUnreadCount?
     ) -> ChatChannel {
-        let channelPayload = channel
-        
-        // Map members
-        let mappedMembers = members.compactMap { $0.asModel(channelId: channelPayload.cid) }
-        
-        // Map latest messages
         let reads = read?.map { $0.asModel() } ?? []
         let latestMessages = messages.compactMap {
             $0.asModel(cid: channel.cid, currentUserId: currentUserId, channelReads: reads)
         }
-        
-        // Map reads
-        let mappedReads = read?.map { $0.asModel() } ?? []
-        
-        // Map watchers
-        let mappedWatchers = watchers?.map { $0.asModel() } ?? []
-        
-        return ChatChannel(
-            cid: channelPayload.cid,
-            name: channelPayload.name,
-            imageURL: channelPayload.imageURL,
-            lastMessageAt: channelPayload.lastMessageAt,
-            createdAt: channelPayload.createdAt,
-            updatedAt: channelPayload.updatedAt,
-            deletedAt: channelPayload.deletedAt,
-            truncatedAt: channelPayload.truncatedAt,
-            truncatedBy: channelPayload.truncatedBy?.asModel(),
+        return channel.asModel(
+            members: members,
+            membership: membership,
             isHidden: hidden ?? false,
-            createdBy: channelPayload.createdBy?.asModel(),
-            config: channelPayload.config,
-            filterTags: Set(channelPayload.filterTags ?? []),
-            ownCapabilities: Set(channelPayload.ownCapabilities ?? []),
-            isFrozen: channelPayload.frozen,
-            isDisabled: channelPayload.disabled,
-            isBlocked: channelPayload.blocked ?? false,
-            lastActiveMembers: Array(mappedMembers),
-            membership: membership?.asModel(channelId: channelPayload.cid),
             typingUsers: typingUsers ?? currentlyTypingUsers?.asTypingUsers ?? [],
-            lastActiveWatchers: Array(mappedWatchers),
-            team: channelPayload.team,
-            isAutoTranslationEnabled: channelPayload.autoTranslationEnabled ?? false,
-            autoTranslationLanguages: TranslationLanguage.languages(fromCommaSeparated: channelPayload.autoTranslationLanguage),
+            watchers: watchers?.map { $0.asModel() } ?? [],
             unreadCount: unreadCount ?? .noUnread,
             watcherCount: watcherCount ?? 0,
-            memberCount: channelPayload.memberCount ?? 0,
-            activeMemberCount: channelPayload.activeMemberCount,
-            messageCount: channelPayload.messageCount,
-            reads: mappedReads,
-            cooldownDuration: channelPayload.cooldown ?? 0,
-            extraData: channelPayload.extraData,
+            reads: reads,
             latestMessages: latestMessages,
-            lastMessageFromCurrentUser: latestMessages.first { $0.isSentByCurrentUser },
             pinnedMessages: pinnedMessages.compactMap {
-                $0.asModel(cid: channelPayload.cid, currentUserId: currentUserId, channelReads: reads)
+                $0.asModel(cid: channel.cid, currentUserId: currentUserId, channelReads: reads)
             },
             pendingMessages: (pendingMessages?.compactMap(\.message) ?? []).compactMap {
-                $0.asModel(cid: channelPayload.cid, currentUserId: currentUserId, channelReads: reads)
+                $0.asModel(cid: channel.cid, currentUserId: currentUserId, channelReads: reads)
             },
+            pushPreference: pushPreferences
+        )
+    }
+}
+
+extension ChannelDetailPayload {
+    // Converts a channel that is not part of a channel state, such as the channel of a search result.
+    func asModel() -> ChatChannel {
+        asModel(
+            members: members ?? [],
+            membership: nil,
+            isHidden: hidden ?? false,
+            typingUsers: [],
+            watchers: [],
+            unreadCount: .noUnread,
+            watcherCount: 0,
+            reads: [],
+            latestMessages: [],
+            pinnedMessages: [],
+            pendingMessages: [],
+            pushPreference: nil
+        )
+    }
+
+    func asModel(
+        members: [MemberPayload],
+        membership: MemberPayload?,
+        isHidden: Bool,
+        typingUsers: Set<TypingUser>,
+        watchers: [ChatUser],
+        unreadCount: ChannelUnreadCount,
+        watcherCount: Int,
+        reads: [ChatChannelRead],
+        latestMessages: [ChatMessage],
+        pinnedMessages: [ChatMessage],
+        pendingMessages: [ChatMessage],
+        pushPreference: PushPreference?
+    ) -> ChatChannel {
+        ChatChannel(
+            cid: cid,
+            name: name,
+            imageURL: imageURL,
+            lastMessageAt: lastMessageAt,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt,
+            truncatedAt: truncatedAt,
+            truncatedBy: truncatedBy?.asModel(),
+            isHidden: isHidden,
+            createdBy: createdBy?.asModel(),
+            config: config,
+            filterTags: Set(filterTags ?? []),
+            ownCapabilities: Set(ownCapabilities ?? []),
+            isFrozen: frozen,
+            isDisabled: disabled,
+            isBlocked: blocked ?? false,
+            lastActiveMembers: members.compactMap { $0.asModel(channelId: cid) },
+            membership: membership?.asModel(channelId: cid),
+            typingUsers: typingUsers,
+            lastActiveWatchers: watchers,
+            team: team,
+            isAutoTranslationEnabled: autoTranslationEnabled ?? false,
+            autoTranslationLanguages: TranslationLanguage.languages(fromCommaSeparated: autoTranslationLanguage),
+            unreadCount: unreadCount,
+            watcherCount: watcherCount,
+            memberCount: memberCount ?? 0,
+            activeMemberCount: activeMemberCount,
+            messageCount: messageCount,
+            reads: reads,
+            cooldownDuration: cooldown ?? 0,
+            extraData: extraData,
+            latestMessages: latestMessages,
+            lastMessageFromCurrentUser: latestMessages.first { $0.isSentByCurrentUser },
+            pinnedMessages: pinnedMessages,
+            pendingMessages: pendingMessages,
             muteDetails: nil,
             draftMessage: nil,
             activeLiveLocations: [],
-            pushPreference: pushPreferences
+            pushPreference: pushPreference
         )
     }
 }

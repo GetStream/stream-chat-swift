@@ -21,6 +21,9 @@ final class APIClient_Spy: APIClient, Spy, @unchecked Sendable {
     @Atomic private var request_results: [Any] = []
     @Atomic var request_allRecordedCalls: [(endpoint: AnyEndpoint, completion: Any?)] = []
 
+    @Atomic var cancellableRequest_callCount = 0
+    @Atomic var cancellableRequest_cancelCount = 0
+
     /// The last endpoint `recoveryRequest` function was called with.
     @Atomic var recoveryRequest_endpoint: AnyEndpoint?
     @Atomic var recoveryRequest_completion: Any?
@@ -141,6 +144,23 @@ final class APIClient_Spy: APIClient, Spy, @unchecked Sendable {
         request_completion = completion
         _request_allRecordedCalls.mutate { $0.append((anyEndpoint, completion)) }
         request_expectation.fulfill()
+    }
+
+    // Goes through `request(endpoint:completion:)`, so the same properties and helpers apply.
+    override func cancellableRequest<Response>(
+        endpoint: Endpoint<Response>
+    ) async throws -> Response where Response: Decodable & Sendable {
+        _cancellableRequest_callCount.mutate { $0 += 1 }
+        let cancellableRequest = CancellableRequest<Response>()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                cancellableRequest.setCompletion { continuation.resume(with: $0) }
+                request(endpoint: endpoint) { cancellableRequest.complete($0) }
+            }
+        } onCancel: {
+            _cancellableRequest_cancelCount.mutate { $0 += 1 }
+            cancellableRequest.cancel()
+        }
     }
 
     override func recoveryRequest<Response>(

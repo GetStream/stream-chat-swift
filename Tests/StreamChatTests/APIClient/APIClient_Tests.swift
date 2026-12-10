@@ -512,6 +512,102 @@ final class APIClient_Tests: XCTestCase {
         XCTEnsureRequestsWereExecuted(times: 2)
     }
 
+    // MARK: - Cancellable Request
+
+    func test_cancellableRequest_whenRequestSucceeds_thenResponseIsReturned() async throws {
+        let testRequest = URLRequest(url: .unique())
+        encoder.encodeRequest = .success(testRequest)
+        URLProtocol_Mock.mockResponse(request: testRequest, statusCode: 201, responseBody: Data("{}".utf8))
+        let testUser = TestUser(name: "test")
+        decoder.decodeRequestResponse = .success(testUser)
+
+        let result = try await apiClient.cancellableRequest(endpoint: Endpoint<TestUser>.mock())
+
+        XCTAssertEqual(testUser, result)
+        XCTAssertEqual(201, decoder.decodeRequestResponse_response?.statusCode)
+        XCTEnsureRequestsWereExecuted(times: 1)
+    }
+
+    func test_cancellableRequest_whenConnectionFails_thenItIsNotRetriedNorQueuedOffline() async throws {
+        nonisolated(unsafe) var offlineRequestQueued = false
+        createClient(queueOfflineRequest: { _ in offlineRequestQueued = true })
+        let networkError = NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet, userInfo: nil)
+        decoder.decodeRequestResponse = .failure(networkError)
+
+        await XCTAssertAsyncFailure(
+            try await apiClient.cancellableRequest(endpoint: Endpoint<TestUser>.mock())
+        ) { ($0 as NSError).code == NSURLErrorNotConnectedToInternet }
+
+        XCTEnsureRequestsWereExecuted(times: 1)
+        XCTAssertFalse(offlineRequestQueued)
+    }
+
+    func test_cancellableRequest_whenTaskIsCancelled_thenDataTaskIsCancelledWithoutRetryOrOfflineQueue() async throws {
+        nonisolated(unsafe) var offlineRequestQueued = false
+        sessionConfiguration.protocolClasses?.insert(PendingURLProtocol.self, at: 0)
+        createClient(queueOfflineRequest: { _ in offlineRequestQueued = true })
+        encoder.encodeRequest = .success(URLRequest(url: PendingURLProtocol.url))
+        decoder.decodeRequestResponse = .failure(TestError())
+
+        let task = Task { [apiClient] in
+            try await apiClient!.cancellableRequest(endpoint: Endpoint<TestUser>.mock())
+        }
+        await fulfillment(of: [PendingURLProtocol.startTestSession()], timeout: defaultTimeout)
+        task.cancel()
+
+        await XCTAssertAsyncFailure(try await task.value) { $0 is CancellationError }
+        AssertAsync.willBeEqual((decoder.decodeRequestResponse_error as NSError?)?.code, NSURLErrorCancelled)
+        XCTEnsureRequestsWereExecuted(times: 1)
+        XCTAssertFalse(offlineRequestQueued)
+    }
+
+    func test_cancellableRequest_whenTaskIsAlreadyCancelled_thenNoRequestIsMade() async throws {
+        let task = Task { [apiClient] in
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await apiClient!.cancellableRequest(endpoint: Endpoint<TestUser>.mock())
+        }
+
+        await XCTAssertAsyncFailure(try await task.value) { $0 is CancellationError }
+        XCTAssertTrue(encoder.encodeRequest_endpoints.isEmpty)
+    }
+
+    func test_cancellableRequest_whenTokenIsExpired_thenTokenIsRefreshedAndRequestIsRetried() async throws {
+        nonisolated(unsafe) var completeTokenRefresh = {}
+        let tokenRefreshIsCalled = expectation(description: "Token refresh is called")
+        createClient(tokenRefresher: { completion in
+            completeTokenRefresh = completion
+            tokenRefreshIsCalled.fulfill()
+        })
+        decoder.decodeRequestResponse = .failure(ClientError.ExpiredToken())
+
+        let task = Task { [apiClient] in
+            try await apiClient!.cancellableRequest(endpoint: Endpoint<TestUser>.mock())
+        }
+        await fulfillment(of: [tokenRefreshIsCalled], timeout: defaultTimeout)
+
+        let testUser = TestUser(name: "test")
+        decoder.decodeRequestResponse = .success(testUser)
+        completeTokenRefresh()
+
+        let result = try await task.value
+        XCTAssertEqual(testUser, result)
+        XCTEnsureRequestsWereExecuted(times: 2)
+    }
+
+    func test_cancellableRequest_whenRequestsQueueIsFlushedBeforeItStarts_thenItFails() async throws {
+        apiClient.enterTokenFetchMode()
+        let task = Task { [apiClient] in
+            try await apiClient!.cancellableRequest(endpoint: Endpoint<TestUser>.mock())
+        }
+        try await Task.sleep(nanoseconds: 100_000_000)
+
+        apiClient.flushRequestsQueue()
+        apiClient.exitTokenFetchMode()
+
+        await XCTAssertAsyncFailure(try await task.value) { $0 is ClientError }
+        XCTAssertTrue(encoder.encodeRequest_endpoints.isEmpty)
+    }
+
     // MARK: - Flush
 
     func test_flushRequestsQueue_whenThereAreOperationsOngoing_shouldStopQueuedOnes() {
@@ -797,5 +893,35 @@ extension APIClient_Tests {
     func XCTEnsureRequestsWereExecuted(times: Int, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertCall("encodeRequest(for:completion:)", on: encoder, times: times, file: file, line: line)
         XCTAssertCall("decodeRequestResponse(request:session:data:response:error:)", on: decoder, times: times, file: file, line: line)
+    }
+}
+
+/// Keeps its requests in flight until they are cancelled.
+private final class PendingURLProtocol: URLProtocol, @unchecked Sendable {
+    static let url = URL(string: "https://pending.getstream.io/request")!
+    private static let didStartLoading = AllocatedUnfairLock<XCTestExpectation?>(nil)
+
+    static func startTestSession() -> XCTestExpectation {
+        didStartLoading.withLock { expectation in
+            let current = expectation ?? XCTestExpectation(description: "The request is in flight")
+            expectation = current
+            return current
+        }
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool {
+        request.url == url
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+
+    override func startLoading() {
+        Self.startTestSession().fulfill()
+    }
+
+    override func stopLoading() {
+        Self.didStartLoading.withLock { $0 = nil }
     }
 }

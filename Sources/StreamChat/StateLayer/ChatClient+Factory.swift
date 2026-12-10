@@ -448,6 +448,19 @@ extension ChatClient {
     }
 }
 
+// MARK: - Factory Methods for Unified Search
+
+extension ChatClient {
+    /// Creates an instance of ``UnifiedSearch`` which searches messages, users and channels with one request.
+    ///
+    /// The results are not observed: they reflect the server state at the time of the search.
+    ///
+    /// - Returns: An instance of ``UnifiedSearch`` which represents search actions and the search state.
+    public func makeUnifiedSearch() -> UnifiedSearch {
+        UnifiedSearch(client: self)
+    }
+}
+
 // MARK: - Factory Methods for Searching User Groups
 
 extension ChatClient {

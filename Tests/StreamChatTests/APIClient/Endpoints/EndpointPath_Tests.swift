@@ -194,6 +194,14 @@ final class EndpointPathTests: XCTestCase {
         XCTAssertEqual(EndpointPath.searchRoles.value, "/api/v2/roles/search")
     }
 
+    func test_searchAll_shouldNOTBeQueuedOffline() {
+        XCTAssertFalse(EndpointPath.searchAll.shouldBeQueuedOffline)
+    }
+
+    func test_searchAll_value() {
+        XCTAssertEqual(EndpointPath.searchAll.value, "/api/v2/chat/search/all")
+    }
+
     func test_pushPreferences_value() {
         let path = EndpointPath.updatePushNotificationPreferences.value
         XCTAssertEqual(path, "/api/v2/push_preferences")
@@ -255,6 +263,7 @@ final class EndpointPathTests: XCTestCase {
         assertResultEncodingAndDecoding(.addUserGroupMembers(id: "group"))
         assertResultEncodingAndDecoding(.removeUserGroupMembers(id: "group"))
         assertResultEncodingAndDecoding(.searchRoles)
+        assertResultEncodingAndDecoding(.searchAll)
 
         assertResultEncodingAndDecoding(.queryChannels)
         assertResultEncodingAndDecoding(.getOrCreateChannel(type: "messaging", id: "channel_idc"))

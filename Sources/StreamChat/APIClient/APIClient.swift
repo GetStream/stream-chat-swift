@@ -100,6 +100,30 @@ class APIClient: @unchecked Sendable {
         }
     }
 
+    // Performs a network request which is aborted when the calling task is cancelled.
+    //
+    // Cancelling the task cancels the underlying `URLSessionDataTask` and throws `CancellationError`.
+    // Unlike `request(endpoint:)`, a failed request is not retried and is never queued for offline
+    // replay. It still waits for token refreshes and recovery mode, and is sent again after an expired
+    // token was refreshed.
+    func cancellableRequest<Response: Decodable & Sendable>(
+        endpoint: Endpoint<Response>
+    ) async throws -> Response {
+        let request = CancellableRequest<Response>()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                request.setCompletion { continuation.resume(with: $0) }
+                enqueueCancellableRequest(
+                    endpoint: endpoint,
+                    request: request,
+                    remainingTokenRefreshes: maximumRequestRetries
+                )
+            }
+        } onCancel: {
+            request.cancel()
+        }
+    }
+
     /// Performs a network request and retries in case of network failures
     ///
     /// - Parameters:
@@ -280,6 +304,93 @@ class APIClient: @unchecked Sendable {
                 }
             }
             task.resume()
+        }
+    }
+
+    // Goes through the operation queue so the request waits while the queue is suspended
+    // for a token refresh or for recovery mode.
+    private func enqueueCancellableRequest<Response: Decodable & Sendable>(
+        endpoint: Endpoint<Response>,
+        request: CancellableRequest<Response>,
+        remainingTokenRefreshes: Int
+    ) {
+        let attempt = request.scheduleAttempt()
+        let operation = BlockOperation { [weak self] in
+            request.markStarted(attempt)
+            guard let self else {
+                request.complete(.failure(ClientError("APIClient was deallocated")))
+                return
+            }
+            self.executeCancellableRequest(
+                endpoint: endpoint,
+                request: request,
+                remainingTokenRefreshes: remainingTokenRefreshes
+            )
+        }
+        // An operation flushed from the queue never runs its block. The caller did not cancel
+        // its task, so it must not get a `CancellationError`.
+        operation.completionBlock = {
+            guard !request.hasStarted(attempt) else { return }
+            request.complete(.failure(ClientError("The request was discarded before it was sent")))
+        }
+        operationQueue.addOperation(operation)
+    }
+
+    private func executeCancellableRequest<Response: Decodable & Sendable>(
+        endpoint: Endpoint<Response>,
+        request: CancellableRequest<Response>,
+        remainingTokenRefreshes: Int
+    ) {
+        guard !request.isCancelled else { return }
+        encoder.encodeRequest(for: endpoint) { [weak self] requestResult in
+            let urlRequest: URLRequest
+            do {
+                urlRequest = try requestResult.get()
+            } catch {
+                log.error(error, subsystems: .httpRequests)
+                request.complete(.failure(error))
+                return
+            }
+
+            guard let self else {
+                request.complete(.failure(ClientError("APIClient was deallocated")))
+                return
+            }
+            let task = self.session.dataTask(with: urlRequest) { [decoder = self.decoder, session = self.session] data, response, error in
+                do {
+                    let decodedResponse: Response = try decoder.decodeRequestResponse(
+                        request: urlRequest,
+                        session: session,
+                        data: data,
+                        response: response,
+                        error: error
+                    )
+                    request.complete(.success(decodedResponse))
+                } catch {
+                    guard error is ClientError.ExpiredToken, remainingTokenRefreshes > 0, !request.isCancelled else {
+                        request.complete(.failure(error))
+                        return
+                    }
+                    // Whether this call refreshed the token or a refresh was already running,
+                    // the request is sent again once the operation queue resumes.
+                    self.refreshToken { [weak self] _ in
+                        guard let self else {
+                            request.complete(.failure(ClientError("APIClient was deallocated")))
+                            return
+                        }
+                        self.enqueueCancellableRequest(
+                            endpoint: endpoint,
+                            request: request,
+                            remainingTokenRefreshes: remainingTokenRefreshes - 1
+                        )
+                    }
+                }
+            }
+            if request.setTask(task) {
+                task.resume()
+            } else {
+                task.cancel()
+            }
         }
     }
 

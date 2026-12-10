@@ -207,6 +207,12 @@ extension ChatClient {
         ) -> RolesRepository = {
             RolesRepository(apiClient: $0)
         }
+
+        var unifiedSearchRepositoryBuilder: @Sendable (
+            _ apiClient: APIClient
+        ) -> UnifiedSearchRepository = {
+            UnifiedSearchRepository(apiClient: $0)
+        }
         
         var channelListUpdaterBuilder: @Sendable (
             _ database: DatabaseContainer,
