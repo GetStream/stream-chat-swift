@@ -33,45 +33,63 @@ public func DefaultChatChannelNamer(
     separator: String = ","
 ) -> (_ channel: ChatChannel, _ currentUserId: UserId?) -> String? {
     { channel, currentUserId in
-        if let channelName = channel.name, !channelName.isEmpty {
-            // If there's an assigned name and it's not empty, we use it
-            return channelName
-        } else if channel.isDirectMessageChannel {
-            // If this is a channel generated as DM
-            // we generate the name from users
-            let memberNames = channel.lastActiveMembers.filter { $0.id != currentUserId }.compactMap(\.name).sorted()
-            let prefixedMemberNames = memberNames.prefix(maxMemberNames)
-            let channelName: String
-            if prefixedMemberNames.isEmpty {
-                // This channel only has current user as member
-                if let currentUser = channel.lastActiveMembers.first(where: { $0.id == currentUserId }) {
-                    channelName = nameOrId(currentUser.name, currentUser.id)
-                } else {
-                    return nil
-                }
+        defaultChannelName(
+            name: channel.name,
+            isDirectMessageChannel: channel.isDirectMessageChannel,
+            members: channel.lastActiveMembers,
+            currentUserId: currentUserId,
+            maxMemberNames: maxMemberNames,
+            separator: separator
+        )
+    }
+}
+
+func defaultChannelName(
+    name: String?,
+    isDirectMessageChannel: Bool,
+    members: [ChatChannelMember],
+    currentUserId: UserId?,
+    maxMemberNames: Int = 2,
+    separator: String = ","
+) -> String? {
+    if let channelName = name, !channelName.isEmpty {
+        // If there's an assigned name and it's not empty, we use it
+        return channelName
+    } else if isDirectMessageChannel {
+        // If this is a channel generated as DM
+        // we generate the name from users
+        let memberNames = members.filter { $0.id != currentUserId }.compactMap(\.name).sorted()
+        let prefixedMemberNames = memberNames.prefix(maxMemberNames)
+        let channelName: String
+        if prefixedMemberNames.isEmpty {
+            // This channel only has current user as member
+            if let currentUser = members.first(where: { $0.id == currentUserId }) {
+                channelName = nameOrId(currentUser.name, currentUser.id)
             } else {
-                // This channel has exactly 2 members
-                // Name it as "Darth Maul and Darth Vader
-                if memberNames.count == 2 {
-                    channelName = "\(prefixedMemberNames.first!) \(L10n.Channel.Name.and) \(prefixedMemberNames.last!)"
-                    // This channel has more than 2 members
-                    // Name it as "Darth Maul, Darth Vader and <n> more"
-                } else {
-                    channelName = prefixedMemberNames
-                        .joined(separator: "\(separator) ")
-                        + (
-                            memberNames.count > maxMemberNames
-                                ? " \(L10n.Channel.Name.andXMore(memberNames.count - maxMemberNames))"
-                                : ""
-                        )
-                }
+                return nil
             }
-            return channelName
         } else {
-            // We don't have a valid name assigned, and this is not a DM channel
-            // makes sense to return `nil` because `channelId` could be confusing for our users.
-            return nil
+            // This channel has exactly 2 members
+            // Name it as "Darth Maul and Darth Vader
+            if memberNames.count == 2 {
+                channelName = "\(prefixedMemberNames.first!) \(L10n.Channel.Name.and) \(prefixedMemberNames.last!)"
+                // This channel has more than 2 members
+                // Name it as "Darth Maul, Darth Vader and <n> more"
+            } else {
+                channelName = prefixedMemberNames
+                    .joined(separator: "\(separator) ")
+                    + (
+                        memberNames.count > maxMemberNames
+                            ? " \(L10n.Channel.Name.andXMore(memberNames.count - maxMemberNames))"
+                            : ""
+                    )
+            }
         }
+        return channelName
+    } else {
+        // We don't have a valid name assigned, and this is not a DM channel
+        // makes sense to return `nil` because `channelId` could be confusing for our users.
+        return nil
     }
 }
 

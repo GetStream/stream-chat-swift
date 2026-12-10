@@ -28,7 +28,8 @@ extension MessageAttachmentPayload {
         StringCodingKey.thumbUrl.stringValue,
         StringCodingKey.title.stringValue,
         StringCodingKey.titleLink.stringValue,
-        StringCodingKey.type.stringValue
+        StringCodingKey.type.stringValue,
+        StringCodingKey.voiceTranscript.stringValue
     ]
 
     /// An attachment type derived from the raw payload.

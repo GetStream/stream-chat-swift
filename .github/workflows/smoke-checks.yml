@@ -71,7 +71,7 @@ jobs:
     - uses: ./.github/actions/ruby-cache
     - uses: ./.github/actions/xcode-cache
     - name: Build
-      run: bundle exec fastlane build_test_app_and_frameworks ${{ env.VERBOSE }}
+      run: bundle exec fastlane build_test_app_and_frameworks device:"${{ env.IOS_SIMULATOR_DEVICE }}" ${{ env.VERBOSE }}
       timeout-minutes: 60
     - name: Select E2E Tests
       if: ${{ fromJSON(needs.guard.outputs.checks).e2e }}
@@ -248,11 +248,22 @@ jobs:
       env:
         INSTALL_YEETD: true
         SKIP_SWIFT_BOOTSTRAP: true
+    # The automatic token is not allowed to open pull requests.
+    - name: Generate release bot token
+      id: app-token
+      if: ${{ github.event.inputs.record_snapshots == 'true' }}
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      with:
+        client-id: ${{ vars.IOS_RELEASE_BOT_CLIENT_ID }}
+        private-key: ${{ secrets.IOS_RELEASE_BOT_PRIVATE_KEY }}
+        permission-contents: read
+        permission-pull-requests: write
     - name: Run UI Tests (Debug)
       run: bundle exec fastlane test_ui device:"${{ env.IOS_SIMULATOR_DEVICE }}" skip_build:true record:"${{ github.event.inputs.record_snapshots }}" ${{ env.VERBOSE }}
       timeout-minutes: 120
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }} # to use github cli
+        GITHUB_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
     - name: Upload raw Xcode logs
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

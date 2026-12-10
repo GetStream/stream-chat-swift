@@ -291,6 +291,33 @@ final class ChatChannel_Tests: XCTestCase {
         XCTAssertEqual(channelWithoutCapability.canCastPollVote, false)
     }
 
+    func test_canTranscribeVoiceMessage() throws {
+        let channel = setupChannel(withCapabilities: [.transcribeVoiceMessage])
+        XCTAssertEqual(channel.canTranscribeVoiceMessage, true)
+
+        let channelWithoutCapability = setupChannel(withCapabilities: [])
+        XCTAssertEqual(channelWithoutCapability.canTranscribeVoiceMessage, false)
+    }
+
+    func test_canRequestVoiceTranscript_whenCapabilityAndUntranscribedVoiceRecording_returnsTrue() {
+        let channel = setupChannel(withCapabilities: [.transcribeVoiceMessage])
+
+        XCTAssertTrue(channel.canRequestVoiceTranscript(for: voiceMessage(transcript: nil)))
+    }
+
+    func test_canRequestVoiceTranscript_withoutCapability_returnsFalse() {
+        let channel = setupChannel(withCapabilities: [])
+
+        XCTAssertFalse(channel.canRequestVoiceTranscript(for: voiceMessage(transcript: nil)))
+    }
+
+    func test_canRequestVoiceTranscript_whenVoiceRecordingHasTranscript_returnsFalse() {
+        let channel = setupChannel(withCapabilities: [.transcribeVoiceMessage])
+        let message = voiceMessage(transcript: VoiceTranscript(status: .completed, text: "Hello"))
+
+        XCTAssertFalse(channel.canRequestVoiceTranscript(for: message))
+    }
+
     func test_canShareLocation() throws {
         let channel = setupChannel(withCapabilities: [.shareLocation])
         XCTAssertEqual(channel.canShareLocation, true)
@@ -836,6 +863,13 @@ final class ChatChannel_Tests: XCTestCase {
         .mock(
             cid: .unique,
             ownCapabilities: capabilities
+        )
+    }
+
+    private func voiceMessage(transcript: VoiceTranscript?) -> ChatMessage {
+        .mock(
+            type: .regular,
+            attachments: [ChatMessageVoiceRecordingAttachment.mock(id: .unique, voiceTranscript: transcript).asAnyAttachment]
         )
     }
 }

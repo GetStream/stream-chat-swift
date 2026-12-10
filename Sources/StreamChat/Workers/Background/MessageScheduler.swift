@@ -18,16 +18,17 @@ import Foundation
 ///
 /// Editing or rescheduling a message goes through the same phases, with the `pendingSync`, `syncing` and
 /// `syncingFailed` local states.
+///
+/// A message deleted locally gets the `deleting` local state and is left out of the lists. The scheduler deletes it on the
+/// server, and removes it locally once the server no longer has it. Without a connection it is deleted again once
+/// connected. When the server rejects the delete, the local state is changed to `deletingFailed`, and it is deleted
+/// again on the next connection.
 class MessageScheduler: Worker, @unchecked Sendable {
-    typealias Waiter = @Sendable (Result<ScheduledMessage?, Error>) -> Void
-
     @Atomic private var pendingIds: Set<String> = []
     @Atomic private var isProcessing = false
     @Atomic private var isWaitingForConnection = false
-    @Atomic private var waiters: [String: [Waiter]] = [:]
 
     private let observer: StateLayerDatabaseObserver<ListResult, String, ScheduledMessageDTO>
-    private let failedUploadsObserver: StateLayerDatabaseObserver<ListResult, FailedUpload, ScheduledMessageDTO>
     private let scheduledMessagesRepository: ScheduledMessagesRepository
     private let eventNotificationCenter: EventNotificationCenter
 
@@ -43,18 +44,6 @@ class MessageScheduler: Worker, @unchecked Sendable {
             itemCreator: { $0.id },
             itemReuseKeyPaths: nil
         )
-        failedUploadsObserver = StateLayerDatabaseObserver(
-            database: database,
-            fetchRequest: ScheduledMessageDTO.failedUploadsFetchRequest(),
-            itemCreator: { dto in
-                FailedUpload(
-                    scheduledMessageId: dto.id,
-                    attachmentId: dto.message?.attachments.first { $0.localState == .uploadingFailed }?.attachmentID,
-                    isMessageFailed: [.sendingFailed, .syncingFailed].contains(dto.message?.localMessageState)
-                )
-            },
-            itemReuseKeyPaths: nil
-        )
         self.scheduledMessagesRepository = scheduledMessagesRepository
         self.eventNotificationCenter = eventNotificationCenter
         super.init(database: database, apiClient: apiClient)
@@ -66,6 +55,7 @@ class MessageScheduler: Worker, @unchecked Sendable {
         guard state.isConnected else { return }
         database.write {
             $0.restartFailedUploadsOfPendingScheduledMessages()
+            $0.restartFailedScheduledMessageDeletes()
         }
         guard isWaitingForConnection else { return }
         isWaitingForConnection = false
@@ -76,17 +66,6 @@ class MessageScheduler: Worker, @unchecked Sendable {
     // MARK: - Private
 
     private func startObserving() {
-        // The scheduler never sends a message whose attachment failed to upload.
-        failedUploadsObserver.startObserving(waitForInitialFetch: false) { [weak self] failedUploads, _ in
-            for failedUpload in failedUploads {
-                guard let attachmentId = failedUpload.attachmentId else { continue }
-                // Without a connection, the message stays pending and its attachments are uploaded again once connected.
-                let error: Error = failedUpload.isMessageFailed
-                    ? ClientError.AttachmentUploading(id: attachmentId)
-                    : ClientError.ConnectionError()
-                self?.completeWaiters(of: failedUpload.scheduledMessageId, with: .failure(error))
-            }
-        }
         observer.startObserving(waitForInitialFetch: false) { [weak self] _, changes in
             self?.enqueue(changes.pendingIds)
         }
@@ -108,6 +87,8 @@ class MessageScheduler: Worker, @unchecked Sendable {
             guard !isProcessing, !isWaitingForConnection, let id = pendingIds.first else { return }
             isProcessing = true
             nextId = id
+            // Removed before the request, so a change made meanwhile, like a delete, is sent next.
+            _pendingIds.mutate { $0.remove(id) }
         }
         guard let id = nextId else { return }
 
@@ -115,42 +96,14 @@ class MessageScheduler: Worker, @unchecked Sendable {
             eventNotificationCenter.process($0)
         }) { [weak self] result in
             guard let self else { return }
-            switch result {
-            case let .success(message) where message?.status == .preparingToSchedule:
-                // Sending it now follows in another request once its changes are on the server.
-                break
-            case let .failure(error) where ClientError.isEphemeral(error: error):
+            if let error = result.error, ClientError.isEphemeral(error: error) {
                 isWaitingForConnection = true
                 log.debug("Message scheduler started waiting for connection")
-                // Nothing is sent until connected, so all the waiters fail like when they wait offline.
-                completeWaiters(of: nil, with: .failure(ClientError.ConnectionError()))
-                _pendingIds.mutate { $0.remove(id) }
-            case .success, .failure:
-                completeWaiters(of: id, with: result)
-                _pendingIds.mutate { $0.remove(id) }
             }
             isProcessing = false
             processNextMessage()
         }
     }
-
-    // Completes the waiters of a scheduled message, or all of them for `nil`.
-    private func completeWaiters(of id: String?, with result: Result<ScheduledMessage?, Error>) {
-        var completedWaiters: [Waiter] = []
-        _waiters.mutate { waiters in
-            completedWaiters = id.map { waiters.removeValue(forKey: $0) ?? [] } ?? waiters.values.flatMap { $0 }
-            if id == nil {
-                waiters = [:]
-            }
-        }
-        completedWaiters.forEach { $0(result) }
-    }
-}
-
-private struct FailedUpload {
-    let scheduledMessageId: String
-    let attachmentId: AttachmentId?
-    let isMessageFailed: Bool
 }
 
 private extension Array where Element == ListChange<String> {
@@ -162,43 +115,6 @@ private extension Array where Element == ListChange<String> {
             case .move, .remove:
                 return nil
             }
-        }
-    }
-}
-
-// MARK: - Waiting for the API Request
-
-extension MessageScheduler {
-    // Runs a local write of a scheduled message, then waits until the request which sends it to the server finishes.
-    // The write has to complete from the completion of the database write, which runs before the scheduler can send the
-    // message. Completes with the local message when the server no longer has it, for example after sending it right away.
-    func waitForAPIRequest(
-        afterLocalWrite write: (@escaping @Sendable (Result<ScheduledMessage, Error>) -> Void) -> Void,
-        completion: @escaping @Sendable (Result<ScheduledMessage, Error>) -> Void
-    ) {
-        write { [weak self] result in
-            guard let self, case let .success(localMessage) = result else {
-                completion(result)
-                return
-            }
-            var isOffline = false
-            _waiters.mutate { waiters in
-                isOffline = isWaitingForConnection
-                guard !isOffline else { return }
-                waiters[localMessage.id, default: []].append { completion($0.map { $0 ?? localMessage }) }
-            }
-            // The changes stay pending and are sent once connected.
-            if isOffline {
-                completion(.failure(ClientError.ConnectionError()))
-            }
-        }
-    }
-
-    func waitForAPIRequest(
-        afterLocalWrite write: (@escaping @Sendable (Result<ScheduledMessage, Error>) -> Void) -> Void
-    ) async throws -> ScheduledMessage {
-        try await withCheckedThrowingContinuation { continuation in
-            waitForAPIRequest(afterLocalWrite: write) { continuation.resume(with: $0) }
         }
     }
 }

@@ -195,121 +195,71 @@ final class MessageScheduler_Tests: XCTestCase {
         waitWhile { [self] in apiClient.request_endpoint == nil }
     }
 
-    // MARK: - Waiting for the API request
+    func test_scheduler_deletesOnTheServer_aMessageDeletedLocally() throws {
+        try saveOnServer(id: "scheduled-id")
+        apiClient.test_mockResponseResult(.success(deleteResponse(id: "scheduled-id")))
 
-    func test_waitForAPIRequest_completesWithTheScheduledMessageOfTheServer() throws {
-        apiClient.test_mockResponseResult(.success(sendResponse(id: "scheduled-id")))
+        _ = try waitFor { repository.delete(id: "scheduled-id", completion: $0) }
 
-        let result = try waitFor { scheduleWaitingForAPIRequest(id: "scheduled-id", completion: $0) }
-
-        XCTAssertEqual(try result.get().id, "scheduled-id")
-        XCTAssertNil(try result.get().failure)
+        wait(until: { [self] in
+            apiClient.request_endpoint?.path.value == EndpointPath.deleteScheduledMessage(id: "scheduled-id").value
+        })
+        wait(until: { [self] in !isStored("scheduled-id") })
     }
 
-    func test_waitForAPIRequest_whenTheRequestFails_completesWithItsError() throws {
-        let error = ClientError(with: APIError(code: 4, message: "Pick a time at least 1 minute from now", statusCode: 400))
-        apiClient.test_mockResponseResult(Result<SendMessageResponsePayload, Error>.failure(error))
-
-        let result = try waitFor { scheduleWaitingForAPIRequest(id: "scheduled-id", completion: $0) }
-
-        XCTAssertEqual((result.error as? ClientError)?.apiError?.message, "Pick a time at least 1 minute from now")
-    }
-
-    func test_waitForAPIRequest_whenTheLocalWriteFails_completesWithItsError() throws {
-        let result = try waitFor { completion in
-            scheduler.waitForAPIRequest(
-                afterLocalWrite: { [repository] in repository!.sendNow(id: "unknown-id", completion: $0) },
-                completion: completion
-            )
-        }
-
-        XCTAssertTrue(result.error is ClientError.ScheduledMessageDoesNotExist)
-        XCTAssertNil(apiClient.request_endpoint)
-    }
-
-    func test_waitForAPIRequest_afterAConnectionError_failsTheWaitersWithoutRequests() throws {
-        scheduleWaitingForAPIRequest(id: "first") { _ in }
-        wait(until: { [self] in apiClient.request_endpoint != nil })
-        let queuedCompleted = expectation(description: "queued completed")
-        nonisolated(unsafe) var queued: Result<ScheduledMessage, Error>?
-        scheduleWaitingForAPIRequest(id: "queued") {
-            queued = $0
-            queuedCompleted.fulfill()
-        }
-
+    func test_scheduler_withoutConnection_deletesAgainOnceConnected() throws {
+        try saveOnServer(id: "scheduled-id")
         let error = NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)
-        apiClient.test_simulateResponse(Result<SendMessageResponsePayload, Error>.failure(error))
-        wait(for: [queuedCompleted], timeout: defaultTimeout)
-        let later = try waitFor { scheduleWaitingForAPIRequest(id: "later", completion: $0) }
+        apiClient.test_mockResponseResult(Result<DeleteScheduledMessageResponse, Error>.failure(error))
 
-        XCTAssertTrue(queued?.error is ClientError.ConnectionError)
-        XCTAssertTrue(later.error is ClientError.ConnectionError)
-        XCTAssertEqual(apiClient.request_allRecordedCalls.count, 1)
-        XCTAssertEqual(localState(of: "later"), .pendingSend)
+        _ = try waitFor { repository.delete(id: "scheduled-id", completion: $0) }
+
+        wait(until: { [self] in apiClient.request_allRecordedCalls.count == 1 })
+        waitWhile { [self] in apiClient.request_allRecordedCalls.count == 1 }
+        XCTAssertEqual(localState(of: "scheduled-id"), .deleting)
+
+        apiClient.test_mockResponseResult(.success(deleteResponse(id: "scheduled-id")))
+        scheduler.didUpdateConnectionState(.connected(healthCheckInfo: .init(connectionId: .unique)))
+
+        wait(until: { [self] in apiClient.request_allRecordedCalls.count == 2 })
+        wait(until: { [self] in !isStored("scheduled-id") })
     }
 
-    func test_waitForAPIRequest_whenSendingNowAMessageWithFailedChanges_completesOnceItIsSentNow() throws {
-        try database.writeSynchronously { [cid, userId] session in
-            try session.saveScheduledMessage(payload: .dummy(id: "scheduled-id", cid: cid!, user: .dummy(userId: userId!)))
-            session.scheduledMessage(id: "scheduled-id")?.message?.localMessageState = .syncingFailed
+    func test_scheduler_whenTheDeleteFails_deletesAgainOnceConnected() throws {
+        try saveOnServer(id: "scheduled-id")
+        let error = ClientError(with: APIError(code: -1, message: "Internal error", statusCode: 500))
+        apiClient.test_mockResponseResult(Result<DeleteScheduledMessageResponse, Error>.failure(error))
+
+        _ = try waitFor { repository.delete(id: "scheduled-id", completion: $0) }
+
+        wait(until: { [self] in localState(of: "scheduled-id") == .deletingFailed })
+        waitWhile { [self] in apiClient.request_allRecordedCalls.count == 1 }
+
+        apiClient.test_mockResponseResult(.success(deleteResponse(id: "scheduled-id")))
+        scheduler.didUpdateConnectionState(.connected(healthCheckInfo: .init(connectionId: .unique)))
+
+        wait(until: { [self] in !isStored("scheduled-id") })
+    }
+
+    func test_scheduler_whenDeletedWhileSyncing_deletesItAfterTheSync() throws {
+        try saveOnServer(id: "scheduled-id")
+        apiClient.test_mockResponseResult(.success(deleteResponse(id: "scheduled-id")))
+        try database.writeSynchronously { session in
+            try session.updateScheduledMessage(id: "scheduled-id", content: nil, scheduledAt: Date().addingTimeInterval(7200))
         }
-        apiClient.test_mockResponseResult(.success(UpdateScheduledMessageResponse(
+        wait(until: { [self] in
+            apiClient.request_endpoint?.path.value == EndpointPath.updateScheduledMessage(id: "scheduled-id").value
+        })
+
+        _ = try waitFor { repository.delete(id: "scheduled-id", completion: $0) }
+        apiClient.test_simulateResponse(.success(UpdateScheduledMessageResponse(
             scheduledMessage: .dummy(id: "scheduled-id", cid: cid, user: .dummy(userId: userId))
         )))
-        apiClient.test_mockResponseResult(.success(SendScheduledMessageNowResponse(
-            scheduledMessage: .dummy(id: "scheduled-id", cid: cid, user: .dummy(userId: userId), status: .sending)
-        )))
 
-        let result = try waitFor { completion in
-            scheduler.waitForAPIRequest(
-                afterLocalWrite: { [repository] in repository!.sendNow(id: "scheduled-id", completion: $0) },
-                completion: completion
-            )
-        }
-
-        XCTAssertEqual(try result.get().status, .sending)
-        XCTAssertEqual(
-            apiClient.request_allRecordedCalls.map(\.endpoint.path.value),
-            [EndpointPath.updateScheduledMessage(id: "scheduled-id").value, EndpointPath.sendScheduledMessageNow(id: "scheduled-id").value]
-        )
-    }
-
-    func test_waitForAPIRequest_whenAnAttachmentFailsToUpload_failsWithoutARequest() throws {
-        let completed = expectation(description: "completed")
-        nonisolated(unsafe) var result: Result<ScheduledMessage, Error>?
-        scheduleWaitingForAPIRequest(id: "scheduled-id", attachments: [.mockFile]) {
-            result = $0
-            completed.fulfill()
-        }
-
-        try database.writeSynchronously { session in
-            let message = try XCTUnwrap(session.scheduledMessage(id: "scheduled-id")?.message)
-            message.attachments.forEach { $0.localState = .uploadingFailed }
-            message.localMessageState = .sendingFailed
-        }
-
-        wait(for: [completed], timeout: defaultTimeout)
-        XCTAssertTrue(result?.error is ClientError.AttachmentUploading)
-        XCTAssertNil(apiClient.request_endpoint)
-    }
-
-    func test_waitForAPIRequest_whenAnAttachmentFailsToUploadWithoutConnection_failsWithAConnectionError() throws {
-        let completed = expectation(description: "completed")
-        nonisolated(unsafe) var result: Result<ScheduledMessage, Error>?
-        scheduleWaitingForAPIRequest(id: "scheduled-id", attachments: [.mockFile]) {
-            result = $0
-            completed.fulfill()
-        }
-
-        try database.writeSynchronously { session in
-            let message = try XCTUnwrap(session.scheduledMessage(id: "scheduled-id")?.message)
-            message.attachments.forEach { $0.localState = .uploadingFailed }
-        }
-
-        wait(for: [completed], timeout: defaultTimeout)
-        XCTAssertTrue(result?.error is ClientError.ConnectionError, "\(String(describing: result?.error))")
-        XCTAssertEqual(localState(of: "scheduled-id"), .pendingSend)
-        XCTAssertNil(apiClient.request_endpoint)
+        wait(until: { [self] in
+            apiClient.request_endpoint?.path.value == EndpointPath.deleteScheduledMessage(id: "scheduled-id").value
+        })
+        wait(until: { [self] in !isStored("scheduled-id") })
     }
 
     func test_scheduler_whenCreated_doesNotWaitForTheDatabase() throws {
@@ -330,6 +280,16 @@ final class MessageScheduler_Tests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    private func saveOnServer(id: String) throws {
+        try database.writeSynchronously { [cid, userId] session in
+            try session.saveScheduledMessage(payload: .dummy(id: id, cid: cid!, user: .dummy(userId: userId!)))
+        }
+    }
+
+    private func deleteResponse(id: String) -> DeleteScheduledMessageResponse {
+        DeleteScheduledMessageResponse(scheduledMessage: .dummy(id: id, cid: cid, status: .canceled))
+    }
 
     private func makeScheduler() -> MessageScheduler {
         MessageScheduler(
@@ -355,23 +315,8 @@ final class MessageScheduler_Tests: XCTestCase {
         }
     }
 
-    private func scheduleWaitingForAPIRequest(
-        id: String,
-        attachments: [AnyAttachmentPayload] = [],
-        completion: @escaping @Sendable (Result<ScheduledMessage, Error>) -> Void
-    ) {
-        scheduler.waitForAPIRequest(
-            afterLocalWrite: { [repository, cid] in
-                repository!.schedule(
-                    id: id,
-                    cid: cid!,
-                    content: .dummy(attachments: attachments),
-                    scheduledAt: Date().addingTimeInterval(3600),
-                    completion: $0
-                )
-            },
-            completion: completion
-        )
+    private func isStored(_ id: String) -> Bool {
+        (try? database.readSynchronously { $0.scheduledMessage(id: id) != nil }) ?? true
     }
 
     private func localState(of id: String) -> LocalMessageState? {

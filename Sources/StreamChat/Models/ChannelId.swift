@@ -55,6 +55,10 @@ public extension ChannelId {
     }
 }
 
+extension ChannelId {
+    var isDirectMessageChannel: Bool { id.hasPrefix("!members") }
+}
+
 extension ChannelId: Codable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()

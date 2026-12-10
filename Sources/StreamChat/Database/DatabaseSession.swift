@@ -648,15 +648,6 @@ protocol ScheduledMessageDatabaseSession {
         scheduledAt: Date?
     ) throws -> ScheduledMessageDTO
 
-    /// Throws the error saving the scheduled message would throw, with no changes. `nil` values are not checked.
-    func validateScheduledMessage(
-        cid: ChannelId?,
-        text: String?,
-        quotedMessageId: MessageId?,
-        scheduledAt: Date?,
-        editing id: String?
-    ) throws
-
     func scheduledMessagesUsage(cid: ChannelId) throws -> ScheduledMessagesUsage
 
     /// Creates or updates a scheduled message with the provided payload.
@@ -684,6 +675,9 @@ protocol ScheduledMessageDatabaseSession {
     /// Uploads again the attachments of the scheduled messages whose upload failed without a connection. The messages
     /// stay pending meanwhile, and are sent once their attachments are uploaded.
     func restartFailedUploadsOfPendingScheduledMessages()
+
+    /// Deletes again on the server the scheduled messages whose delete the server rejected.
+    func restartFailedScheduledMessageDeletes()
 }
 
 protocol PollDatabaseSession {

@@ -900,6 +900,25 @@ public class ChatMessageController: DataController, DelegateCallable, DataStoreP
         }
     }
 
+    /// Requests a transcript of the voice recordings of the message.
+    ///
+    /// Transcription runs in the background. Until it finishes, the voice recordings without a transcript have
+    /// a `.pending` ``VoiceTranscript``, and the transcript is delivered with the message update.
+    /// Recordings that already have a transcript are not transcribed again. When every voice recording of the
+    /// message already has one, no request is sent and it fails with ``ClientError/MessageAlreadyTranscribed``.
+    ///
+    /// The current user needs the ``ChannelCapability/transcribeVoiceMessage`` capability.
+    ///
+    /// - Parameter completion: The completion. Will be called on a **callbackQueue** when the request is finished.
+    ///                         If the request fails, the completion is called with the error.
+    public func transcribe(completion: (@MainActor (Error?) -> Void)? = nil) {
+        messageUpdater.transcribe(messageId: messageId) { error in
+            self.callback {
+                completion?(error)
+            }
+        }
+    }
+
     /// Marks the thread read if this message is the root of a thread.
     public func markThreadRead(completion: (@MainActor (Error?) -> Void)? = nil) {
         messageUpdater.markThreadRead(cid: cid, threadId: messageId) { error in
@@ -1153,8 +1172,9 @@ public class ChatMessageController: DataController, DelegateCallable, DataStoreP
     ///   - scheduledAt: When to send the reply, at most 120 days from now. The server rounds it up to the next whole minute,
     ///   at least 1 minute from now. A date in the past sends the reply right away.
     ///   - extraData: Additional extra data of the reply.
-    ///   - completion: Called when the server answers, with the scheduled message or an error. The reply is saved
-    ///   locally first and stays saved when the request fails, see `ScheduledMessage.status`.
+    ///   - completion: Called when the reply is saved locally, with the scheduled message or an error saving it locally. It
+    ///   is sent to the server once its attachments are uploaded. The server answers later, on the scheduled message: a
+    ///   rejection sets `ScheduledMessage.status` to `.failed`, and `ScheduledMessage.failure` says why.
     public func scheduleReply(
         messageId: MessageId? = nil,
         text: String,
@@ -1187,35 +1207,22 @@ public class ChatMessageController: DataController, DelegateCallable, DataStoreP
             skipPush: skipPush,
             extraData: extraData
         )
-        do {
-            let messageScheduler = try client.backgroundWorker(of: MessageScheduler.self)
-            messageScheduler.waitForAPIRequest(
-                afterLocalWrite: {
-                    client.scheduledMessagesRepository.schedule(
-                        id: messageId ?? .newUniqueId,
-                        cid: cid,
-                        content: content,
-                        scheduledAt: scheduledAt,
-                        completion: $0
-                    )
-                },
-                completion: { result in
-                    self.callback { completion?(result) }
-                }
-            )
-        } catch {
-            callback { completion?(.failure(error)) }
+        client.scheduledMessagesRepository.schedule(
+            id: messageId ?? .newUniqueId,
+            cid: cid,
+            content: content,
+            scheduledAt: scheduledAt
+        ) { result in
+            self.callback { completion?(result) }
         }
     }
 
     /// Updates the content of a scheduled reply to the message, and optionally when it is sent.
     ///
+    /// A failed scheduled reply can not be changed: delete it and schedule a new one.
+    ///
     /// - Important: The update replaces the content of the reply, so content that is left out is cleared. The reply
     /// keeps its `skipPush`.
-    ///
-    /// - Important: A reply the server failed to send can't be changed, so it is scheduled again as a new message
-    /// with a new id, which the completion returns. The failed one is deleted. This needs a new `scheduledAt`. Without
-    /// one, the update fails.
     ///
     /// - Parameters:
     ///   - id: The id of the scheduled message.
@@ -1232,10 +1239,8 @@ public class ChatMessageController: DataController, DelegateCallable, DataStoreP
     ///   - scheduledAt: When to send the reply, not in the past. The server rounds it up to the next whole minute.
     ///   `nil` keeps the current date.
     ///   - extraData: The new extra data of the reply.
-    ///   - completion: Called when the server answers, with the scheduled message or an error. The changes are saved
-    ///   locally first and stay saved when the request fails, see `ScheduledMessage.status`.
-    ///   The error is `ClientError.ScheduledMessageAlreadySent` or `ClientError.ScheduledMessageDoesNotExist` when the
-    ///   server already sent the message or no longer has it, which also removes it locally.
+    ///   - completion: Called when the reply is updated locally, with the scheduled message or an error. The changes are
+    ///   sent to the server once its attachments are uploaded, see `ScheduledMessage.status`.
     public func updateScheduledReply(
         id: String,
         text: String,
@@ -1266,16 +1271,8 @@ public class ChatMessageController: DataController, DelegateCallable, DataStoreP
             isSilent: silent,
             extraData: extraData
         )
-        do {
-            let messageScheduler = try client.backgroundWorker(of: MessageScheduler.self)
-            messageScheduler.waitForAPIRequest(
-                afterLocalWrite: { client.scheduledMessagesRepository.update(id: id, content: content, scheduledAt: scheduledAt, completion: $0) },
-                completion: { result in
-                    self.callback { completion?(result) }
-                }
-            )
-        } catch {
-            callback { completion?(.failure(error)) }
+        client.scheduledMessagesRepository.update(id: id, content: content, scheduledAt: scheduledAt) { result in
+            self.callback { completion?(result) }
         }
     }
 }
@@ -1429,6 +1426,12 @@ public extension ClientError {
     final class MessageLiveLocationAlreadyStopped: ClientError, @unchecked Sendable {
         override public var localizedDescription: String {
             "The live location sharing has already been stopped."
+        }
+    }
+
+    final class MessageAlreadyTranscribed: ClientError, @unchecked Sendable {
+        override public var localizedDescription: String {
+            "Every voice recording of the message already has a transcript."
         }
     }
 }

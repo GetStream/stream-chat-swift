@@ -76,6 +76,7 @@ enum EndpointPath: Codable {
     case showChannel(type: String, id: String)
     case stopWatchingChannel(type: String, id: String)
     case sync
+    case transcribeMessage(id: String)
     case translateMessage(id: String)
     case truncateChannel(type: String, id: String)
     case unban
@@ -249,6 +250,8 @@ enum EndpointPath: Codable {
             return "/api/v2/chat/channels/\(APIHelper.escapedPathItem(type))/\(APIHelper.escapedPathItem(id))/stop-watching"
         case .sync:
             return "/api/v2/chat/sync"
+        case let .transcribeMessage(id: id):
+            return "/api/v2/chat/messages/\(APIHelper.escapedPathItem(id))/transcribe"
         case let .translateMessage(id: id):
             return "/api/v2/chat/messages/\(APIHelper.escapedPathItem(id))/translate"
         case let .truncateChannel(type: type, id: id):
@@ -1402,6 +1405,16 @@ extension Endpoint {
             ]),
             requiresConnectionId: requiresConnectionId,
             body: syncRequest
+        )
+    }
+
+    static func transcribeMessage(id: String, requiresConnectionId: Bool = false) -> Endpoint<EmptyResponse> {
+        return .init(
+            path: .transcribeMessage(id: id),
+            method: .post,
+            queryItems: nil,
+            requiresConnectionId: requiresConnectionId,
+            body: nil
         )
     }
 

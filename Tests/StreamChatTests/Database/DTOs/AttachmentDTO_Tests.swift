@@ -52,6 +52,114 @@ final class AttachmentDTO_Tests: XCTestCase {
         XCTAssertEqual(imageAttachmentModel.payload, imagePayload)
     }
 
+    func test_voiceRecordingWithTranscript_isStoredAndLoadedFromDB_andTranscriptIsNotSentBack() throws {
+        let cid: ChannelId = .unique
+        let messageId: MessageId = .unique
+        let attachment: MessageAttachmentPayload = .voiceRecording(
+            voiceTranscript: AttachmentTranscriptResponse(
+                languages: [TranscriptLanguageResponse(code: "en")],
+                status: "completed",
+                text: "Running late"
+            )
+        )
+        let attachmentId = AttachmentId(cid: cid, messageId: messageId, index: 0)
+
+        try database.createChannel(cid: cid, withMessages: false)
+        try database.createMessage(id: messageId, cid: cid)
+        try database.writeSynchronously { session in
+            try session.saveAttachment(payload: attachment, id: attachmentId)
+        }
+
+        let loadedAttachment = try XCTUnwrap(database.viewContext.attachment(id: attachmentId))
+        let voiceRecording = try XCTUnwrap(
+            loadedAttachment
+                .asAnyModel()?
+                .attachment(payloadType: VoiceRecordingAttachmentPayload.self)
+        )
+        XCTAssertEqual(
+            voiceRecording.payload.voiceTranscript,
+            VoiceTranscript(status: .completed, text: "Running late", languages: [.init(code: "en")])
+        )
+
+        let requestPayload = try XCTUnwrap(loadedAttachment.asRequestPayload())
+        XCTAssertNil(requestPayload.voiceTranscript)
+        XCTAssertNil(requestPayload.custom["voice_transcript"])
+        XCTAssertEqual(requestPayload.assetUrl, attachment.assetUrl)
+    }
+
+    // MARK: - Local Voice Transcript Status
+
+    func test_localVoiceTranscriptStatus_isShownAsTheTranscript_andIsNotSentBack() throws {
+        let attachmentId = try saveVoiceRecording(.voiceRecording())
+
+        try database.writeSynchronously { session in
+            session.attachment(id: attachmentId)?.localVoiceTranscriptStatus = .pending
+        }
+
+        let loadedAttachment = try XCTUnwrap(database.viewContext.attachment(id: attachmentId))
+        XCTAssertEqual(loadedAttachment.localVoiceTranscriptStatus, .pending)
+        XCTAssertEqual(try voiceTranscript(attachmentId), VoiceTranscript(status: .pending))
+        let requestPayload = try XCTUnwrap(loadedAttachment.asRequestPayload())
+        XCTAssertNil(requestPayload.voiceTranscript)
+        XCTAssertNil(requestPayload.custom["voice_transcript"])
+    }
+
+    func test_saveAttachment_withoutTranscript_keepsTheLocalVoiceTranscriptStatus() throws {
+        let attachment: MessageAttachmentPayload = .voiceRecording()
+        let attachmentId = try saveVoiceRecording(attachment)
+        try database.writeSynchronously { session in
+            session.attachment(id: attachmentId)?.localVoiceTranscriptStatus = .pending
+        }
+
+        try database.writeSynchronously { session in
+            try session.saveAttachment(payload: attachment, id: attachmentId)
+        }
+
+        XCTAssertEqual(database.viewContext.attachment(id: attachmentId)?.localVoiceTranscriptStatus, .pending)
+        XCTAssertEqual(try voiceTranscript(attachmentId), VoiceTranscript(status: .pending))
+    }
+
+    func test_saveAttachment_withTranscript_clearsTheLocalVoiceTranscriptStatus() throws {
+        let attachmentId = try saveVoiceRecording(.voiceRecording())
+        try database.writeSynchronously { session in
+            session.attachment(id: attachmentId)?.localVoiceTranscriptStatus = .pending
+        }
+
+        try database.writeSynchronously { session in
+            try session.saveAttachment(
+                payload: .voiceRecording(voiceTranscript: AttachmentTranscriptResponse(status: "completed", text: "Running late")),
+                id: attachmentId
+            )
+        }
+
+        XCTAssertNil(database.viewContext.attachment(id: attachmentId)?.localVoiceTranscriptStatus)
+        XCTAssertEqual(try voiceTranscript(attachmentId), VoiceTranscript(status: .completed, text: "Running late"))
+    }
+
+    func test_localVoiceTranscriptStatus_whenTheServerSentATranscript_showsTheServerTranscript() throws {
+        let attachmentId = try saveVoiceRecording(
+            .voiceRecording(voiceTranscript: AttachmentTranscriptResponse(error: "too_large", status: "failed"))
+        )
+
+        try database.writeSynchronously { session in
+            session.attachment(id: attachmentId)?.localVoiceTranscriptStatus = .pending
+        }
+
+        XCTAssertEqual(try voiceTranscript(attachmentId), VoiceTranscript(status: .failed, failureReason: .tooLarge))
+    }
+
+    func test_resetEphemeralValues_clearsTheLocalVoiceTranscriptStatus() throws {
+        let attachmentId = try saveVoiceRecording(.voiceRecording())
+        try database.writeSynchronously { session in
+            session.attachment(id: attachmentId)?.localVoiceTranscriptStatus = .pending
+        }
+
+        database.resetEphemeralValues()
+
+        XCTAssertNil(database.viewContext.attachment(id: attachmentId)?.localVoiceTranscriptStatus)
+        XCTAssertNil(try voiceTranscript(attachmentId))
+    }
+
     func test_giphyAttachmentWithActionsPayload_isStoredAndLoadedFromDB() throws {
         let cid: ChannelId = .unique
         let messageId: MessageId = .unique
@@ -322,5 +430,27 @@ final class AttachmentDTO_Tests: XCTestCase {
 
         // Assert: Members should be updated
         XCTAssertNotNil(receivedChange)
+    }
+
+    // MARK: - Helpers
+
+    private func saveVoiceRecording(_ attachment: MessageAttachmentPayload) throws -> AttachmentId {
+        let cid: ChannelId = .unique
+        let messageId: MessageId = .unique
+        let attachmentId = AttachmentId(cid: cid, messageId: messageId, index: 0)
+        try database.createChannel(cid: cid, withMessages: false)
+        try database.createMessage(id: messageId, cid: cid)
+        try database.writeSynchronously { session in
+            try session.saveAttachment(payload: attachment, id: attachmentId)
+        }
+        return attachmentId
+    }
+
+    private func voiceTranscript(_ attachmentId: AttachmentId) throws -> VoiceTranscript? {
+        let attachment = try XCTUnwrap(database.viewContext.attachment(id: attachmentId))
+        let voiceRecording = try XCTUnwrap(
+            attachment.asAnyModel()?.attachment(payloadType: VoiceRecordingAttachmentPayload.self)
+        )
+        return voiceRecording.payload.voiceTranscript
     }
 }

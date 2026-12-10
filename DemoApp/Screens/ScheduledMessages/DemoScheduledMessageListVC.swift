@@ -57,13 +57,9 @@ final class DemoScheduledMessageListVC: UIHostingController<DemoScheduledMessage
         presentUserOptionsAlert(onLogout: onLogout, onDisconnect: onDisconnect, client: client)
     }
 
-    // Channels without a name, like direct messages, are named after their members when they are in the local database.
     private func channelName(for message: ScheduledMessage) -> String {
-        let localChannel = client.channelController(for: message.cid).channel
-        let localName = localChannel.flatMap {
-            appearance.formatters.channelName.format(channel: $0, forCurrentUserId: client.currentUserId)
-        }
-        return localName ?? message.channel.name ?? message.cid.id
+        appearance.formatters.channelName.format(channel: message.channel, forCurrentUserId: client.currentUserId)
+            ?? message.cid.id
     }
 
     private func openConversation(editing message: ScheduledMessage) {
