@@ -2445,6 +2445,7 @@ final class MessageController_Tests: XCTestCase {
     func test_addMark_callsUpdater_withCorrectValues() {
         controller.addMark(.played)
 
+        XCTAssertEqual(env.messageUpdater.addMark_cid, controller.cid)
         XCTAssertEqual(env.messageUpdater.addMark_messageId, controller.messageId)
         XCTAssertEqual(env.messageUpdater.addMark_type, .played)
     }
@@ -2470,6 +2471,42 @@ final class MessageController_Tests: XCTestCase {
         }
 
         env.messageUpdater.addMark_completion?(nil)
+
+        wait(for: [exp], timeout: defaultTimeout)
+    }
+
+    func test_loadMarks_callsUpdater_withCorrectValues() {
+        controller.loadMarks(type: .played, limit: 50, next: "cursor") { _ in }
+
+        XCTAssertEqual(env.messageUpdater.loadMarks_messageId, controller.messageId)
+        XCTAssertEqual(env.messageUpdater.loadMarks_type, .played)
+        XCTAssertEqual(env.messageUpdater.loadMarks_limit, 50)
+        XCTAssertEqual(env.messageUpdater.loadMarks_next, "cursor")
+    }
+
+    func test_loadMarks_whenSuccess_returnsPage() {
+        let exp = expectation(description: "load marks completion")
+        let mark = MessageMark(type: .played, messageId: controller.messageId, userId: .unique, createdAt: .unique)
+        controller.loadMarks { result in
+            XCTAssertEqual(try? result.get().marks, [mark])
+            XCTAssertEqual(try? result.get().next, "next")
+            exp.fulfill()
+        }
+
+        env.messageUpdater.loadMarks_completion?(.success(MessageMarkPage(marks: [mark], next: "next")))
+
+        wait(for: [exp], timeout: defaultTimeout)
+    }
+
+    func test_loadMarks_propagatesError() {
+        let exp = expectation(description: "load marks completion")
+        let updaterError = TestError()
+        controller.loadMarks { result in
+            XCTAssertEqual(result.error as? TestError, updaterError)
+            exp.fulfill()
+        }
+
+        env.messageUpdater.loadMarks_completion?(.failure(updaterError))
 
         wait(for: [exp], timeout: defaultTimeout)
     }

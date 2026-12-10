@@ -137,9 +137,17 @@ final class MessageUpdater_Mock: MessageUpdater, @unchecked Sendable {
     @Atomic var translate_completion_result: Result<ChatMessage, Error>?
 
     @Atomic var addMark_type: MessageMarkType?
+    @Atomic var addMark_cid: ChannelId?
     @Atomic var addMark_messageId: MessageId?
     @Atomic var addMark_completion: ((Error?) -> Void)?
     @Atomic var addMark_completion_result: Result<Void, Error>?
+
+    @Atomic var loadMarks_messageId: MessageId?
+    @Atomic var loadMarks_type: MessageMarkType?
+    @Atomic var loadMarks_limit: Int?
+    @Atomic var loadMarks_next: String?
+    @Atomic var loadMarks_completion: ((Result<MessageMarkPage, Error>) -> Void)?
+    @Atomic var loadMarks_result: Result<MessageMarkPage, Error>?
     @Atomic var transcribe_messageId: MessageId?
     @Atomic var transcribe_completion: ((Error?) -> Void)?
     @Atomic var transcribe_completion_result: Result<Void, Error>?
@@ -285,9 +293,17 @@ final class MessageUpdater_Mock: MessageUpdater, @unchecked Sendable {
         translate_completion_result = nil
 
         addMark_type = nil
+        addMark_cid = nil
         addMark_messageId = nil
         addMark_completion = nil
         addMark_completion_result = nil
+
+        loadMarks_messageId = nil
+        loadMarks_type = nil
+        loadMarks_limit = nil
+        loadMarks_next = nil
+        loadMarks_completion = nil
+        loadMarks_result = nil
         transcribe_messageId = nil
         transcribe_completion = nil
         transcribe_completion_result = nil
@@ -609,13 +625,32 @@ final class MessageUpdater_Mock: MessageUpdater, @unchecked Sendable {
 
     override func addMark(
         _ type: MessageMarkType,
+        cid: ChannelId,
         messageId: MessageId,
         completion: ((Error?) -> Void)? = nil
     ) {
         addMark_type = type
+        addMark_cid = cid
         addMark_messageId = messageId
         addMark_completion = completion
         addMark_completion_result?.invoke(with: completion)
+    }
+
+    override func loadMarks(
+        messageId: MessageId,
+        type: MessageMarkType?,
+        limit: Int?,
+        next: String?,
+        completion: @escaping (Result<MessageMarkPage, Error>) -> Void
+    ) {
+        loadMarks_messageId = messageId
+        loadMarks_type = type
+        loadMarks_limit = limit
+        loadMarks_next = next
+        loadMarks_completion = completion
+        if let loadMarks_result {
+            completion(loadMarks_result)
+        }
     }
 
     override func transcribe(messageId: MessageId, completion: ((Error?) -> Void)? = nil) {

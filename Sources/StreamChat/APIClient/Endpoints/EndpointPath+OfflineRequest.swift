@@ -68,6 +68,7 @@ extension EndpointPath {
              .queryChannels,
              .queryDrafts,
              .queryMembers,
+             .queryMessageMarks,
              .queryPollVotes,
              .queryReactions,
              .queryReminders,

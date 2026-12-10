@@ -44,17 +44,37 @@ public struct MessageMark: Hashable, Sendable {
     public let userId: UserId
     /// The date when the user marked the message.
     public let createdAt: Date
+    /// The user who marked the message.
+    ///
+    /// Only the marks loaded with ``ChatMessageController/loadMarks(type:limit:next:completion:)`` or
+    /// ``Chat/loadMarks(for:type:limit:next:)`` have it.
+    public let user: ChatUser?
 
     public init(
         type: MessageMarkType,
         messageId: MessageId,
         userId: UserId,
-        createdAt: Date
+        createdAt: Date,
+        user: ChatUser? = nil
     ) {
         self.type = type
         self.messageId = messageId
         self.userId = userId
         self.createdAt = createdAt
+        self.user = user
+    }
+}
+
+/// A page of the marks other users put on a message, newest first.
+public struct MessageMarkPage: Sendable {
+    /// The marks of the page, newest first, with the users who made them.
+    public let marks: [MessageMark]
+    /// The cursor of the next page, or `nil` on the last page.
+    public let next: String?
+
+    public init(marks: [MessageMark], next: String?) {
+        self.marks = marks
+        self.next = next
     }
 }
 
@@ -80,6 +100,23 @@ extension MessageMarkGroup {
 extension MessageMarkResponse {
     func asModel() -> MessageMark {
         MessageMark(type: MessageMarkType(rawValue: type), messageId: messageId, userId: userId, createdAt: createdAt)
+    }
+}
+
+extension QueryMessageMarksResponse {
+    func asModel() -> MessageMarkPage {
+        MessageMarkPage(
+            marks: marks.map {
+                MessageMark(
+                    type: MessageMarkType(rawValue: $0.type),
+                    messageId: $0.messageId,
+                    userId: $0.userId,
+                    createdAt: $0.createdAt,
+                    user: $0.user.asModel()
+                )
+            },
+            next: next
+        )
     }
 }
 

@@ -1073,8 +1073,49 @@ class MessageUpdater: Worker, @unchecked Sendable {
 
     func addMark(
         _ type: MessageMarkType,
+        cid: ChannelId,
         messageId: MessageId,
         completion: (@Sendable (Error?) -> Void)? = nil
+    ) {
+        database.read { session in
+            Self.shouldSendMark(type, cid: cid, messageId: messageId, session: session)
+        } completion: { result in
+            guard (try? result.get()) ?? true else {
+                completion?(nil)
+                return
+            }
+            self.sendMark(type, messageId: messageId, completion: completion)
+        }
+    }
+
+    // The server refuses a type the channel type doesn't list and a user without the capability, and ignores
+    // a mark on the current user's own message or a repeated one. Without the channel or the message stored,
+    // there is nothing to check, so the server decides.
+    private static func shouldSendMark(
+        _ type: MessageMarkType,
+        cid: ChannelId,
+        messageId: MessageId,
+        session: DatabaseSession
+    ) -> Bool {
+        if let channel = session.channel(cid: cid) {
+            guard
+                channel.config.markTypes?.contains(type.rawValue) == true,
+                channel.ownCapabilities.contains(ChannelCapability.sendMessageMark.rawValue)
+            else { return false }
+        }
+        if let currentUserId = session.currentUser?.user.id, let message = session.message(id: messageId) {
+            guard
+                message.user.id != currentUserId,
+                !message.decodedOwnMarks().contains(where: { $0.type == type.rawValue })
+            else { return false }
+        }
+        return true
+    }
+
+    private func sendMark(
+        _ type: MessageMarkType,
+        messageId: MessageId,
+        completion: (@Sendable (Error?) -> Void)?
     ) {
         let endpoint: Endpoint<CreateMessageMarkResponse> = .createMessageMark(
             id: messageId,
@@ -1097,6 +1138,23 @@ class MessageUpdater: Worker, @unchecked Sendable {
             case let .failure(error):
                 completion?(error)
             }
+        }
+    }
+
+    func loadMarks(
+        messageId: MessageId,
+        type: MessageMarkType?,
+        limit: Int?,
+        next: String?,
+        completion: @escaping @Sendable (Result<MessageMarkPage, Error>) -> Void
+    ) {
+        let request = QueryMessageMarksRequest(
+            filter: type.map { QueryMessageMarksFilter(type: $0.rawValue) },
+            limit: limit,
+            next: next
+        )
+        apiClient.request(endpoint: .queryMessageMarks(id: messageId, queryMessageMarksRequest: request)) { result in
+            completion(result.map { $0.asModel() })
         }
     }
 
@@ -1559,10 +1617,23 @@ extension MessageUpdater {
         }
     }
 
-    func addMark(_ type: MessageMarkType, messageId: MessageId) async throws {
+    func addMark(_ type: MessageMarkType, cid: ChannelId, messageId: MessageId) async throws {
         try await withCheckedThrowingContinuation { continuation in
-            addMark(type, messageId: messageId) { error in
+            addMark(type, cid: cid, messageId: messageId) { error in
                 continuation.resume(with: error)
+            }
+        }
+    }
+
+    func loadMarks(
+        messageId: MessageId,
+        type: MessageMarkType?,
+        limit: Int?,
+        next: String?
+    ) async throws -> MessageMarkPage {
+        try await withCheckedThrowingContinuation { continuation in
+            loadMarks(messageId: messageId, type: type, limit: limit, next: next) { result in
+                continuation.resume(with: result)
             }
         }
     }

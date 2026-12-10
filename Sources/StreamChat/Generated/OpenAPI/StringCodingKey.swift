@@ -196,6 +196,7 @@ extension StringCodingKey {
     static let longitude: StringCodingKey = "longitude"
     static let mark: StringCodingKey = "mark"
     static let markGroups: StringCodingKey = "mark_groups"
+    static let marks: StringCodingKey = "marks"
     static let maxVotesAllowed: StringCodingKey = "max_votes_allowed"
     static let me: StringCodingKey = "me"
     static let member: StringCodingKey = "member"
