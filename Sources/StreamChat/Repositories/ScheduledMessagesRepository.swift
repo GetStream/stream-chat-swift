@@ -316,8 +316,13 @@ final class ScheduledMessagesRepository: @unchecked Sendable {
             return
         }
         database.write(converting: { session -> ScheduledMessage? in
-            session.scheduledMessage(id: id)?.isPendingSendNow = false
-            return try session.saveScheduledMessage(payload: payload).asModel()
+            let dto = try session.saveScheduledMessage(payload: payload)
+            // The server queues it and tells nothing until it is sent.
+            if ScheduledMessageServerStatus(rawValue: dto.status) == .scheduled {
+                dto.status = ScheduledMessageServerStatus.sending.rawValue
+            }
+            dto.isPendingSendNow = false
+            return try dto.asModel()
         }, completion: completion)
     }
 

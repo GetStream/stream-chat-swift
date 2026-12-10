@@ -1290,6 +1290,57 @@ final class ScheduledMessagesRepository_Tests: XCTestCase {
         XCTAssertEqual(apiClient.request_endpoint, AnyEndpoint(expectedSendNow))
     }
 
+    func test_sendPendingChanges_whenSentNow_keepsTheDateAndStaysSendingUntilSent() throws {
+        try saveOnServer(id: "scheduled-id")
+        let scheduledAt = try XCTUnwrap(storedMessage(id: "scheduled-id")?.scheduledAt)
+        _ = try waitFor { repository.sendNow(id: "scheduled-id", completion: $0) }
+        // The server moves the date to now and reports it scheduled until it starts sending.
+        apiClient.test_mockResponseResult(.success(sendNowResponse(id: "scheduled-id", status: .scheduled, scheduledAt: Date())))
+
+        let result = try waitFor { repository.sendPendingChanges(id: "scheduled-id", completion: $0) }
+
+        XCTAssertEqual(try result.get()?.status, .sending)
+        XCTAssertEqual(try result.get()?.scheduledAt, scheduledAt)
+        XCTAssertEqual(try storedMessage(id: "scheduled-id")?.status, .sending)
+        XCTAssertEqual(try storedMessage(id: "scheduled-id")?.scheduledAt, scheduledAt)
+    }
+
+    func test_saveScheduledMessage_whileSendingNow_keepsTheDate() throws {
+        try saveOnServer(id: "scheduled-id")
+        let scheduledAt = try XCTUnwrap(storedMessage(id: "scheduled-id")?.scheduledAt)
+        _ = try waitFor { repository.sendNow(id: "scheduled-id", completion: $0) }
+        let movedToNow = ScheduledMessageResponse.dummy(id: "scheduled-id", cid: cid, user: .dummy(userId: userId), scheduledAt: Date())
+
+        // The event of the server can come before the response.
+        try database.writeSynchronously { _ = try $0.saveScheduledMessage(payload: movedToNow) }
+        XCTAssertEqual(try storedMessage(id: "scheduled-id")?.scheduledAt, scheduledAt)
+
+        apiClient.test_mockResponseResult(.success(sendNowResponse(id: "scheduled-id", status: .scheduled, scheduledAt: Date())))
+        _ = try waitFor { repository.sendPendingChanges(id: "scheduled-id", completion: $0) }
+        try database.writeSynchronously { _ = try $0.saveScheduledMessage(payload: movedToNow) }
+
+        XCTAssertEqual(try storedMessage(id: "scheduled-id")?.status, .sending)
+        XCTAssertEqual(try storedMessage(id: "scheduled-id")?.scheduledAt, scheduledAt)
+    }
+
+    func test_saveScheduledMessage_whenSendingNowFails_isFailed() throws {
+        try saveOnServer(id: "scheduled-id")
+        _ = try waitFor { repository.sendNow(id: "scheduled-id", completion: $0) }
+
+        try database.writeSynchronously { [cid, userId] in
+            _ = try $0.saveScheduledMessage(payload: .dummy(
+                id: "scheduled-id",
+                cid: cid!,
+                user: .dummy(userId: userId!),
+                status: .failed,
+                failureReason: .banned
+            ))
+        }
+
+        XCTAssertEqual(try storedMessage(id: "scheduled-id")?.status, .failed)
+        XCTAssertEqual(try isPendingSendNow(id: "scheduled-id"), false)
+    }
+
     func test_sendPendingChanges_whenSendingNowIsRejected_keepsItMarkedToSendNowOnRetry() throws {
         try saveOnServer(id: "scheduled-id")
         _ = try waitFor { repository.sendNow(id: "scheduled-id", completion: $0) }
@@ -1627,8 +1678,14 @@ final class ScheduledMessagesRepository_Tests: XCTestCase {
         try database.readSynchronously { $0.scheduledMessage(id: id)?.isPendingSendNow }
     }
 
-    private func sendNowResponse(id: String) -> SendScheduledMessageNowResponse {
-        SendScheduledMessageNowResponse(scheduledMessage: .dummy(id: id, cid: cid, user: .dummy(userId: userId), status: .sending))
+    private func sendNowResponse(
+        id: String,
+        status: ScheduledMessageServerStatus = .sending,
+        scheduledAt: Date = Date().addingTimeInterval(3600)
+    ) -> SendScheduledMessageNowResponse {
+        SendScheduledMessageNowResponse(
+            scheduledMessage: .dummy(id: id, cid: cid, user: .dummy(userId: userId), scheduledAt: scheduledAt, status: status)
+        )
     }
 
     private func channelSummary(
