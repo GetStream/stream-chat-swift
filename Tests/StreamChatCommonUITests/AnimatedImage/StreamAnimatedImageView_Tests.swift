@@ -127,6 +127,60 @@ final class StreamAnimatedImageView_Tests: XCTestCase {
         XCTAssertEqual(view.image, visibleImage)
     }
 
+    // MARK: - Target size
+
+    func test_setAnimatedImage_beforeLayout_loadsWithoutTargetSize() {
+        view.setAnimatedImage(data: GIFFixtures.gifData(frameDelays: [0.1, 0.1]))
+
+        XCTAssertEqual(engine.loadedTargetPixelSizes, [nil])
+    }
+
+    func test_setAnimatedImage_withBounds_loadsAtThePixelSize() {
+        window.addSubview(view)
+        view.frame = CGRect(x: 0, y: 0, width: 100, height: 100)
+
+        view.setAnimatedImage(data: GIFFixtures.gifData(frameDelays: [0.1, 0.1]))
+        view.layoutIfNeeded()
+
+        XCTAssertEqual(engine.loadedTargetPixelSizes, [pixelSize(points: 100, scale: window.screen.scale)])
+        XCTAssertEqual(engine.updatedTargetPixelSizes, [])
+    }
+
+    func test_layoutSubviews_afterLoadingWithoutBounds_updatesTheTargetSizeOnce() {
+        window.addSubview(view)
+        view.setAnimatedImage(data: GIFFixtures.gifData(frameDelays: [0.1, 0.1]))
+
+        view.frame = CGRect(x: 0, y: 0, width: 100, height: 100)
+        view.layoutIfNeeded()
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+
+        XCTAssertEqual(engine.updatedTargetPixelSizes, [pixelSize(points: 100, scale: window.screen.scale)])
+    }
+
+    func test_layoutSubviews_withoutAnimation_doesNotUpdateTheTargetSize() {
+        window.addSubview(view)
+
+        view.frame = CGRect(x: 0, y: 0, width: 100, height: 100)
+        view.layoutIfNeeded()
+
+        XCTAssertEqual(engine.updatedTargetPixelSizes, [])
+    }
+
+    func test_didMoveToWindow_afterLoadingOffWindow_updatesToTheWindowScale() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Display scale trait overrides need iOS 17") }
+        try XCTSkipIf(window.screen.scale == 1, "The window scale matches the forced scale")
+        view.traitOverrides.displayScale = 1
+        view.updateTraitsIfNeeded()
+        view.frame = CGRect(x: 0, y: 0, width: 100, height: 100)
+        view.setAnimatedImage(data: GIFFixtures.gifData(frameDelays: [0.1, 0.1]))
+        XCTAssertEqual(engine.loadedTargetPixelSizes, [pixelSize(points: 100, scale: 1)])
+
+        window.addSubview(view)
+
+        XCTAssertEqual(engine.updatedTargetPixelSizes, [pixelSize(points: 100, scale: window.screen.scale)])
+    }
+
     // MARK: - Playback gating
 
     func test_setAnimatedImage_whenNotInWindow_doesNotPlay() {
@@ -243,5 +297,11 @@ final class StreamAnimatedImageView_Tests: XCTestCase {
 
         NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
         XCTAssertEqual(engine.playCallCount, 2)
+    }
+
+    // MARK: - Helpers
+
+    private func pixelSize(points: CGFloat, scale: CGFloat) -> CGSize {
+        CGSize(width: points * scale, height: points * scale)
     }
 }

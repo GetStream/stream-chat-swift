@@ -20,6 +20,10 @@ protocol AnimatedImageEngine: AnyObject {
     @discardableResult
     func load(data: Data, targetPixelSize: CGSize?) -> Bool
 
+    // Decodes the loaded animation for a new display size. Ignores changes too small to be
+    // visible, and otherwise keeps the current frame and the playback state.
+    func updateTargetPixelSize(_ targetPixelSize: CGSize)
+
     // Starts or resumes looping playback. Does nothing when already playing or when nothing
     // is loaded. The first frame arrives asynchronously.
     func play()

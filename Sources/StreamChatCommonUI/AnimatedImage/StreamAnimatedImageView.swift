@@ -28,6 +28,7 @@ open class StreamAnimatedImageView: UIImageView {
     private var isPlaybackEnabled = false
     private var isApplicationInBackground = false
     private var isEngineConfigured = false
+    private var lastTargetPixelSize: CGSize?
 
     deinit {
         NotificationCenter.default.removeObserver(self)
@@ -56,7 +57,8 @@ open class StreamAnimatedImageView: UIImageView {
         }
         configureEngineIfNeeded()
         image = fallbackImage ?? UIImage(data: data)
-        guard engine.load(data: data, targetPixelSize: nil) else {
+        lastTargetPixelSize = targetPixelSize
+        guard engine.load(data: data, targetPixelSize: lastTargetPixelSize) else {
             animatedImageData = nil
             nonAnimatableData = data
             isPlaybackEnabled = false
@@ -75,6 +77,7 @@ open class StreamAnimatedImageView: UIImageView {
         animatedImageData = nil
         nonAnimatableData = nil
         isPlaybackEnabled = false
+        lastTargetPixelSize = nil
     }
 
     override open func startAnimating() {
@@ -97,11 +100,31 @@ open class StreamAnimatedImageView: UIImageView {
         if window == nil {
             engine.stop()
         } else {
+            updateTargetPixelSizeIfNeeded()
             playIfPossible()
         }
     }
 
+    override open func layoutSubviews() {
+        super.layoutSubviews()
+        updateTargetPixelSizeIfNeeded()
+    }
+
     // MARK: - Private
+
+    private var targetPixelSize: CGSize? {
+        let scale = window?.screen.scale ?? traitCollection.displayScale
+        guard scale > 0, bounds.width > 0, bounds.height > 0 else { return nil }
+        return CGSize(width: bounds.width * scale, height: bounds.height * scale)
+    }
+
+    private func updateTargetPixelSizeIfNeeded() {
+        guard animatedImageData != nil,
+              let targetPixelSize,
+              targetPixelSize != lastTargetPixelSize else { return }
+        lastTargetPixelSize = targetPixelSize
+        engine.updateTargetPixelSize(targetPixelSize)
+    }
 
     private func configureEngineIfNeeded() {
         guard !isEngineConfigured else { return }

@@ -2,6 +2,7 @@
 // Copyright © 2026 Stream.io Inc. All rights reserved.
 //
 
+import StreamChat
 @testable import StreamChatCommonUI
 import UIKit
 import XCTest
@@ -224,6 +225,53 @@ final class StreamAnimatedImageEngine_Tests: XCTestCase {
 
         XCTAssertEqual(delivered.count, 1)
         XCTAssertTrue(delivered.first.map { GIFFixtures.isFrame($0, at: 1) } ?? false)
+    }
+
+    // MARK: - Target size
+
+    func test_updateTargetPixelSize_whilePlaying_redeliversTheCurrentFrameAtTheNewSize() {
+        let engine = StreamAnimatedImageEngine()
+        let data = GIFFixtures.gifData(frameDelays: [0.1, 0.1, 0.1], size: CGSize(width: 40, height: 20))
+        XCTAssertTrue(engine.load(data: data, targetPixelSize: nil))
+        engine.play()
+        XCTAssertNotNil(advanceUntilFrameIsDelivered(engine, by: 0))
+        XCTAssertNotNil(advanceUntilFrameIsDelivered(engine, by: 0.1))
+
+        engine.updateTargetPixelSize(CGSize(width: 10, height: 10))
+        let frame = advanceUntilFrameIsDelivered(engine, by: 0)
+
+        XCTAssertTrue(engine.isPlaying)
+        XCTAssertEqual(frame?.size, CGSize(width: 20, height: 10))
+        XCTAssertTrue(frame.map { GIFFixtures.isFrame($0, at: 1) } ?? false)
+    }
+
+    func test_updateTargetPixelSize_withinTenPercent_keepsTheDecodedSize() {
+        let engine = StreamAnimatedImageEngine()
+        let data = GIFFixtures.gifData(frameDelays: [0.1, 0.1, 0.1], size: CGSize(width: 40, height: 20))
+        XCTAssertTrue(engine.load(data: data, targetPixelSize: CGSize(width: 10, height: 10)))
+        engine.play()
+        XCTAssertNotNil(advanceUntilFrameIsDelivered(engine, by: 0))
+
+        engine.updateTargetPixelSize(CGSize(width: 10.5, height: 10.5))
+        let frame = advanceUntilFrameIsDelivered(engine, by: 0.1)
+
+        XCTAssertEqual(frame?.size, CGSize(width: 20, height: 10))
+        XCTAssertTrue(frame.map { GIFFixtures.isFrame($0, at: 1) } ?? false)
+    }
+
+    func test_updateTargetPixelSize_releasesTheOldReservationBeforeReserving() {
+        let nativeBytes = 3 * 40 * 20 * 4
+        let resizedBytes = 3 * 20 * 10 * 4
+        let otherReservations = GIFFrameBuffer.sharedByteBudget - nativeBytes - resizedBytes / 2
+        let sharedReservedBytes = AllocatedUnfairLock(otherReservations)
+        let engine = StreamAnimatedImageEngine(sharedReservedBytes: sharedReservedBytes)
+        let data = GIFFixtures.gifData(frameDelays: [0.1, 0.1, 0.1], size: CGSize(width: 40, height: 20))
+        XCTAssertTrue(engine.load(data: data, targetPixelSize: nil))
+        XCTAssertEqual(sharedReservedBytes.withLock { $0 }, otherReservations + nativeBytes)
+
+        engine.updateTargetPixelSize(CGSize(width: 10, height: 10))
+
+        XCTAssertEqual(sharedReservedBytes.withLock { $0 }, otherReservations + resizedBytes)
     }
 
     // MARK: - Helpers

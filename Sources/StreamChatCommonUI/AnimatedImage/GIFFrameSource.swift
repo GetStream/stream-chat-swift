@@ -12,6 +12,8 @@ final class GIFFrameSource: @unchecked Sendable {
     let frameCount: Int
     let frameDelays: [TimeInterval]
     let bytesPerFrame: Int
+    let pixelSize: CGSize
+    let decodedPixelSize: CGSize
 
     private static let defaultDelay: TimeInterval = 0.1
     // Browsers treat delays at or below this as "as fast as possible" and replace them.
@@ -32,9 +34,14 @@ final class GIFFrameSource: @unchecked Sendable {
         self.frameCount = frameCount
         frameDelays = (0..<frameCount).map { Self.delay(of: source, at: $0) }
 
+        self.pixelSize = pixelSize
         maxPixelSize = Self.maxPixelSize(pixelSize: pixelSize, targetPixelSize: targetPixelSize)
-        let decodedSize = Self.decodedSize(pixelSize: pixelSize, maxPixelSize: maxPixelSize)
-        bytesPerFrame = Int(decodedSize.width * decodedSize.height) * 4
+        decodedPixelSize = Self.decodedSize(pixelSize: pixelSize, maxPixelSize: maxPixelSize)
+        bytesPerFrame = Int(decodedPixelSize.width * decodedPixelSize.height) * 4
+    }
+
+    static func decodedPixelSize(pixelSize: CGSize, targetPixelSize: CGSize?) -> CGSize {
+        decodedSize(pixelSize: pixelSize, maxPixelSize: maxPixelSize(pixelSize: pixelSize, targetPixelSize: targetPixelSize))
     }
 
     func decodeFrame(at index: Int) -> UIImage? {
@@ -86,14 +93,16 @@ final class GIFFrameSource: @unchecked Sendable {
         return CGSize(width: width, height: height)
     }
 
-    // The longest side the decoded frames may have, or `nil` to decode at native size.
+    // The longest side the decoded frames may have, or `nil` to decode at native size. With a
+    // target, the frames cover it, as with aspect fill, without upscaling.
     private static func maxPixelSize(pixelSize: CGSize, targetPixelSize: CGSize?) -> Int? {
         let nativeLongestSide = max(pixelSize.width, pixelSize.height)
         guard let targetPixelSize, targetPixelSize != .zero else {
             return nativeLongestSide > CGFloat(maximumPixelSize) ? maximumPixelSize : nil
         }
-        let targetLongestSide = max(targetPixelSize.width, targetPixelSize.height)
-        return max(1, Int(min(targetLongestSide, nativeLongestSide).rounded()))
+        let fillScale = min(1, max(targetPixelSize.width / pixelSize.width, targetPixelSize.height / pixelSize.height))
+        let longestSide = min(nativeLongestSide * fillScale, CGFloat(maximumPixelSize))
+        return max(1, Int(longestSide.rounded()))
     }
 
     private static func decodedSize(pixelSize: CGSize, maxPixelSize: Int?) -> CGSize {

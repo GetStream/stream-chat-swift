@@ -13,16 +13,23 @@ final class AnimatedImageEngine_Mock: AnimatedImageEngine {
 
     var loadResult = true
     var loadedData: [Data] = []
+    var loadedTargetPixelSizes: [CGSize?] = []
     var playCallCount = 0
     var stopCallCount = 0
     var unloadCallCount = 0
+    var updatedTargetPixelSizes: [CGSize] = []
 
     var loadCallCount: Int { loadedData.count }
 
     func load(data: Data, targetPixelSize: CGSize?) -> Bool {
         loadedData.append(data)
+        loadedTargetPixelSizes.append(targetPixelSize)
         isPlaying = false
         return loadResult
+    }
+
+    func updateTargetPixelSize(_ targetPixelSize: CGSize) {
+        updatedTargetPixelSizes.append(targetPixelSize)
     }
 
     func play() {

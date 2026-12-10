@@ -3,6 +3,7 @@
 //
 
 import QuartzCore
+import StreamChat
 import UIKit
 
 // Plays GIFs from frames decoded ahead of time, advanced by the time elapsed between display
@@ -19,6 +20,11 @@ final class StreamAnimatedImageEngine: AnimatedImageEngine {
     // How often an invisible view checks whether it became visible again.
     private static let invisibleFramesPerSecond = 5
 
+    // Resizes within this fraction of the decoded longest side keep the decoded frames.
+    private static let resizeTolerance: CGFloat = 0.1
+
+    private let sharedReservedBytes: AllocatedUnfairLock<Int>
+    private var data: Data?
     private var source: GIFFrameSource?
     private var buffer: GIFFrameBuffer?
     private var displayLink: CADisplayLink?
@@ -29,7 +35,8 @@ final class StreamAnimatedImageEngine: AnimatedImageEngine {
     private var accumulator: TimeInterval = 0
     private var hasDeliveredFirstFrame = false
 
-    init() {
+    init(sharedReservedBytes: AllocatedUnfairLock<Int> = GIFFrameBuffer.sharedReservedBytes) {
+        self.sharedReservedBytes = sharedReservedBytes
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(handleMemoryWarning),
@@ -48,9 +55,24 @@ final class StreamAnimatedImageEngine: AnimatedImageEngine {
         guard let source = GIFFrameSource(data: data, targetPixelSize: targetPixelSize), source.frameCount > 1 else {
             return false
         }
+        self.data = data
         self.source = source
-        buffer = GIFFrameBuffer(source: source)
+        buffer = GIFFrameBuffer(source: source, sharedReservedBytes: sharedReservedBytes)
         return true
+    }
+
+    func updateTargetPixelSize(_ targetPixelSize: CGSize) {
+        guard let data, let source else { return }
+        let currentLongestSide = max(source.decodedPixelSize.width, source.decodedPixelSize.height)
+        let newSize = GIFFrameSource.decodedPixelSize(pixelSize: source.pixelSize, targetPixelSize: targetPixelSize)
+        let newLongestSide = max(newSize.width, newSize.height)
+        guard abs(newLongestSide - currentLongestSide) > currentLongestSide * Self.resizeTolerance,
+              let newSource = GIFFrameSource(data: data, targetPixelSize: targetPixelSize) else { return }
+        buffer = nil
+        self.source = newSource
+        buffer = GIFFrameBuffer(source: newSource, sharedReservedBytes: sharedReservedBytes)
+        accumulator = 0
+        hasDeliveredFirstFrame = false
     }
 
     func play() {
@@ -76,6 +98,7 @@ final class StreamAnimatedImageEngine: AnimatedImageEngine {
 
     func unload() {
         stop()
+        data = nil
         source = nil
         buffer = nil
         currentIndex = 0
