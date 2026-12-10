@@ -68,10 +68,10 @@ class ChatMessageController_Mock: ChatMessageController, @unchecked Sendable {
     }
 
     @Atomic var scheduleReplyCallCount = 0
-    @Atomic var scheduleReply_messageId: MessageId?
     @Atomic var scheduleReply_text: String?
     @Atomic var scheduleReply_showReplyInChannel: Bool?
     @Atomic var scheduleReply_scheduledAt: Date?
+    @Atomic var scheduleReply_completion: (@MainActor (Result<ScheduledMessage, Error>) -> Void)?
     override func scheduleReply(
         messageId: MessageId? = nil,
         text: String,
@@ -90,16 +90,17 @@ class ChatMessageController_Mock: ChatMessageController, @unchecked Sendable {
         completion: (@MainActor (Result<ScheduledMessage, Error>) -> Void)? = nil
     ) {
         scheduleReplyCallCount += 1
-        scheduleReply_messageId = messageId
         scheduleReply_text = text
         scheduleReply_showReplyInChannel = showReplyInChannel
         scheduleReply_scheduledAt = scheduledAt
+        scheduleReply_completion = completion
     }
 
     @Atomic var updateScheduledReplyCallCount = 0
     @Atomic var updateScheduledReply_id: String?
     @Atomic var updateScheduledReply_text: String?
     @Atomic var updateScheduledReply_showReplyInChannel: Bool?
+    @Atomic var updateScheduledReply_completion: (@MainActor (Result<ScheduledMessage, Error>) -> Void)?
     override func updateScheduledReply(
         id: String,
         text: String,
@@ -120,6 +121,7 @@ class ChatMessageController_Mock: ChatMessageController, @unchecked Sendable {
         updateScheduledReply_id = id
         updateScheduledReply_text = text
         updateScheduledReply_showReplyInChannel = showReplyInChannel
+        updateScheduledReply_completion = completion
     }
 
     var hasLoadedAllNextReplies_mock: Bool?

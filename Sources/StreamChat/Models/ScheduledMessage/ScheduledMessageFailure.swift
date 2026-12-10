@@ -48,17 +48,12 @@ public extension ScheduledMessageFailure {
 
         /// Whether sending the same changes again can succeed without changing them.
         ///
-        /// Only when the server is not available, too many requests were sent, or another edit was saved first.
-        /// Otherwise the message has to be changed: for example rescheduled when the date is in the past, or deleted
-        /// when a limit is reached. Once the server is sending the message, it is either sent or fails, so changing it
-        /// again can not succeed. A rejection without a known reason is not retryable.
+        /// Only when another edit was saved first. Otherwise the message has to be changed: for example rescheduled
+        /// when the date is in the past, or deleted when a limit is reached. Once the server is sending the message, it
+        /// is either sent or fails, so changing it again can not succeed. A rejection without a known reason, an
+        /// unavailable server and too many requests are not retryable.
         public var isRetryable: Bool {
-            switch reason {
-            case .serverUnavailable, .rateLimited, .scheduledMessageConflict:
-                return true
-            default:
-                return false
-            }
+            reason == .scheduledMessageConflict
         }
 
         init(reason: Reason?, message: String) {

@@ -120,7 +120,7 @@ public extension Appearance {
         public lazy var backgroundUtilitySelected: UIColor = UIColor(light: UIColor(hex: 0x1a1b2533), dark: UIColor(hex: 0xffffff40))
         /// Background for non-interactive elements. Flattens the element visually to signal unavailability.
         public lazy var backgroundUtilityDisabled: UIColor = chrome100
-        /// Background for elements that report an error, such as an inline error notification.
+        /// A subtle tint of the error color. Used as the background of error notifications.
         public lazy var backgroundUtilityErrorSubtle: UIColor = UIColor(light: .red50, dark: .red800)
 
         // MARK: - Text
