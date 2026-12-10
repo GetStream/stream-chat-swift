@@ -168,7 +168,10 @@ extension UnifiedSearchState {
         guard searchGeneration == generation, reloadTokens[entity] == token else { return }
         reloadTokens[entity] = nil
         if resultsGeneration != generation {
+            // Reloads of the other entities are still in flight for the same search, so their tokens are kept.
+            let pendingReloadTokens = reloadTokens
             clearResults()
+            reloadTokens = pendingReloadTokens
             resultsGeneration = generation
             resultsQuery = query
         }

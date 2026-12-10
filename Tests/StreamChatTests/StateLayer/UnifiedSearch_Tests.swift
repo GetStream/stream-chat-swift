@@ -781,6 +781,30 @@ final class UnifiedSearch_Tests: XCTestCase {
         }
     }
 
+    func test_reload_whenTwoEntitiesAreReloadedConcurrentlyAfterFailedSearch_thenBothSectionsAreSet() async throws {
+        repository.search_result = .failure(TestError())
+        _ = try? await search.search(text: "han")
+        let channelsGate = Gate()
+        repository.search_handler = { call in
+            if call.query.entities == [.channels] {
+                await channelsGate.wait()
+                return .mock(channels: channels(["c1"]))
+            }
+            return .mock(users: users(["u1"]))
+        }
+
+        let channelsReload = Task { [search] in try await search!.reload(.channels) }
+        try await waitForSearchCalls(2)
+        try await search.reload(.users)
+        await channelsGate.open()
+        _ = try await channelsReload.value
+
+        await MainActor.run {
+            XCTAssertEqual(["u1"], search.state.users?.items.map(\.id))
+            XCTAssertEqual(["messaging:c1"], search.state.channels?.items.map(\.id))
+        }
+    }
+
     func test_reload_whenNoSearchWasMade_thenItThrows() async throws {
         await XCTAssertAsyncFailure(try await search.reload(.users)) { $0 is ClientError }
 
