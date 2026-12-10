@@ -987,6 +987,7 @@ extension NSManagedObjectContext: MessageDatabaseSession {
             payload: payload,
             channel: channelDTO,
             syncOwnReactions: syncOwnReactions,
+            syncMessageMarks: syncOwnReactions,
             skipDraftUpdate: skipDraftUpdate,
             cache: cache
         )
@@ -996,13 +997,21 @@ extension NSManagedObjectContext: MessageDatabaseSession {
     /// saving the messages of the channel later completes it.
     func saveQuotedScheduledMessage(payload: MessageResponse) throws -> MessageDTO {
         let channel = ChannelDTO.load(cid: try ChannelId(cid: payload.cid), context: self)
-        return try saveMessage(payload: payload, channel: channel, syncOwnReactions: false, skipDraftUpdate: true, cache: nil)
+        return try saveMessage(
+            payload: payload,
+            channel: channel,
+            syncOwnReactions: false,
+            syncMessageMarks: false,
+            skipDraftUpdate: true,
+            cache: nil
+        )
     }
 
     private func saveMessage(
         payload: MessageResponse,
         channel channelDTO: ChannelDTO?,
         syncOwnReactions: Bool,
+        syncMessageMarks: Bool,
         skipDraftUpdate: Bool,
         cache: PreWarmedCache?
     ) throws -> MessageDTO {
@@ -1089,6 +1098,7 @@ extension NSManagedObjectContext: MessageDatabaseSession {
                 payload: quotedMessage,
                 channel: channelDTO,
                 syncOwnReactions: false,
+                syncMessageMarks: false,
                 skipDraftUpdate: false,
                 cache: cache
             )
@@ -1170,7 +1180,10 @@ extension NSManagedObjectContext: MessageDatabaseSession {
                 .ownReactions
                 .compactMap { try? saveReaction(payload: $0, query: nil, cache: cache) }
                 .map(\.id)
-            // Like own reactions, events leave out the marks, since they depend on who views the message.
+        }
+
+        if syncMessageMarks {
+            // Events leave out marks since they depend on who views the message, and search results do not enrich them.
             dto.updateMarkGroups((payload.markGroups ?? [:]).compactMapValues { $0 })
             dto.updateOwnMarks(payload.ownMarks ?? [])
         } else if payload.deletedAt != nil {
@@ -1253,6 +1266,22 @@ extension NSManagedObjectContext: MessageDatabaseSession {
         skipDraftUpdate: Bool = false,
         cache: PreWarmedCache?
     ) throws -> MessageDTO {
+        try saveMessage(
+            payload: payload,
+            syncOwnReactions: syncOwnReactions,
+            syncMessageMarks: syncOwnReactions,
+            skipDraftUpdate: skipDraftUpdate,
+            cache: cache
+        )
+    }
+
+    private func saveMessage(
+        payload: MessageResponse,
+        syncOwnReactions: Bool,
+        syncMessageMarks: Bool,
+        skipDraftUpdate: Bool,
+        cache: PreWarmedCache?
+    ) throws -> MessageDTO {
         let cid = try ChannelId(cid: payload.cid)
 
         guard let channel = ChannelDTO.load(cid: cid, context: self) else {
@@ -1263,8 +1292,9 @@ extension NSManagedObjectContext: MessageDatabaseSession {
 
         return try saveMessage(
             payload: payload,
-            channelDTO: channel,
+            channel: channel,
             syncOwnReactions: syncOwnReactions,
+            syncMessageMarks: syncMessageMarks,
             skipDraftUpdate: skipDraftUpdate,
             cache: cache
         )
@@ -1380,7 +1410,13 @@ extension NSManagedObjectContext: MessageDatabaseSession {
         if let channel = payload.channel {
             _ = try saveChannel(payload: channel, query: nil, cache: cache)
         }
-        let messageDTO = try saveMessage(payload: payload.asMessageResponse(), cache: cache)
+        let messageDTO = try saveMessage(
+            payload: payload.asMessageResponse(),
+            syncOwnReactions: true,
+            syncMessageMarks: false,
+            skipDraftUpdate: false,
+            cache: cache
+        )
         messageDTO.searches.insert(saveQuery(query: query))
         return messageDTO
     }

@@ -5164,6 +5164,37 @@ final class MessageDTO_Tests: XCTestCase {
         XCTAssertEqual(message.currentUserMarks, [])
     }
 
+    func test_saveSearchResultMessage_keepsMarksAndSyncsOwnReactions() throws {
+        let cid: ChannelId = .unique
+        let messageId: MessageId = .unique
+        let currentUserId: UserId = .unique
+        try database.createCurrentUser(id: currentUserId)
+        try saveMessage(markedPayload(messageId: messageId, cid: cid), cid: cid, syncOwnReactions: true)
+
+        let ownReaction = MessageReactionPayload.dummy(
+            type: "like",
+            messageId: messageId,
+            user: .dummy(userId: currentUserId)
+        )
+        let searchResult = SearchResultMessage.dummy(
+            messageId: messageId,
+            cid: cid,
+            ownReactions: [ownReaction]
+        )
+        try database.writeSynchronously { session in
+            try session.saveMessage(
+                payload: searchResult,
+                for: MessageSearchQuery(channelFilter: .containMembers(userIds: [currentUserId]), messageFilter: .autocomplete(.text, text: "")),
+                cache: nil
+            )
+        }
+
+        let message = try XCTUnwrap(database.readSynchronously { try $0.message(id: messageId)?.asModel() })
+        XCTAssertEqual(message.markGroups[.played]?.count, 1)
+        XCTAssertEqual(message.currentUserMarks.map(\.type), [.played])
+        XCTAssertEqual(message.currentUserReactions.map(\.type), ["like"])
+    }
+
     func test_addMark_whenMessageIsSentByCurrentUser_addsEachUserOnce() throws {
         let cid: ChannelId = .unique
         let messageId: MessageId = .unique
