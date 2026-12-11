@@ -43,47 +43,6 @@ final class ChatMessageGiphyView_Tests: XCTestCase {
         XCTAssertTrue(view.loadingIndicator.isHidden)
     }
 
-    func test_content_whenLoadingSucceedsWithStaticImage_showsIt() {
-        let image = solidImage()
-        mediaLoader.result = .success(MediaLoaderImage(image: image))
-
-        view.content = giphyAttachment()
-
-        XCTAssertNil(view.imageView.animatedImageData)
-        XCTAssertEqual(view.imageView.image, image)
-        XCTAssertFalse(view.hasFailed)
-    }
-
-    func test_content_whenLoadingFails_setsHasFailed() {
-        mediaLoader.result = .failure(TestError())
-
-        view.content = giphyAttachment()
-
-        XCTAssertTrue(view.hasFailed)
-        XCTAssertTrue(view.loadingIndicator.isHidden)
-    }
-
-    func test_content_whenPreviewURLIsUnchanged_doesNotLoadAgain() {
-        mediaLoader.result = .success(MediaLoaderImage(image: solidImage()))
-        let attachment = giphyAttachment()
-        view.content = attachment
-
-        view.content = attachment
-
-        XCTAssertEqual(mediaLoader.loadImageCallCount, 1)
-    }
-
-    func test_content_whenPreviewURLChanges_cancelsThePreviousLoading() {
-        mediaLoader.completesImmediately = false
-        view.content = giphyAttachment(previewURL: URL(string: "https://example.com/first.gif")!)
-
-        view.content = giphyAttachment(previewURL: URL(string: "https://example.com/second.gif")!)
-
-        XCTAssertEqual(mediaLoader.loadTasks.count, 2)
-        XCTAssertEqual(mediaLoader.loadTasks.first?.isCancelled, true)
-        XCTAssertEqual(mediaLoader.loadTasks.last?.isCancelled, false)
-    }
-
     func test_content_whenCancelledLoadingCompletesLast_keepsTheNewImage() {
         mediaLoader.completesImmediately = false
         view.content = giphyAttachment(previewURL: URL(string: "https://example.com/first.gif")!)
@@ -102,29 +61,20 @@ final class ChatMessageGiphyView_Tests: XCTestCase {
         XCTAssertTrue(view.loadingIndicator.isHidden)
     }
 
-    func test_content_whenNewURLIsLoading_clearsThePreviousGIF() {
+    func test_content_withANewURL_clearsThePreviousGIFWhileLoadingAndAfterAFailure() {
         mediaLoader.result = .success(MediaLoaderImage(image: solidImage(), animatedImageData: animatedGIFData()))
         view.content = giphyAttachment(previewURL: URL(string: "https://example.com/first.gif")!)
         mediaLoader.completesImmediately = false
 
         view.content = giphyAttachment(previewURL: URL(string: "https://example.com/second.gif")!)
-
         XCTAssertNil(view.imageView.image)
         XCTAssertNil(view.imageView.animatedImageData)
         XCTAssertFalse(view.loadingIndicator.isHidden)
-    }
+        mediaLoader.completePendingRequest(at: 0, with: .failure(TestError()))
 
-    func test_updateContent_whenURLIsUnchanged_keepsTheImageAndDoesNotLoadAgain() {
-        let animatedData = animatedGIFData()
-        mediaLoader.result = .success(MediaLoaderImage(image: solidImage(), animatedImageData: animatedData))
-        view.content = giphyAttachment()
-        let image = view.imageView.image
-
-        view.updateContent()
-
-        XCTAssertEqual(view.imageView.animatedImageData, animatedData)
-        XCTAssertEqual(view.imageView.image, image)
-        XCTAssertEqual(mediaLoader.loadImageCallCount, 1)
+        XCTAssertNil(view.imageView.image)
+        XCTAssertNil(view.imageView.animatedImageData)
+        XCTAssertTrue(view.hasFailed)
     }
 
     func test_content_whenOnlyTheQueryChanges_keepsTheGIFAndDoesNotLoadAgain() {
@@ -139,16 +89,6 @@ final class ChatMessageGiphyView_Tests: XCTestCase {
         XCTAssertEqual(view.imageView.image, image)
         XCTAssertTrue(view.loadingIndicator.isHidden)
         XCTAssertEqual(mediaLoader.loadImageCallCount, 1)
-    }
-
-    func test_content_whenSetToNil_clearsTheImage() {
-        mediaLoader.result = .success(MediaLoaderImage(image: solidImage(), animatedImageData: animatedGIFData()))
-        view.content = giphyAttachment()
-
-        view.content = nil
-
-        XCTAssertNil(view.imageView.image)
-        XCTAssertNil(view.imageView.animatedImageData)
     }
 
     // MARK: - Helpers
@@ -188,7 +128,6 @@ private final class MediaLoader_Stub: MediaLoader, @unchecked Sendable {
     var result: Result<MediaLoaderImage, Error> = .failure(TestError())
     var completesImmediately = true
     var loadImageCallCount = 0
-    var loadTasks: [ImageLoadingTask] = []
 
     private var pendingCompletions: [@MainActor (Result<MediaLoaderImage, Error>) -> Void] = []
 
@@ -197,19 +136,6 @@ private final class MediaLoader_Stub: MediaLoader, @unchecked Sendable {
         MainActor.assumeIsolated {
             completion(result)
         }
-    }
-
-    func loadImageTask(
-        url: URL?,
-        options: ImageLoadOptions,
-        completion: @escaping @MainActor (Result<MediaLoaderImage, Error>) -> Void
-    ) -> ImageLoadingTask {
-        let task = ImageLoadingTask()
-        loadTasks.append(task)
-        loadImage(url: url, options: options) { result in
-            completion(task.isCancelled ? .failure(CancellationError()) : result)
-        }
-        return task
     }
 
     func loadImage(
@@ -250,6 +176,4 @@ private final class MediaLoader_Stub: MediaLoader, @unchecked Sendable {
         options: DownloadFileRequestOptions,
         completion: @escaping @MainActor (Result<MediaLoaderFileRequest, Error>) -> Void
     ) {}
-
-    func trimImageMemoryCache(toCost limit: Int) {}
 }

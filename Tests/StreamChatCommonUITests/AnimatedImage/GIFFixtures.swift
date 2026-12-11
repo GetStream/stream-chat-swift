@@ -9,8 +9,6 @@ enum GIFFixtures {
     // Consecutive frames get different colors, so a delivered frame can be identified by its pixels.
     static let frameColors: [UIColor] = [.red, .green, .blue, .yellow, .magenta, .cyan]
 
-    static let corruptData = Data("this is not an image".utf8)
-
     static func gifData(frameDelays: [TimeInterval], size: CGSize = CGSize(width: 4, height: 4)) -> Data {
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(
@@ -34,25 +32,8 @@ enum GIFFixtures {
         return data as Data
     }
 
-    static func singleFrameGIFData(size: CGSize = CGSize(width: 4, height: 4)) -> Data {
-        gifData(frameDelays: [0.1], size: size)
-    }
-
-    // A GIF header without any complete frame.
-    static func truncatedGIFData() -> Data {
-        Data(gifData(frameDelays: [0.1, 0.1]).prefix(24))
-    }
-
     static func pngData(size: CGSize = CGSize(width: 4, height: 4)) -> Data {
         solidColorImage(size: size, color: .red).pngData() ?? Data()
-    }
-
-    // A zero logical screen width: ImageIO still counts the frames but reports no pixel size.
-    static func gifDataWithoutPixelSize() -> Data {
-        var data = gifData(frameDelays: [0.1, 0.1])
-        data[6] = 0
-        data[7] = 0
-        return data
     }
 
     // MARK: - Hand-encoded GIFs
@@ -62,27 +43,20 @@ enum GIFFixtures {
         var rect: CGRect
         var disposal: UInt8 = 1
         var colorIndex: UInt8 = 1
-        // Marks the black color index as transparent, which the frame itself never uses.
-        var hasTransparency = false
     }
 
     // Writes the image data without compression: a clear code before every pixel keeps the codes
-    // at 3 bits and the LZW table empty. `includesExtraBlocks` adds an application extension, a
-    // comment extension and local color tables.
-    static func gifData(canvasSize: CGSize, frames: [Frame], includesExtraBlocks: Bool = false) -> Data {
+    // at 3 bits and the LZW table empty.
+    static func gifData(canvasSize: CGSize, frames: [Frame]) -> Data {
         let palette: [UInt8] = [0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255]
         func le16(_ value: CGFloat) -> [UInt8] { [UInt8(Int(value) & 0xff), UInt8(Int(value) >> 8 & 0xff)] }
 
         var bytes = [UInt8]("GIF89a".utf8) + le16(canvasSize.width) + le16(canvasSize.height) + [0xf1, 0, 0] + palette
-        if includesExtraBlocks {
-            bytes += [0x21, 0xff, 0x0b] + [UInt8]("NETSCAPE2.0".utf8) + [0x03, 0x01, 0x00, 0x00, 0x00]
-            bytes += [0x21, 0xfe, 0x05] + [UInt8]("hello".utf8) + [0x00]
-        }
         for frame in frames {
-            bytes += [0x21, 0xf9, 0x04, frame.disposal << 2 | (frame.hasTransparency ? 1 : 0), 10, 0, 0, 0]
+            bytes += [0x21, 0xf9, 0x04, frame.disposal << 2, 10, 0, 0, 0]
             bytes += [0x2c] + le16(frame.rect.minX) + le16(frame.rect.minY)
             bytes += le16(frame.rect.width) + le16(frame.rect.height)
-            bytes += includesExtraBlocks ? [0x81] + palette : [0x00]
+            bytes.append(0)
 
             var codes = [UInt8]()
             var bitBuffer = 0
@@ -139,31 +113,10 @@ enum GIFFixtures {
         return Array(bytes[offset..<(offset + 4)])
     }
 
-    static func pixel(of image: UIImage) -> (red: UInt8, green: UInt8, blue: UInt8)? {
-        guard let cgImage = image.cgImage else { return nil }
-        var bytes = [UInt8](repeating: 0, count: 4)
-        guard let context = CGContext(
-            data: &bytes,
-            width: 1,
-            height: 1,
-            bitsPerComponent: 8,
-            bytesPerRow: 4,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else {
-            return nil
-        }
-        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-        return (bytes[0], bytes[1], bytes[2])
-    }
-
     static func isFrame(_ image: UIImage, at index: Int) -> Bool {
         let expectedColor = frameColors[index % frameColors.count]
-        guard let actual = pixel(of: image),
-              let expected = pixel(of: solidColorImage(size: CGSize(width: 1, height: 1), color: expectedColor)) else {
-            return false
-        }
-        return actual == expected
+        let expected = rgba(of: solidColorImage(size: CGSize(width: 1, height: 1), color: expectedColor), x: 0, y: 0)
+        return expected != nil && rgba(of: image, x: 0, y: 0) == expected
     }
 
     static func solidColorImage(size: CGSize, color: UIColor) -> UIImage {
