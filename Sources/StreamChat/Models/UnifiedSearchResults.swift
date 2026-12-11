@@ -81,6 +81,8 @@ public struct UnifiedSearchSection<Item: Sendable>: Sendable {
     }
 }
 
+extension UnifiedSearchResults: Equatable {}
+
 extension UnifiedSearchSection: Equatable where Item: Equatable {}
 
 /// A message matching a unified search.

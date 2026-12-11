@@ -1,0 +1,359 @@
+//
+// Copyright © 2026 Stream.io Inc. All rights reserved.
+//
+
+@testable import StreamChat
+@testable import StreamChatTestTools
+import XCTest
+
+final class UnifiedSearchController_Tests: XCTestCase {
+    var client: ChatClient_Mock!
+    var repository: UnifiedSearchRepository_Mock!
+    var controller: UnifiedSearchController!
+
+    override func setUp() {
+        super.setUp()
+        client = ChatClient.mock
+        client.currentUserId_mock = "luke"
+        repository = client.mockUnifiedSearchRepository
+        controller = UnifiedSearchController(
+            client: client,
+            // Keep search synchronous in unit tests unless a test opts into debouncing.
+            debouncePolicy: .constant(0)
+        )
+    }
+
+    override func tearDown() {
+        controller = nil
+        repository = nil
+        client?.cleanUp()
+        client = nil
+        super.tearDown()
+    }
+
+    // MARK: - search(text:)
+
+    func test_searchText_whenRequestSucceeds_thenResultsQueryAndStateAreUpdated() throws {
+        let warning = UnifiedSearchMessagesWarning.mock()
+        repository.search_result = .success(
+            .mock(
+                messages: messages(["m1"], next: "m-cursor"),
+                users: users(["u1", "u2"]),
+                channels: channels(["c1"]),
+                messagesWarning: warning
+            )
+        )
+
+        let result = search(text: "han")
+
+        let results = try result.get()
+        XCTAssertEqual(["m1"], results.messages?.items.map(\.id))
+        XCTAssertEqual(["u1", "u2"], results.users?.items.map(\.id))
+        XCTAssertEqual(["messaging:c1"], results.channels?.items.map(\.id))
+        XCTAssertEqual(results, controller.results)
+        XCTAssertEqual(true, controller.results.messages?.hasMoreItems)
+        XCTAssertEqual(warning, controller.results.messagesWarning)
+        XCTAssertEqual(UnifiedSearchQuery(text: "han"), controller.query)
+        XCTAssertEqual(.remoteDataFetched, controller.state)
+
+        let call = try XCTUnwrap(repository.search_calls.first)
+        XCTAssertEqual(1, repository.search_calls.count)
+        XCTAssertEqual(UnifiedSearchQuery(text: "han"), call.query)
+        XCTAssertEqual([:], call.cursors)
+        XCTAssertEqual("luke", call.currentUserId)
+    }
+
+    func test_searchText_whenTextIsTooLong_thenItFailsWithoutRequest() {
+        let text = String(repeating: "a", count: UnifiedSearchQuery.maximumTextLength + 1)
+
+        let result = search(text: text)
+
+        XCTAssertNotNil(result.error)
+        XCTAssertEqual(0, repository.search_calls.count)
+        XCTAssertNil(controller.query)
+    }
+
+    // MARK: - search(query:)
+
+    func test_searchQuery_forwardsTheQueryAndKeepsUnrequestedSectionsNil() {
+        let query = UnifiedSearchQuery(text: "han", entities: [.users], limit: 5, matchesChannelMemberNames: true)
+        repository.search_result = .success(.mock(users: users(["u1"])))
+
+        _ = search(query: query)
+
+        XCTAssertEqual(query, repository.search_calls.first?.query)
+        XCTAssertEqual(query, controller.query)
+        XCTAssertNil(controller.results.messages)
+        XCTAssertEqual(["u1"], controller.results.users?.items.map(\.id))
+        XCTAssertNil(controller.results.channels)
+    }
+
+    func test_searchQuery_whenSectionFails_thenItHasErrorAndStateIsFetched() {
+        let error = UnifiedSearchSectionError(code: .backendTimeout, message: "users search timed out")
+        repository.search_result = .success(
+            .mock(messages: messages(["m1"]), users: UnifiedSearchSection(error: error))
+        )
+
+        let result = search(text: "han")
+
+        XCTAssertNil(result.error)
+        XCTAssertEqual(error, controller.results.users?.error)
+        XCTAssertEqual(["m1"], controller.results.messages?.items.map(\.id))
+        XCTAssertEqual(.remoteDataFetched, controller.state)
+    }
+
+    func test_searchQuery_whenRequestFails_thenErrorIsForwardedAndResultsAreCleared() {
+        repository.search_result = .success(.mock(users: users(["u1"])))
+        _ = search(text: "han")
+        repository.search_result = .failure(TestError())
+
+        let result = search(text: "leia")
+
+        XCTAssertTrue(result.error is TestError)
+        XCTAssertEqual(UnifiedSearchQuery(text: "leia"), controller.query)
+        XCTAssertNil(controller.results.messages)
+        XCTAssertNil(controller.results.users)
+        XCTAssertNil(controller.results.channels)
+        guard case .remoteDataFetchFailed = controller.state else {
+            return XCTFail("Expected remoteDataFetchFailed, got \(controller.state)")
+        }
+    }
+
+    func test_searchQuery_whenTextIsEmpty_thenResultsAreClearedWithoutRequest() {
+        repository.search_result = .success(.mock(users: users(["u1"])))
+        _ = search(text: "han")
+
+        let result = search(text: "  ")
+
+        XCTAssertEqual(UnifiedSearchResults(), result.value)
+        XCTAssertEqual(1, repository.search_calls.count)
+        XCTAssertNil(controller.query)
+        XCTAssertEqual(UnifiedSearchResults(), controller.results)
+    }
+
+    func test_searchQuery_whenSuperseded_thenItCompletesWithCurrentResultsAndNewerResultsAreKept() {
+        let gate = Gate()
+        repository.search_handler = { call in
+            if call.query.text == "han" {
+                await gate.wait()
+                return .mock(users: users(["stale"]))
+            }
+            return .mock(users: users(["fresh"]))
+        }
+
+        let firstCompleted = expectation(description: "first search completes")
+        var firstResult: Result<UnifiedSearchResults, Error>?
+        controller.search(text: "han") { result in
+            firstResult = result
+            firstCompleted.fulfill()
+        }
+        AssertAsync.willBeEqual(repository.search_calls.count, 1)
+
+        let secondResult = search(text: "leia")
+        Task { await gate.open() }
+        wait(for: [firstCompleted], timeout: defaultTimeout)
+
+        XCTAssertEqual(["fresh"], secondResult.value?.users?.items.map(\.id))
+        XCTAssertEqual(["fresh"], firstResult?.value?.users?.items.map(\.id))
+        XCTAssertEqual(["fresh"], controller.results.users?.items.map(\.id))
+        XCTAssertEqual(UnifiedSearchQuery(text: "leia"), controller.query)
+    }
+
+    // MARK: - Delegate
+
+    @MainActor func test_search_whenResultsChange_thenDelegateIsNotifiedOnce() {
+        let delegate = UnifiedSearchControllerDelegate_Mock()
+        controller.delegate = delegate
+        repository.search_result = .success(.mock(users: users(["u1"])))
+
+        _ = search(text: "han")
+        _ = search(text: "han")
+
+        XCTAssertEqual(1, delegate.didChangeResults_calls.count)
+        XCTAssertEqual(["u1"], delegate.didChangeResults_calls.last?.users?.items.map(\.id))
+        XCTAssertEqual(.remoteDataFetched, delegate.states.last)
+    }
+
+    // MARK: - loadMore(_:limit:)
+
+    func test_loadMore_requestsOnlyTheEntityWithItsCursorAndAppends() throws {
+        repository.search_result = .success(
+            .mock(messages: messages(["m1"]), users: users(["u1"], next: "u-cursor"))
+        )
+        _ = search(text: "han")
+        repository.search_result = .success(.mock(users: users(["u2"])))
+
+        let result = loadMore(.users, limit: 7)
+
+        XCTAssertEqual(["u2"], try result.get().users?.items.map(\.id))
+        let call = try XCTUnwrap(repository.search_calls.last)
+        XCTAssertEqual([.users], call.query.entities)
+        XCTAssertEqual(7, call.query.limit)
+        XCTAssertEqual([.users: "u-cursor"], call.cursors)
+        XCTAssertEqual(["u1", "u2"], controller.results.users?.items.map(\.id))
+        XCTAssertEqual(false, controller.results.users?.hasMoreItems)
+        XCTAssertEqual(["m1"], controller.results.messages?.items.map(\.id))
+    }
+
+    func test_loadMore_whenThereIsNothingToLoad_thenItCompletesWithAnEmptySectionWithoutRequest() throws {
+        repository.search_result = .success(.mock(users: users(["u1"])))
+        _ = search(text: "han")
+
+        let result = loadMore(.users)
+
+        let page = try result.get()
+        XCTAssertEqual(true, page.users?.items.isEmpty)
+        XCTAssertNil(page.messages)
+        XCTAssertEqual(1, repository.search_calls.count)
+    }
+
+    func test_loadMore_whenRequestFails_thenErrorIsForwardedAndItemsAreKept() {
+        repository.search_result = .success(.mock(users: users(["u1"], next: "u-cursor")))
+        _ = search(text: "han")
+        repository.search_result = .failure(TestError())
+
+        let result = loadMore(.users)
+
+        XCTAssertTrue(result.error is TestError)
+        XCTAssertEqual(["u1"], controller.results.users?.items.map(\.id))
+        XCTAssertEqual(true, controller.results.users?.hasMoreItems)
+        XCTAssertEqual(.remoteDataFetched, controller.state)
+    }
+
+    // MARK: - reload(_:)
+
+    func test_reload_whenSectionFailed_thenItIsReplacedAndOthersAreKept() throws {
+        let error = UnifiedSearchSectionError(code: .backendTimeout, message: "users search timed out")
+        repository.search_result = .success(
+            .mock(messages: messages(["m1"]), users: UnifiedSearchSection(error: error))
+        )
+        _ = search(text: "han")
+        repository.search_result = .success(.mock(users: users(["u1"])))
+
+        let result = reload(.users)
+
+        XCTAssertEqual(["u1"], try result.get().users?.items.map(\.id))
+        XCTAssertEqual([.users], repository.search_calls.last?.query.entities)
+        XCTAssertEqual(["u1"], controller.results.users?.items.map(\.id))
+        XCTAssertNil(controller.results.users?.error)
+        XCTAssertEqual(["m1"], controller.results.messages?.items.map(\.id))
+    }
+
+    func test_reload_whenThereIsNoSearch_thenItFailsWithoutRequest() {
+        let result = reload(.users)
+
+        XCTAssertNotNil(result.error)
+        XCTAssertEqual(0, repository.search_calls.count)
+    }
+
+    // MARK: - clearResults()
+
+    @MainActor func test_clearResults_clearsQueryAndResultsAndNotifiesDelegate() {
+        let delegate = UnifiedSearchControllerDelegate_Mock()
+        controller.delegate = delegate
+        repository.search_result = .success(.mock(users: users(["u1"])))
+        _ = search(text: "han")
+
+        controller.clearResults()
+
+        XCTAssertNil(controller.query)
+        XCTAssertEqual(UnifiedSearchResults(), controller.results)
+        XCTAssertEqual(UnifiedSearchResults(), delegate.didChangeResults_calls.last)
+        XCTAssertEqual(2, delegate.didChangeResults_calls.count)
+    }
+
+    func test_clearResults_whenSearchIsInFlight_thenItsResultsAreDiscarded() {
+        let gate = Gate()
+        repository.search_handler = { _ in
+            await gate.wait()
+            return .mock(users: users(["u1"]))
+        }
+        let completed = expectation(description: "search completes")
+        var result: Result<UnifiedSearchResults, Error>?
+        controller.search(text: "han") {
+            result = $0
+            completed.fulfill()
+        }
+        AssertAsync.willBeEqual(repository.search_calls.count, 1)
+
+        controller.clearResults()
+        Task { await gate.open() }
+        wait(for: [completed], timeout: defaultTimeout)
+
+        XCTAssertEqual(UnifiedSearchResults(), result?.value)
+        XCTAssertNil(controller.query)
+        XCTAssertEqual(UnifiedSearchResults(), controller.results)
+    }
+
+    // MARK: - Private
+
+    private func search(text: String) -> Result<UnifiedSearchResults, Error> {
+        waitForResult { self.controller.search(text: text, completion: $0) }
+    }
+
+    private func search(query: UnifiedSearchQuery) -> Result<UnifiedSearchResults, Error> {
+        waitForResult { self.controller.search(query: query, completion: $0) }
+    }
+
+    private func loadMore(_ entity: UnifiedSearchEntity, limit: Int? = nil) -> Result<UnifiedSearchResults, Error> {
+        waitForResult { self.controller.loadMore(entity, limit: limit, completion: $0) }
+    }
+
+    private func reload(_ entity: UnifiedSearchEntity) -> Result<UnifiedSearchResults, Error> {
+        waitForResult { self.controller.reload(entity, completion: $0) }
+    }
+
+    private func waitForResult(
+        _ action: (@escaping @MainActor (Result<UnifiedSearchResults, Error>) -> Void) -> Void
+    ) -> Result<UnifiedSearchResults, Error> {
+        let completed = expectation(description: "completion is called")
+        nonisolated(unsafe) var result: Result<UnifiedSearchResults, Error>?
+        action {
+            result = $0
+            completed.fulfill()
+        }
+        wait(for: [completed], timeout: defaultTimeout)
+        return result ?? .failure(TestError())
+    }
+}
+
+@MainActor private final class UnifiedSearchControllerDelegate_Mock: UnifiedSearchControllerDelegate {
+    var didChangeResults_calls: [UnifiedSearchResults] = []
+    var states: [DataController.State] = []
+
+    func controller(_ controller: UnifiedSearchController, didChangeResults results: UnifiedSearchResults) {
+        didChangeResults_calls.append(results)
+    }
+
+    func controller(_ controller: DataController, didChangeState state: DataController.State) {
+        states.append(state)
+    }
+}
+
+private func messages(_ ids: [MessageId], next: String? = nil) -> UnifiedSearchSection<UnifiedSearchMessageResult> {
+    UnifiedSearchSection(items: ids.map { .mock(message: .mock(id: $0)) }, next: next)
+}
+
+private func users(_ ids: [UserId], next: String? = nil) -> UnifiedSearchSection<ChatUser> {
+    UnifiedSearchSection(items: ids.map { .mock(id: $0) }, next: next)
+}
+
+private func channels(_ ids: [String], next: String? = nil) -> UnifiedSearchSection<ChatChannel> {
+    UnifiedSearchSection(items: ids.map { .mock(cid: ChannelId(type: .messaging, id: $0)) }, next: next)
+}
+
+private actor Gate {
+    private var isOpen = false
+    private var waiters = [CheckedContinuation<Void, Never>]()
+
+    func wait() async {
+        guard !isOpen else { return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func open() {
+        isOpen = true
+        waiters.forEach { $0.resume() }
+        waiters.removeAll()
+    }
+}

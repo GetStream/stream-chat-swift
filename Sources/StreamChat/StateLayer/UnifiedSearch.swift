@@ -16,6 +16,7 @@ import Foundation
 /// ``UnifiedSearchSection/error`` and can be requested again with ``reload(_:)``.
 ///
 /// - Note: The results are not stored in the local database and are not updated by events.
+/// - Note: For a delegate based alternative, please check ``UnifiedSearchController``.
 public class UnifiedSearch: @unchecked Sendable {
     @MainActor private var stateBuilder: StateBuilder<UnifiedSearchState>
     private let repository: UnifiedSearchRepository
