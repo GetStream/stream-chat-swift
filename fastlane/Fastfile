@@ -1004,8 +1004,8 @@ lane :update_package_resolved do
   )
 end
 
-# The changed pins whose version is younger than min_age_days, as Dependabot's cooldown does for its own updates.
-# Stream's own packages are exempt.
+# The changed pins whose version is younger than min_age_days, as Dependabot's cooldown does for its own updates,
+# or whose tag now points at another commit. Stream's own packages are exempt.
 private_lane :too_new_pins do |options|
   pins = lambda do |resolved|
     resolved ? JSON.parse(resolved).fetch('pins', []).to_h { |pin| [pin['identity'], pin] } : {}
@@ -1014,20 +1014,24 @@ private_lane :too_new_pins do |options|
   cutoff = Time.now - (options[:min_age_days] * 24 * 60 * 60)
 
   pins.call(options[:new_resolved]).values.filter_map do |pin|
-    next if old_pins.dig(pin['identity'], 'state') == pin['state']
+    old_state = old_pins.dig(pin['identity'], 'state')
+    next if old_state == pin['state']
     next if pin['location'].start_with?('https://github.com/GetStream/')
+
+    state = pin['state']
+    pinned = "#{pin['location']} #{state['version'] || state['branch']} (#{state['revision'][0, 8]})"
+    # The release date belongs to the version, so a tag moved to another commit would pass on the old date.
+    next "#{pinned}: the tag moved from #{old_state['revision'][0, 8]}" if old_state && state['version'] && old_state['version'] == state['version']
 
     published_at = pin_published_at(pin: pin)
     next if published_at && published_at < cutoff
 
-    state = pin['state']
-    "#{pin['location']} #{state['version'] || state['branch']} (#{state['revision'][0, 8]}): " \
-      "#{published_at ? "published #{published_at.utc.iso8601}" : 'publish date unknown'}"
+    "#{pinned}: #{published_at ? "released #{published_at.utc.iso8601}" : 'no GitHub release for this version'}"
   end
 end
 
-# When a pinned version came out: its GitHub release, otherwise the committer date of the commit it points at.
-# nil when neither can be read, which counts as too new.
+# When a pinned version came out, from its GitHub release. nil without a release, which counts as too new: a commit
+# date is set by whoever pushes the commit, so it could be backdated.
 private_lane :pin_published_at do |options|
   pin = options[:pin]
   repo = pin['location'][%r{\Ahttps://github\.com/([^/]+/[^/]+?)(?:\.git)?/?\z}, 1]
@@ -1039,11 +1043,7 @@ private_lane :pin_published_at do |options|
   released = (version ? [version, "v#{version}"] : []).lazy.map do |tag|
     github_api(api_bearer: token, path: "/repos/#{repo}/releases/tags/#{tag}", error_handlers: missing)[:json]['published_at']
   end.find(&:itself)
-  next Time.iso8601(released) if released
-
-  commit = github_api(api_bearer: token, path: "/repos/#{repo}/commits/#{pin['state']['revision']}", error_handlers: missing)[:json]
-  committed = commit.dig('commit', 'committer', 'date')
-  committed && Time.iso8601(committed)
+  released && Time.iso8601(released)
 end
 
 desc 'Regenerate Sourcery code (predefined channel-list filter/sort mappings)'
