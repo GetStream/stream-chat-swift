@@ -61,7 +61,6 @@ final class StreamAnimatedImageEngine: AnimatedImageEngine {
         }
         self.data = data
         self.source = source
-        makeBuffer(for: source)
         return true
     }
 
@@ -74,7 +73,6 @@ final class StreamAnimatedImageEngine: AnimatedImageEngine {
               let newSource = GIFFrameSource(data: data, targetPixelSize: targetPixelSize) else { return }
         buffer = nil
         self.source = newSource
-        makeBuffer(for: newSource)
         accumulator = 0
         hasDeliveredFirstFrame = false
     }
@@ -169,7 +167,7 @@ final class StreamAnimatedImageEngine: AnimatedImageEngine {
 
     // MARK: - Private
 
-    @discardableResult
+    // Created on the first frame of playback, so a GIF that does not play reserves no budget.
     private func makeBuffer(for source: GIFFrameSource) -> GIFFrameBuffer {
         let buffer = GIFFrameBuffer(source: source, sharedReservedBytes: sharedReservedBytes)
         self.buffer = buffer

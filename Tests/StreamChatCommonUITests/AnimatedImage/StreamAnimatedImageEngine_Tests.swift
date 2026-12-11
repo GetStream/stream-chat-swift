@@ -268,11 +268,46 @@ final class StreamAnimatedImageEngine_Tests: XCTestCase {
         let engine = StreamAnimatedImageEngine(sharedReservedBytes: sharedReservedBytes)
         let data = GIFFixtures.gifData(frameDelays: [0.1, 0.1, 0.1], size: CGSize(width: 40, height: 20))
         XCTAssertTrue(engine.load(data: data, targetPixelSize: nil))
+        engine.play()
+        XCTAssertNotNil(advanceUntilFrameIsDelivered(engine, by: 0))
         XCTAssertEqual(sharedReservedBytes.withLock { $0 }, otherReservations + nativeBytes)
 
         engine.updateTargetPixelSize(CGSize(width: 10, height: 10))
+        waitForDecoding()
+        let reservedAfterResize = sharedReservedBytes.withLock { $0 }
+        XCTAssertNotNil(advanceUntilFrameIsDelivered(engine, by: 0))
 
+        XCTAssertEqual(reservedAfterResize, otherReservations)
         XCTAssertEqual(sharedReservedBytes.withLock { $0 }, otherReservations + resizedBytes)
+    }
+
+    // MARK: - Reserving
+
+    func test_load_reservesNothingUntilPlaybackStarts() {
+        let sharedReservedBytes = AllocatedUnfairLock(0)
+        let engine = StreamAnimatedImageEngine(sharedReservedBytes: sharedReservedBytes)
+        let data = GIFFixtures.gifData(frameDelays: [0.1, 0.1, 0.1], size: CGSize(width: 40, height: 20))
+
+        XCTAssertTrue(engine.load(data: data, targetPixelSize: nil))
+
+        XCTAssertNil(engine.buffer)
+        XCTAssertEqual(sharedReservedBytes.withLock { $0 }, 0)
+    }
+
+    func test_updateTargetPixelSize_afterStop_reservesNothing() {
+        let sharedReservedBytes = AllocatedUnfairLock(0)
+        let engine = StreamAnimatedImageEngine(sharedReservedBytes: sharedReservedBytes)
+        let data = GIFFixtures.gifData(frameDelays: [0.1, 0.1, 0.1], size: CGSize(width: 40, height: 20))
+        XCTAssertTrue(engine.load(data: data, targetPixelSize: nil))
+        engine.play()
+        XCTAssertNotNil(advanceUntilFrameIsDelivered(engine, by: 0))
+        engine.stop()
+        waitForDecoding()
+
+        engine.updateTargetPixelSize(CGSize(width: 10, height: 10))
+
+        XCTAssertNil(engine.buffer)
+        XCTAssertEqual(sharedReservedBytes.withLock { $0 }, 0)
     }
 
     // MARK: - Releasing
