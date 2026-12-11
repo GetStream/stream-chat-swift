@@ -122,7 +122,7 @@ jobs:
   build-old-xcode:
     name: Build SDKs (Old Xcode)
     runs-on: { group: scaleway-macos }
-    if: ${{ github.event.inputs.record_snapshots != 'true' && (fromJSON(needs.guard.outputs.checks).llc || fromJSON(needs.guard.outputs.checks).ui || fromJSON(needs.guard.outputs.checks).common_ui || fromJSON(needs.guard.outputs.checks).ai || fromJSON(needs.guard.outputs.checks).a2ui || fromJSON(needs.guard.outputs.checks).openui) }}
+    if: ${{ github.event.inputs.record_snapshots != 'true' && (fromJSON(needs.guard.outputs.checks).llc || fromJSON(needs.guard.outputs.checks).ui || fromJSON(needs.guard.outputs.checks).common_ui) }}
     needs: guard
     env:
       XCODE_VERSION: "26.6"
@@ -143,18 +143,6 @@ jobs:
     - name: Build Common UI
       if: ${{ fromJSON(needs.guard.outputs.checks).common_ui }}
       run: bundle exec fastlane test_common_ui destination:"generic/platform=iOS Simulator" build_for_testing:true ${{ env.VERBOSE }}
-      timeout-minutes: 25
-    - name: Build AI
-      if: ${{ fromJSON(needs.guard.outputs.checks).ai }}
-      run: bundle exec fastlane test_ai destination:"generic/platform=iOS Simulator" build_for_testing:true ${{ env.VERBOSE }}
-      timeout-minutes: 25
-    - name: Build A2UI
-      if: ${{ fromJSON(needs.guard.outputs.checks).a2ui }}
-      run: bundle exec fastlane test_a2ui destination:"generic/platform=iOS Simulator" build_for_testing:true ${{ env.VERBOSE }}
-      timeout-minutes: 25
-    - name: Build OpenUI
-      if: ${{ fromJSON(needs.guard.outputs.checks).openui }}
-      run: bundle exec fastlane test_openui destination:"generic/platform=iOS Simulator" build_for_testing:true ${{ env.VERBOSE }}
       timeout-minutes: 25
 
   test-llc-debug:
@@ -324,114 +312,6 @@ jobs:
       if: failure()
       with:
         name: Test Data Common UI
-        path: |
-          fastlane/test_output/logs/*/Diagnostics/**/*.txt
-          fastlane/test_output/logs/*/Diagnostics/simctl_diagnostics/DiagnosticReports/*
-
-  test-ai-debug:
-    name: Test AI (Debug)
-    runs-on: { group: scaleway-macos }
-    if: ${{ github.event.inputs.record_snapshots != 'true' && fromJSON(needs.guard.outputs.checks).ai }}
-    needs: guard
-    steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-    - uses: ./.github/actions/bootstrap
-      env:
-        INSTALL_YEETD: true
-        SKIP_SWIFT_BOOTSTRAP: true
-    - name: Run AI Tests (Debug)
-      run: bundle exec fastlane test_ai device:"${{ env.IOS_SIMULATOR_DEVICE }}" ${{ env.VERBOSE }}
-      timeout-minutes: 60
-    - name: Upload raw Xcode logs
-      if: always()
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      with:
-        name: xcode-logs-${{ github.job }}-${{ github.run_attempt }}
-        path: ~/Library/Logs/scan/*.log
-        if-no-files-found: ignore
-    - name: Parse xcresult
-      if: failure()
-      run: |
-        if [[ ${RUNNER_ENVIRONMENT:-} != self-hosted ]] || ! command -v xcparse >/dev/null; then
-          CI=1 HOMEBREW_NO_AUTO_UPDATE=1 brew install chargepoint/xcparse/xcparse
-        fi
-        xcparse logs fastlane/test_output/StreamChatAI.xcresult fastlane/test_output/logs/
-    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      if: failure()
-      with:
-        name: Test Data AI
-        path: |
-          fastlane/test_output/logs/*/Diagnostics/**/*.txt
-          fastlane/test_output/logs/*/Diagnostics/simctl_diagnostics/DiagnosticReports/*
-
-  test-a2ui-debug:
-    name: Test A2UI (Debug)
-    runs-on: { group: scaleway-macos }
-    if: ${{ github.event.inputs.record_snapshots != 'true' && fromJSON(needs.guard.outputs.checks).a2ui }}
-    needs: guard
-    steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-    - uses: ./.github/actions/bootstrap
-      env:
-        INSTALL_YEETD: true
-        SKIP_SWIFT_BOOTSTRAP: true
-    - name: Run A2UI Tests (Debug)
-      run: bundle exec fastlane test_a2ui device:"${{ env.IOS_SIMULATOR_DEVICE }}" ${{ env.VERBOSE }}
-      timeout-minutes: 60
-    - name: Upload raw Xcode logs
-      if: always()
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      with:
-        name: xcode-logs-${{ github.job }}-${{ github.run_attempt }}
-        path: ~/Library/Logs/scan/*.log
-        if-no-files-found: ignore
-    - name: Parse xcresult
-      if: failure()
-      run: |
-        if [[ ${RUNNER_ENVIRONMENT:-} != self-hosted ]] || ! command -v xcparse >/dev/null; then
-          CI=1 HOMEBREW_NO_AUTO_UPDATE=1 brew install chargepoint/xcparse/xcparse
-        fi
-        xcparse logs fastlane/test_output/StreamChatA2UI.xcresult fastlane/test_output/logs/
-    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      if: failure()
-      with:
-        name: Test Data A2UI
-        path: |
-          fastlane/test_output/logs/*/Diagnostics/**/*.txt
-          fastlane/test_output/logs/*/Diagnostics/simctl_diagnostics/DiagnosticReports/*
-
-  test-openui-debug:
-    name: Test OpenUI (Debug)
-    runs-on: { group: scaleway-macos }
-    if: ${{ github.event.inputs.record_snapshots != 'true' && fromJSON(needs.guard.outputs.checks).openui }}
-    needs: guard
-    steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-    - uses: ./.github/actions/bootstrap
-      env:
-        INSTALL_YEETD: true
-        SKIP_SWIFT_BOOTSTRAP: true
-    - name: Run OpenUI Tests (Debug)
-      run: bundle exec fastlane test_openui device:"${{ env.IOS_SIMULATOR_DEVICE }}" ${{ env.VERBOSE }}
-      timeout-minutes: 60
-    - name: Upload raw Xcode logs
-      if: always()
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      with:
-        name: xcode-logs-${{ github.job }}-${{ github.run_attempt }}
-        path: ~/Library/Logs/scan/*.log
-        if-no-files-found: ignore
-    - name: Parse xcresult
-      if: failure()
-      run: |
-        if [[ ${RUNNER_ENVIRONMENT:-} != self-hosted ]] || ! command -v xcparse >/dev/null; then
-          CI=1 HOMEBREW_NO_AUTO_UPDATE=1 brew install chargepoint/xcparse/xcparse
-        fi
-        xcparse logs fastlane/test_output/StreamChatOpenUI.xcresult fastlane/test_output/logs/
-    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      if: failure()
-      with:
-        name: Test Data OpenUI
         path: |
           fastlane/test_output/logs/*/Diagnostics/**/*.txt
           fastlane/test_output/logs/*/Diagnostics/simctl_diagnostics/DiagnosticReports/*

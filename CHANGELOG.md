@@ -30,33 +30,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Add `ColorPalette.chatTextRead` [#4456](https://github.com/GetStream/stream-chat-swift/pull/4456)
 
 ## StreamChatAI
-### ✅ Added
-- Add `assistantMessageText`, `assistantMessageLink` and `assistantMessageTableBorder` colors, and `attachmentPickerTileFailureIcon`, `attachmentBadgeIcon` and `reasoningDisclosure` fonts to `AIAppearance` [#4444](https://github.com/GetStream/stream-chat-swift/pull/4444)
-- Add `composerBorder`, `composerPlaceholder`, `composerSendButtonBackground` and `composerSendButtonIcon` colors, and `composerInput`, `composerIcon` and `composerSendButtonIcon` fonts to `AIAppearance` [#4445](https://github.com/GetStream/stream-chat-swift/pull/4445)
 ### 🔄 Changed
-- Take the spacing, sizes, fonts, shadows and reply colors of the AI components from the design tokens [#4444](https://github.com/GetStream/stream-chat-swift/pull/4444)
-- Match the AI composer's look to the SwiftUI SDK's composer [#4445](https://github.com/GetStream/stream-chat-swift/pull/4445)
-### 🎭 New Localizations
-- Add `composer.button.*` keys for the composer buttons' accessibility labels [#4445](https://github.com/GetStream/stream-chat-swift/pull/4445)
+- Move StreamChatAI to the [Agents repo](https://github.com/GetStream/Agents) [#4467](https://github.com/GetStream/stream-chat-swift/pull/4467)
 
 ## StreamChatA2UI
-### ✅ Added
-- Add `spacing`, `buttonHorizontalPadding` and `buttonVerticalPadding` to `A2UITheme` [#4444](https://github.com/GetStream/stream-chat-swift/pull/4444)
-### 🐞 Fixed
-- Fix fields, chips and buttons blending into cards in dark mode [#4444](https://github.com/GetStream/stream-chat-swift/pull/4444)
-- Fix the extra space after the last child of a `Row` or `Column` [#4444](https://github.com/GetStream/stream-chat-swift/pull/4444)
 ### 🔄 Changed
-- Take the components' spacing from the theme, and their controls' color from its accent [#4444](https://github.com/GetStream/stream-chat-swift/pull/4444)
-- Show buttons in the design system's style, as wide as a column that stretches them, and chips as wide as their labels [#4444](https://github.com/GetStream/stream-chat-swift/pull/4444)
+- Move StreamChatA2UI to the [Agents repo](https://github.com/GetStream/Agents) [#4467](https://github.com/GetStream/stream-chat-swift/pull/4467)
 
 ## StreamChatOpenUI
-### ✅ Added
-- Add `OpenUITheme.Spacing.xxs`, `OpenUITheme.Radius.button` and `OpenUITheme.buttonHeights` [#4444](https://github.com/GetStream/stream-chat-swift/pull/4444)
-### 🐞 Fixed
-- Fix fields, chips and option cards blending into cards in dark mode, and tags in light mode [#4444](https://github.com/GetStream/stream-chat-swift/pull/4444)
 ### 🔄 Changed
-- Take the components' spacing and fonts from the theme and design tokens, and their controls' color from its accent [#4444](https://github.com/GetStream/stream-chat-swift/pull/4444)
-- Show buttons in the design system's style instead of the system's [#4444](https://github.com/GetStream/stream-chat-swift/pull/4444)
+- Move StreamChatOpenUI to the [Agents repo](https://github.com/GetStream/Agents) [#4467](https://github.com/GetStream/stream-chat-swift/pull/4467)
 
 # [5.18.0](https://github.com/GetStream/stream-chat-swift/releases/tag/5.18.0)
 _November 25, 2026_
