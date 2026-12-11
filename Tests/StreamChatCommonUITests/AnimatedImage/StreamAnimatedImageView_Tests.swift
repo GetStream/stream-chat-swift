@@ -30,7 +30,7 @@ final class StreamAnimatedImageView_Tests: XCTestCase {
 
     // MARK: - Loading
 
-    func test_setAnimatedImage_loadsDataAndShowsPosterFrame() {
+    func test_setAnimatedImage_loadsData() {
         let data = GIFFixtures.gifData(frameDelays: [0.1, 0.1])
 
         let didLoad = view.setAnimatedImage(data: data)
@@ -38,7 +38,34 @@ final class StreamAnimatedImageView_Tests: XCTestCase {
         XCTAssertTrue(didLoad)
         XCTAssertEqual(engine.loadedData, [data])
         XCTAssertEqual(view.animatedImageData, data)
-        XCTAssertNotNil(view.image)
+    }
+
+    func test_setAnimatedImage_withoutFallback_showsNoImageUntilTheFirstFrame() {
+        view.image = GIFFixtures.solidColorImage(size: CGSize(width: 4, height: 4), color: .green)
+
+        view.setAnimatedImage(data: GIFFixtures.gifData(frameDelays: [0.1, 0.1]))
+
+        XCTAssertNil(view.image)
+    }
+
+    func test_setAnimatedImage_withoutFallback_whenEngineCannotLoadAGIF_showsItsDecodedFirstFrame() throws {
+        engine.loadResult = false
+
+        view.setAnimatedImage(data: GIFFixtures.singleFrameGIFData())
+
+        let image = try XCTUnwrap(view.image?.cgImage)
+        XCTAssertEqual(image.width, 4)
+        XCTAssertTrue(isDecoded(image))
+    }
+
+    func test_setAnimatedImage_withoutFallback_whenEngineCannotLoadAStillImage_showsItDecoded() throws {
+        engine.loadResult = false
+
+        view.setAnimatedImage(data: GIFFixtures.pngData())
+
+        let image = try XCTUnwrap(view.image?.cgImage)
+        XCTAssertEqual(image.width, 4)
+        XCTAssertTrue(isDecoded(image))
     }
 
     func test_setAnimatedImage_whenFallbackImageIsProvided_showsIt() {
@@ -303,5 +330,13 @@ final class StreamAnimatedImageView_Tests: XCTestCase {
 
     private func pixelSize(points: CGFloat, scale: CGFloat) -> CGSize {
         CGSize(width: points * scale, height: points * scale)
+    }
+
+    // ImageIO tags the lazy images it decodes on first draw with their source type.
+    private func isDecoded(_ image: CGImage) -> Bool {
+        if #available(iOS 14, *) {
+            return image.utType == nil
+        }
+        return true
     }
 }

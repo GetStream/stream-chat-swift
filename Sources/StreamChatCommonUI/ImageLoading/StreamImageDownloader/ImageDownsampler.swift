@@ -51,6 +51,37 @@ enum ImageDownsampler {
         return .image(UIImage(cgImage: cgImage, scale: outputScale, orientation: .up))
     }
 
+    // Without a target size, the poster's longest side. It covers the width of any iPhone or
+    // iPad screen, while a full-size frame of a large GIF can take tens of megabytes.
+    static let posterMaximumPixelSize = 2048
+
+    // The first frame, decoded now rather than when first drawn, so the caller picks the thread
+    // it costs. It covers `targetPixelSize` when set, as with aspect fill, and never exceeds
+    // `posterMaximumPixelSize`. Images `GIFFrameSource` rejects fall back to an ImageIO thumbnail.
+    static func decodePoster(_ data: Data, targetPixelSize: CGSize?) -> UIImage? {
+        if let frame = GIFFrameSource(
+            data: data,
+            targetPixelSize: targetPixelSize,
+            maximumPixelSize: posterMaximumPixelSize
+        )?.decodeFrame(at: 0) {
+            return frame
+        }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        var maxPixelSize = posterMaximumPixelSize
+        if let targetPixelSize, targetPixelSize != .zero,
+           let coverPixelSize = self.maxPixelSize(source: source, targetPoints: targetPixelSize, scale: 1) {
+            maxPixelSize = min(maxPixelSize, coverPixelSize)
+        }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: cgImage, scale: 1, orientation: .up)
+    }
+
     // MARK: - Private
 
     private static func isGIF(_ source: CGImageSource) -> Bool {

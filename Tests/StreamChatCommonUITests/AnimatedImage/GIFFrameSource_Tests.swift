@@ -93,6 +93,16 @@ final class GIFFrameSource_Tests: XCTestCase {
         XCTAssertEqual(larger?.decodedPixelSize.width, 4096)
     }
 
+    func test_decodeFrame_withMaximumPixelSize_capsTheDecodedSize() throws {
+        let data = GIFFixtures.gifData(frameDelays: [0.1, 0.1], size: CGSize(width: 40, height: 20))
+
+        let source = try XCTUnwrap(GIFFrameSource(data: data, targetPixelSize: nil, maximumPixelSize: 10))
+        let frame = try XCTUnwrap(source.decodeFrame(at: 0))
+
+        XCTAssertEqual(source.decodedPixelSize, CGSize(width: 10, height: 5))
+        XCTAssertEqual(frame.size, CGSize(width: 10, height: 5))
+    }
+
     // MARK: - Canvas mask
 
     func test_decodeFrame_withPartlyPaintedCanvas_makesUnpaintedPixelsTransparent() throws {

@@ -42,8 +42,9 @@ open class StreamAnimatedImageView: UIImageView {
     /// - Parameters:
     ///   - data: The encoded animation bytes.
     ///   - fallbackImage: The image shown until the first frame is rendered, and kept as the
-    ///     static content when the data turns out not to be animatable. Defaults to the first
-    ///     frame decoded from `data`.
+    ///     static content when the data turns out not to be animatable. Without it, the view
+    ///     shows no image until the first frame, which is decoded off the main thread. Data that
+    ///     is not animatable then shows its first frame, decoded at the view's size.
     /// - Returns: Whether the data was loaded as an animation.
     @discardableResult
     open func setAnimatedImage(data: Data, fallbackImage: UIImage? = nil) -> Bool {
@@ -56,9 +57,12 @@ open class StreamAnimatedImageView: UIImageView {
             return false
         }
         configureEngineIfNeeded()
-        image = fallbackImage ?? UIImage(data: data)
+        image = fallbackImage
         lastTargetPixelSize = targetPixelSize
         guard engine.load(data: data, targetPixelSize: lastTargetPixelSize) else {
+            if fallbackImage == nil {
+                image = ImageDownsampler.decodePoster(data, targetPixelSize: lastTargetPixelSize)
+            }
             animatedImageData = nil
             nonAnimatableData = data
             isPlaybackEnabled = false

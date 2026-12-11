@@ -245,8 +245,11 @@ public final class StreamImageDownloader: ImageDownloading, Sendable {
         case let .image(image):
             return DownloadedImage(image: image)
         case .animated:
-            // Animated data is passed through untouched; `StreamAnimatedImageView` renders it in the UI SDKs.
-            guard let image = UIImage(data: data) else { return nil }
+            // Animated data is passed through untouched. `StreamAnimatedImageView` renders it in the
+            // UI SDKs and shows the poster until its first frame.
+            let targetPixelSize = resize.flatMap { $0 == .zero ? nil : CGSize(width: $0.width * scale, height: $0.height * scale) }
+            guard let poster = ImageDownsampler.decodePoster(data, targetPixelSize: targetPixelSize)?.cgImage else { return nil }
+            let image = UIImage(cgImage: poster, scale: targetPixelSize == nil ? 1 : scale, orientation: .up)
             return DownloadedImage(image: image, animatedImageData: data)
         case nil:
             return nil

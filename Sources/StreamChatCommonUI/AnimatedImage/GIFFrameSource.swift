@@ -18,13 +18,13 @@ final class GIFFrameSource: @unchecked Sendable {
     private static let defaultDelay: TimeInterval = 0.1
     // Browsers treat delays at or below this as "as fast as possible" and replace them.
     private static let minimumDelay: TimeInterval = 0.01
-    private static let maximumPixelSize = 4096
+    static let maximumPixelSize = 4096
 
     private let source: CGImageSource
-    private let maxPixelSize: Int?
+    private let maxPixelSize: Int
     private let canvasMask: GIFCanvasMask?
 
-    init?(data: Data, targetPixelSize: CGSize?) {
+    init?(data: Data, targetPixelSize: CGSize?, maximumPixelSize: Int = GIFFrameSource.maximumPixelSize) {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               Self.isGIF(source),
               let pixelSize = Self.pixelSize(of: source) else { return nil }
@@ -36,7 +36,11 @@ final class GIFFrameSource: @unchecked Sendable {
         frameDelays = (0..<frameCount).map { Self.delay(of: source, at: $0) }
 
         self.pixelSize = pixelSize
-        maxPixelSize = Self.maxPixelSize(pixelSize: pixelSize, targetPixelSize: targetPixelSize)
+        maxPixelSize = Self.maxPixelSize(
+            pixelSize: pixelSize,
+            targetPixelSize: targetPixelSize,
+            maximumPixelSize: maximumPixelSize
+        )
         decodedPixelSize = Self.decodedSize(pixelSize: pixelSize, maxPixelSize: maxPixelSize)
         bytesPerFrame = Int(decodedPixelSize.width * decodedPixelSize.height) * 4
 
@@ -49,25 +53,23 @@ final class GIFFrameSource: @unchecked Sendable {
     }
 
     static func decodedPixelSize(pixelSize: CGSize, targetPixelSize: CGSize?) -> CGSize {
-        decodedSize(pixelSize: pixelSize, maxPixelSize: maxPixelSize(pixelSize: pixelSize, targetPixelSize: targetPixelSize))
+        decodedSize(
+            pixelSize: pixelSize,
+            maxPixelSize: maxPixelSize(pixelSize: pixelSize, targetPixelSize: targetPixelSize, maximumPixelSize: maximumPixelSize)
+        )
     }
 
     func decodeFrame(at index: Int) -> UIImage? {
         guard index >= 0, index < frameCount else { return nil }
-        let cgImage: CGImage?
-        if let maxPixelSize {
-            let options: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceShouldCacheImmediately: true,
-                kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
-            ]
-            cgImage = CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary)
-        } else {
-            let options: [CFString: Any] = [kCGImageSourceShouldCacheImmediately: true]
-            cgImage = CGImageSourceCreateImageAtIndex(source, index, options as CFDictionary)
-        }
-        guard let cgImage else { return nil }
+        // A thumbnail, even at the native size, is a bitmap of its own, while an image at index
+        // stays tied to the source's decoder.
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary) else { return nil }
         let frame = canvasMask?.paintedRects(at: index).flatMap { masked(cgImage, to: $0) } ?? cgImage
         return UIImage(cgImage: frame, scale: 1, orientation: .up)
     }
@@ -130,20 +132,19 @@ final class GIFFrameSource: @unchecked Sendable {
         return CGSize(width: width, height: height)
     }
 
-    // The longest side the decoded frames may have, or `nil` to decode at native size. With a
-    // target, the frames cover it, as with aspect fill, without upscaling.
-    private static func maxPixelSize(pixelSize: CGSize, targetPixelSize: CGSize?) -> Int? {
+    // The longest side the decoded frames may have. With a target, the frames cover it, as with
+    // aspect fill, without upscaling.
+    private static func maxPixelSize(pixelSize: CGSize, targetPixelSize: CGSize?, maximumPixelSize: Int) -> Int {
         let nativeLongestSide = max(pixelSize.width, pixelSize.height)
         guard let targetPixelSize, targetPixelSize != .zero else {
-            return nativeLongestSide > CGFloat(maximumPixelSize) ? maximumPixelSize : nil
+            return min(Int(nativeLongestSide.rounded()), maximumPixelSize)
         }
         let fillScale = min(1, max(targetPixelSize.width / pixelSize.width, targetPixelSize.height / pixelSize.height))
         let longestSide = min(nativeLongestSide * fillScale, CGFloat(maximumPixelSize))
         return max(1, Int(longestSide.rounded()))
     }
 
-    private static func decodedSize(pixelSize: CGSize, maxPixelSize: Int?) -> CGSize {
-        guard let maxPixelSize else { return pixelSize }
+    private static func decodedSize(pixelSize: CGSize, maxPixelSize: Int) -> CGSize {
         let longestSide = max(pixelSize.width, pixelSize.height)
         guard longestSide > CGFloat(maxPixelSize) else { return pixelSize }
         let scale = CGFloat(maxPixelSize) / longestSide

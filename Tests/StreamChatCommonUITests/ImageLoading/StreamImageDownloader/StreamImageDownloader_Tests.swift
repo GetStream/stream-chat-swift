@@ -194,6 +194,76 @@ final class StreamImageDownloader_Tests: XCTestCase {
         XCTAssertEqual(received.animatedImageData, gif)
     }
 
+    func test_downloadImage_withLargeGIF_decodesThePosterWithinTheSizeCap() async throws {
+        let url = URL(string: "https://example.com/large.gif")!
+        StreamImageDownloaderURLProtocolMock.stub(
+            url,
+            data: GIFFixtures.gifData(frameDelays: [0.1, 0.1], size: CGSize(width: 3000, height: 1000))
+        )
+
+        let received = try await download(url: url, options: ImageDownloadingOptions())
+
+        let poster = try XCTUnwrap(received.image.cgImage)
+        XCTAssertEqual(poster.width, 2048)
+        XCTAssertEqual(poster.height, 683)
+        XCTAssertTrue(isDecoded(poster))
+    }
+
+    func test_downloadImage_withLargeGIFAndResize_decodesThePosterToCoverTheResize() async throws {
+        let url = URL(string: "https://example.com/large.gif")!
+        StreamImageDownloaderURLProtocolMock.stub(
+            url,
+            data: GIFFixtures.gifData(frameDelays: [0.1, 0.1], size: CGSize(width: 3000, height: 1000))
+        )
+
+        let received = try await download(url: url, options: ImageDownloadingOptions(resize: CGSize(width: 100, height: 100)))
+
+        let scale = StreamImageDownloader.displayScale
+        let poster = try XCTUnwrap(received.image.cgImage)
+        XCTAssertEqual(poster.height, Int((100 * scale).rounded()))
+        XCTAssertEqual(poster.width, Int((300 * scale).rounded()))
+        XCTAssertEqual(received.image.size, CGSize(width: 300, height: 100))
+        XCTAssertTrue(isDecoded(poster))
+    }
+
+    func test_downloadImage_withSmallGIF_keepsThePosterSize() async throws {
+        let url = URL(string: "https://example.com/small.gif")!
+        StreamImageDownloaderURLProtocolMock.stub(url, data: gifData())
+
+        let received = try await download(url: url, options: ImageDownloadingOptions())
+
+        let poster = try XCTUnwrap(received.image.cgImage)
+        XCTAssertEqual(poster.width, 4)
+        XCTAssertEqual(poster.height, 4)
+        XCTAssertEqual(received.image.scale, 1)
+        XCTAssertTrue(isDecoded(poster))
+    }
+
+    func test_downloadImage_withGIFLeavingTheCanvasUnpainted_decodesATransparentPoster() async throws {
+        let url = URL(string: "https://example.com/partial.gif")!
+        let gif = GIFFixtures.gifData(canvasSize: CGSize(width: 20, height: 20), frames: [
+            .init(rect: CGRect(x: 0, y: 5, width: 10, height: 10), disposal: 2, colorIndex: 1),
+            .init(rect: CGRect(x: 10, y: 5, width: 10, height: 10), disposal: 2, colorIndex: 2)
+        ])
+        StreamImageDownloaderURLProtocolMock.stub(url, data: gif)
+
+        let received = try await download(url: url, options: ImageDownloadingOptions())
+
+        XCTAssertEqual(GIFFixtures.rgba(of: received.image, x: 5, y: 10)?[3], 255)
+        XCTAssertEqual(GIFFixtures.rgba(of: received.image, x: 15, y: 10)?[3], 0)
+    }
+
+    // ImageIO decodes no frame of a GIF without a logical screen size.
+    func test_downloadImage_withGIFWithoutPixelSize_fails() async {
+        let url = URL(string: "https://example.com/no-size.gif")!
+        StreamImageDownloaderURLProtocolMock.stub(url, data: GIFFixtures.gifDataWithoutPixelSize())
+
+        do {
+            _ = try await download(url: url, options: ImageDownloadingOptions())
+            XCTFail("Expected the decoding to fail")
+        } catch {}
+    }
+
     func test_downloadImage_appliesResize() async throws {
         let url = URL(string: "https://example.com/big.png")!
         StreamImageDownloaderURLProtocolMock.stub(url, data: pngData(width: 400, height: 400))
@@ -394,6 +464,14 @@ final class StreamImageDownloader_Tests: XCTestCase {
 
     private func pngData(width: Int, height: Int) -> Data {
         renderedImage(width: width, height: height).pngData()!
+    }
+
+    // ImageIO tags the lazy images it decodes on first draw with their source type.
+    private func isDecoded(_ image: CGImage) -> Bool {
+        if #available(iOS 14, *) {
+            return image.utType == nil
+        }
+        return true
     }
 
     private func gifData() -> Data {
