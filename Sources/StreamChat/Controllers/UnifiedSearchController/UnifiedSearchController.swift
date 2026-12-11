@@ -121,7 +121,11 @@ public class UnifiedSearchController: DataController, DelegateCallable, DataStor
                 self?.syncWithSearchState(fetchError: nil)
                 self?.callback { completion?(.success(results)) }
             } catch {
-                self?.syncWithSearchState(fetchError: error)
+                if error is ClientError.InvalidUnifiedSearchQuery {
+                    self?.syncWithSearchState()
+                } else {
+                    self?.syncWithSearchState(fetchError: error)
+                }
                 self?.callback { completion?(.failure(error)) }
             }
         }
@@ -185,7 +189,7 @@ public class UnifiedSearchController: DataController, DelegateCallable, DataStor
     }
 
     /// Cancels any pending or in-flight search and clears the query and the results.
-    public func clearResults() {
+    @MainActor public func clearResults() {
         let previousResults = results
         query = nil
         results = UnifiedSearchResults()

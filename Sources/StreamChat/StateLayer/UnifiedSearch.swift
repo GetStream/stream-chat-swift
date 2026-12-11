@@ -79,13 +79,16 @@ public class UnifiedSearch: @unchecked Sendable {
             return UnifiedSearchResults()
         }
         // The server counts Unicode scalars, so an emoji can count as more than one.
+        // A rejected search still supersedes the pending one, which would otherwise land after the error.
         guard trimmedText.unicodeScalars.count <= UnifiedSearchQuery.maximumTextLength else {
-            throw ClientError(
+            await searchDebouncer.cancel()
+            throw ClientError.InvalidUnifiedSearchQuery(
                 "The search text must be \(UnifiedSearchQuery.maximumTextLength) characters or fewer"
             )
         }
         guard !query.entities.isEmpty else {
-            throw ClientError("The search query must have at least one entity")
+            await searchDebouncer.cancel()
+            throw ClientError.InvalidUnifiedSearchQuery("The search query must have at least one entity")
         }
         let results = try await searchDebouncer.schedule(queryLength: textLength) { [weak self] in
             guard let self else { throw ClientError("UnifiedSearch was deallocated") }
@@ -210,6 +213,11 @@ public class UnifiedSearch: @unchecked Sendable {
                 .markingCursorRejected(for: entity)
         }
     }
+}
+
+extension ClientError {
+    // Thrown before any request is made, so it is not a failure to fetch remote data.
+    final class InvalidUnifiedSearchQuery: ClientError, @unchecked Sendable {}
 }
 
 extension UnifiedSearch {
