@@ -60,6 +60,9 @@ public class UnifiedSearchController: DataController, DelegateCallable, DataStor
     }
 
     private let unifiedSearch: UnifiedSearch
+    @Atomic private var latestRequestId = UUID()
+    @MainActor private var searchTask: Task<Void, Never>?
+    @MainActor private var pendingReset: Task<Void, Never>?
 
     convenience init(
         client: ChatClient,
@@ -75,6 +78,7 @@ public class UnifiedSearchController: DataController, DelegateCallable, DataStor
     }
 
     deinit {
+        searchTask?.cancel()
         let unifiedSearch = self.unifiedSearch
         Task { await unifiedSearch.clearResults() }
     }
@@ -114,20 +118,16 @@ public class UnifiedSearchController: DataController, DelegateCallable, DataStor
         query: UnifiedSearchQuery,
         completion: (@MainActor (Result<UnifiedSearchResults, Error>) -> Void)? = nil
     ) {
-        let unifiedSearch = self.unifiedSearch
-        Task { @MainActor [weak self] in
-            do {
-                let results = try await unifiedSearch.search(query: query)
-                self?.syncWithSearchState(fetchError: nil)
-                self?.callback { completion?(.success(results)) }
-            } catch {
-                if error is ClientError.InvalidUnifiedSearchQuery {
-                    self?.syncWithSearchState()
-                } else {
-                    self?.syncWithSearchState(fetchError: error)
-                }
-                self?.callback { completion?(.failure(error)) }
+        // Claim the request before hopping to the main actor, even for callers on other queues.
+        let requestId = UUID()
+        latestRequestId = requestId
+        callback { [weak self] in
+            guard let self else { return }
+            guard latestRequestId == requestId else {
+                completion?(.success(results))
+                return
             }
+            startSearch(query: query, requestId: requestId, completion: completion)
         }
     }
 
@@ -190,40 +190,79 @@ public class UnifiedSearchController: DataController, DelegateCallable, DataStor
 
     /// Cancels any pending or in-flight search and clears the query and the results.
     @MainActor public func clearResults() {
-        let previousResults = results
-        query = nil
-        results = UnifiedSearchResults()
-        let unifiedSearch = self.unifiedSearch
-        Task { @MainActor [weak self] in
-            await unifiedSearch.clearResults()
-            self?.syncWithSearchState()
-        }
-        guard previousResults != results else { return }
-        delegateCallback { [weak self] in
-            guard let self else { return }
-            $0.controller(self, didChangeResults: self.results)
-        }
+        latestRequestId = UUID()
+        clearResults(completion: nil)
     }
 
     // MARK: - Private
 
-    // The state of `UnifiedSearch` decides which results are current, so that a superseded or
-    // outdated request never replaces newer results.
-    @MainActor private func syncWithSearchState(fetchError: Error?) {
-        if let fetchError {
-            state = .remoteDataFetchFailed(ClientError(with: fetchError))
-        } else {
-            state = .remoteDataFetched
+    @MainActor private func startSearch(
+        query: UnifiedSearchQuery,
+        requestId: UUID,
+        completion: (@MainActor (Result<UnifiedSearchResults, Error>) -> Void)?
+    ) {
+        let text = query.trimmedText
+        guard !text.isEmpty else {
+            clearResults(completion: completion)
+            return
         }
-        syncWithSearchState()
+
+        searchTask?.cancel()
+        let task = Task { [weak self, unifiedSearch, pendingReset] in
+            await pendingReset?.value
+            let result: Result<UnifiedSearchResults, Error>
+            do {
+                try Task.checkCancellation()
+                result = .success(try await unifiedSearch.search(query: query))
+            } catch {
+                result = .failure(error)
+            }
+            guard let self else { return }
+            guard latestRequestId == requestId else {
+                completion?(.success(results))
+                return
+            }
+            if let error = result.error {
+                if !(error is ClientError.InvalidUnifiedSearchQuery) {
+                    syncWithSearchState(fetchState: .remoteDataFetchFailed(ClientError(with: error)))
+                }
+            } else {
+                syncWithSearchState(fetchState: .remoteDataFetched)
+            }
+            completion?(result)
+        }
+        searchTask = task
+        // Clears and rejected queries cancel the debouncer unconditionally. Only these local
+        // operations must finish before the next search starts, never an in-flight request.
+        if query.entities.isEmpty || text.unicodeScalars.count > UnifiedSearchQuery.maximumTextLength {
+            pendingReset = task
+        }
     }
 
-    @MainActor private func syncWithSearchState() {
+    @MainActor private func clearResults(completion: (@MainActor (Result<UnifiedSearchResults, Error>) -> Void)?) {
+        searchTask?.cancel()
+        pendingReset = Task { [weak self, unifiedSearch, pendingReset] in
+            await pendingReset?.value
+            await unifiedSearch.clearResults()
+            guard let self else { return }
+            completion?(.success(results))
+        }
+        update(query: nil, results: UnifiedSearchResults())
+    }
+
+    @MainActor private func syncWithSearchState(fetchState: State? = nil) {
+        // A page or reload can finish between the synchronous clear and the state-layer clear.
+        guard fetchState != nil || query != nil else { return }
         let searchState = unifiedSearch.state
-        query = searchState.query
-        let newResults = searchState.results
-        guard newResults != results else { return }
-        results = newResults
+        update(query: searchState.query, results: searchState.results, fetchState: fetchState)
+    }
+
+    @MainActor private func update(query: UnifiedSearchQuery?, results: UnifiedSearchResults, fetchState: State? = nil) {
+        self.query = query
+        let resultsChanged = self.results != results
+        if resultsChanged { self.results = results }
+        if let fetchState { state = fetchState }
+        guard resultsChanged, self.query == query else { return }
         delegateCallback { [weak self] in
             guard let self else { return }
             $0.controller(self, didChangeResults: self.results)

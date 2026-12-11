@@ -2,6 +2,7 @@
 // Copyright © 2026 Stream.io Inc. All rights reserved.
 //
 
+import Combine
 @testable import StreamChat
 @testable import StreamChatTestTools
 import XCTest
@@ -179,7 +180,122 @@ final class UnifiedSearchController_Tests: XCTestCase {
         XCTAssertEqual(UnifiedSearchQuery(text: "leia"), controller.query)
     }
 
+    @MainActor func test_search_whenOlderSearchFinishesAfterNewerFailure_thenFailureIsKept() {
+        let delegate = UnifiedSearchControllerDelegate_Mock()
+        controller.delegate = delegate
+        let gate = Gate()
+        let started = expectation(description: "older request starts")
+        let completed = expectation(description: "older request completes")
+        repository.search_handler = { call in
+            if call.query.text == "han" {
+                started.fulfill()
+                await gate.wait()
+                return .mock(users: users(["stale"]))
+            }
+            throw TestError()
+        }
+
+        controller.search(text: "han") { result in
+            XCTAssertEqual(UnifiedSearchResults(), result.value)
+            completed.fulfill()
+        }
+        wait(for: [started], timeout: defaultTimeout)
+        XCTAssertTrue(search(text: "leia").error is TestError)
+        Task { await gate.open() }
+        wait(for: [completed], timeout: defaultTimeout)
+
+        XCTAssertEqual(UnifiedSearchQuery(text: "leia"), controller.query)
+        XCTAssertEqual(UnifiedSearchResults(), controller.results)
+        XCTAssertEqual([controller.state], delegate.states)
+        guard case .remoteDataFetchFailed = controller.state else {
+            return XCTFail("Expected remoteDataFetchFailed, got \(controller.state)")
+        }
+    }
+
+    @MainActor func test_search_whenImmediatelyRepeated_thenOnlyLastCallCanPublish() {
+        let delegate = UnifiedSearchControllerDelegate_Mock()
+        controller.delegate = delegate
+        let completed = expectation(description: "superseded search completes")
+        repository.search_result = .failure(TestError())
+
+        controller.search(query: UnifiedSearchQuery(text: "han")) { [controller] result in
+            XCTAssertEqual(result.value, controller?.results)
+            completed.fulfill()
+        }
+        let result = search(text: "han")
+        wait(for: [completed], timeout: defaultTimeout)
+
+        XCTAssertTrue(result.error is TestError)
+        XCTAssertEqual(1, repository.search_calls.count)
+        XCTAssertEqual([controller.state], delegate.states)
+    }
+
+    @MainActor func test_search_whenImmediatelyClearedAndReplaced_thenOnlyLastSearchRuns() {
+        let delegate = UnifiedSearchControllerDelegate_Mock()
+        controller.delegate = delegate
+        let completed = expectation(description: "superseded search completes")
+        let latest = UnifiedSearchQuery(text: "leia", entities: [.users])
+        let fresh = UnifiedSearchResults.mock(users: users(["fresh"]))
+        repository.search_result = .success(fresh)
+
+        controller.search(text: "han") { [controller] result in
+            XCTAssertEqual(result.value, controller?.results)
+            completed.fulfill()
+        }
+        controller.clearResults()
+        let result = search(query: latest)
+        wait(for: [completed], timeout: defaultTimeout)
+
+        XCTAssertEqual([latest], repository.search_calls.map(\.query))
+        XCTAssertEqual(fresh, result.value)
+        XCTAssertEqual(latest, controller.query)
+        XCTAssertEqual(fresh, controller.results)
+        XCTAssertEqual([.remoteDataFetched], delegate.states)
+    }
+
+    @MainActor func test_search_whenWhitespaceIsImmediatelyReplaced_thenClearPrecedesNewSearch() {
+        repository.search_result = .success(.mock(users: users(["old"])))
+        _ = search(text: "han")
+        let cleared = expectation(description: "empty search completes")
+        let fresh = UnifiedSearchResults.mock(users: users(["fresh"]))
+        repository.search_result = .success(fresh)
+
+        controller.search(query: UnifiedSearchQuery(text: " \n ")) { result in
+            XCTAssertEqual(UnifiedSearchResults(), result.value)
+            cleared.fulfill()
+        }
+        XCTAssertNil(controller.query)
+        XCTAssertEqual(UnifiedSearchResults(), controller.results)
+        let result = search(text: "leia")
+        wait(for: [cleared], timeout: defaultTimeout)
+
+        XCTAssertEqual(["han", "leia"], repository.search_calls.map(\.query.text))
+        XCTAssertEqual(fresh, result.value)
+        XCTAssertEqual(UnifiedSearchQuery(text: "leia"), controller.query)
+        XCTAssertEqual(fresh, controller.results)
+    }
+
     // MARK: - Delegate
+
+    @MainActor func test_search_statePublisherSeesUpdatedQueryAndResultsOnSuccessAndFailure() {
+        var queries: [UnifiedSearchQuery?] = []
+        var results: [UnifiedSearchResults] = []
+        let subscription = controller.statePublisher.dropFirst().sink { [controller] _ in
+            guard let controller else { return }
+            queries.append(controller.query)
+            results.append(controller.results)
+        }
+        defer { subscription.cancel() }
+
+        let first = UnifiedSearchResults.mock(users: users(["u1"]))
+        repository.search_result = .success(first)
+        _ = search(text: "han")
+        repository.search_result = .failure(TestError())
+        _ = search(text: "leia")
+
+        XCTAssertEqual([UnifiedSearchQuery(text: "han"), UnifiedSearchQuery(text: "leia")], queries)
+        XCTAssertEqual([first, UnifiedSearchResults()], results)
+    }
 
     @MainActor func test_search_whenResultsChange_thenDelegateIsNotifiedOnce() {
         let delegate = UnifiedSearchControllerDelegate_Mock()
