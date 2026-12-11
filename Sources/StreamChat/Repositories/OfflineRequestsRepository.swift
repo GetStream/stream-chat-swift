@@ -233,7 +233,11 @@ class OfflineRequestsRepository: @unchecked Sendable {
                 return
             }
 
-            database.write { _ in
+            database.write { session in
+                guard session.currentUser != nil else {
+                    log.info("Skipped queuing request for /\(endpoint.path) without a current user", subsystems: .offlineSupport)
+                    return
+                }
                 QueuedRequestDTO.createRequest(date: date, endpoint: data, context: database.writableContext)
                 log.info("Queued request for /\(endpoint.path)", subsystems: .offlineSupport)
             } completion: { _ in
