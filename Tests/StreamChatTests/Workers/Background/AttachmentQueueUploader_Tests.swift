@@ -412,6 +412,39 @@ final class AttachmentQueueUploader_Tests: XCTestCase {
         AssertAsync.canBeReleased(&queueUploader)
     }
 
+    func test_uploader_whenCreated_doesNotWaitForTheDatabase() throws {
+        let unblock = database.backgroundReadOnlyContext.blockQueue()
+        defer { unblock() }
+
+        try waitFor { done in
+            DispatchQueue.global().async { [database, apiClient] in
+                _ = AttachmentQueueUploader(database: database!, apiClient: apiClient!, attachmentPostProcessor: nil)
+                done(())
+            }
+        }
+    }
+
+    func test_uploaderUploadsAttachment_whenPendingUploadAttachmentExistsBeforeUploaderIsCreated() throws {
+        let cid: ChannelId = .unique
+        let messageId: MessageId = .unique
+        let attachmentId = AttachmentId(cid: cid, messageId: messageId, index: 0)
+        queueUploader = nil
+
+        try database.createChannel(cid: cid, withMessages: false)
+        try database.createMessage(id: messageId, cid: cid, localState: .pendingSend)
+        try database.writeSynchronously { session in
+            try session.createNewAttachment(attachment: .mockImage, id: attachmentId)
+        }
+        let attachmentModelId = try database.readSynchronously { session in
+            try XCTUnwrap(session.attachment(id: attachmentId)?.asAnyModel()).id
+        }
+
+        queueUploader = AttachmentQueueUploader(database: database, apiClient: apiClient, attachmentPostProcessor: nil)
+
+        wait(for: [apiClient.uploadRequest_expectation], timeout: defaultTimeout)
+        XCTAssertEqual(apiClient.uploadFile_attachment?.id, attachmentModelId)
+    }
+
     func test_uploader_whenPostProcessorAvailable_shouldChangeTheAttachmentPayload() throws {
         struct FakePostProcessor: UploadedAttachmentPostProcessor {
             let attachmentPayloadUpdater = AnyAttachmentUpdater()

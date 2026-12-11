@@ -202,6 +202,70 @@ final class StateLayerDatabaseObserver_Tests: XCTestCase {
         XCTAssertEqual(expectedIds, observer.items.map(\.id))
         XCTAssertEqual(2, changeCount)
     }
+
+    // MARK: Observing List With or Without Waiting for the Initial Fetch
+
+    func test_listStartObserving_whenNotWaitingForInitialFetch_thenReportsExistingItemsWithoutWaiting() throws {
+        let payload = makeChannelPayload(messageCount: 3, createdAtOffset: 0)
+        try client.mockDatabaseContainer.writeSynchronously { session in
+            try session.saveChannel(payload: payload)
+        }
+        let observer = makeMessagesListObserver()
+        let reported = expectation(description: "reported")
+        nonisolated(unsafe) var insertedIds = [MessageId]()
+        do {
+            let unblock = observer.context.blockQueue()
+            defer { unblock() }
+            try waitFor { done in
+                DispatchQueue.global().async {
+                    observer.startObserving(waitForInitialFetch: false) { _, changes in
+                        insertedIds = changes.insertedIds
+                        reported.fulfill()
+                    }
+                    done(())
+                }
+            }
+            XCTAssertTrue(insertedIds.isEmpty)
+        }
+        wait(for: [reported], timeout: defaultTimeout)
+        XCTAssertEqual(payload.messages.map(\.id), insertedIds)
+    }
+
+    func test_listStartObserving_whenWaitingForInitialFetch_thenReportsExistingItemsBeforeReturning() throws {
+        let payload = makeChannelPayload(messageCount: 3, createdAtOffset: 0)
+        try client.mockDatabaseContainer.writeSynchronously { session in
+            try session.saveChannel(payload: payload)
+        }
+
+        let observer = makeMessagesListObserver()
+        nonisolated(unsafe) var insertedIds = [MessageId]()
+        observer.startObserving(waitForInitialFetch: true) { _, changes in
+            insertedIds = changes.insertedIds
+        }
+
+        XCTAssertEqual(payload.messages.map(\.id), insertedIds)
+    }
+
+    func test_listStartObserving_whenItemsAreInsertedAfterStart_thenReportsThem() throws {
+        for (index, waitForInitialFetch) in [false, true].enumerated() {
+            let payload = makeChannelPayload(messageCount: 1, createdAtOffset: index)
+            let insertedId = try XCTUnwrap(payload.messages.first?.id)
+            let reported = expectation(description: "reported \(waitForInitialFetch)")
+            let observer = makeMessagesListObserver()
+            observer.startObserving(waitForInitialFetch: waitForInitialFetch) { _, changes in
+                guard changes.insertedIds.contains(insertedId) else { return }
+                reported.fulfill()
+            }
+            // The initial fetch runs first, so the write reaches the handler as a change.
+            observer.context.performAndWait {}
+
+            try client.mockDatabaseContainer.writeSynchronously { session in
+                try session.saveChannel(payload: payload)
+            }
+
+            wait(for: [reported], timeout: defaultTimeout)
+        }
+    }
     
     // MARK: - Reusing Existing Items
     
@@ -453,6 +517,15 @@ final class StateLayerDatabaseObserver_Tests: XCTestCase {
                 )
             }
         return ChannelPayload.dummy(channel: .dummy(cid: channelId), messages: messages)
+    }
+}
+
+private extension Array where Element == ListChange<ChatMessage> {
+    var insertedIds: [MessageId] {
+        compactMap {
+            guard case let .insert(message, _) = $0 else { return nil }
+            return message.id
+        }
     }
 }
 

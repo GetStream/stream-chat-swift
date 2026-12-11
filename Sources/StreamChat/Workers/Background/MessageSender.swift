@@ -46,28 +46,11 @@ class MessageSender: Worker {
         self.messageRepository = messageRepository
         self.eventsNotificationCenter = eventsNotificationCenter
         super.init(database: database, apiClient: apiClient)
-        // We need to initialize the observer synchronously
-        _ = observer
-
-        // The rest can be done on a background queue
-        sendingDispatchQueue.async { [weak self] in
-            do {
-                let items = try self?.observer.startObserving(onContextDidChange: { [weak self] _, changes in
-                    self?.handleChanges(changes: changes)
-                })
-
-                // Send the existing unsent message first. We can simulate callback from the observer and ignore
-                // the index path completely.
-                if let changes = items?.map({ ListChange.insert($0, index: .init(item: 0, section: 0)) }) {
-                    self?.handleChanges(changes: changes)
-                }
-                
-                self?.database.write {
-                    $0.rescueMessagesStuckInSending()
-                }
-            } catch {
-                log.error("Failed to start MessageSender worker. \(error)")
-            }
+        observer.startObserving(waitForInitialFetch: false) { [weak self] _, changes in
+            self?.handleChanges(changes: changes)
+        }
+        database.write {
+            $0.rescueMessagesStuckInSending()
         }
     }
 

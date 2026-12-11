@@ -3,6 +3,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 # Upcoming
 
+## StreamChat
+### 🐞 Fixed
+- Fix app hang at launch with a large local message cache [#4471](https://github.com/GetStream/stream-chat-swift/pull/4471)
+
 ### ❌ Removed
 - Pre-built XCFrameworks, their podspecs and the `stream-chat-swift-spm` package are no longer published.
 - New versions are no longer published to CocoaPods Trunk, which is now read-only.

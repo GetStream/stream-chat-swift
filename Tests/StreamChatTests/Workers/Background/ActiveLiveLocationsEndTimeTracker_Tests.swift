@@ -233,4 +233,46 @@ final class ActiveLiveLocationsEndTimeTracker_Tests: XCTestCase {
         // Assert tracker can be released even though work items are scheduled
         AssertAsync.canBeReleased(&tracker)
     }
+
+    func test_trackerSchedulesWorkItem_whenActiveLiveLocationExistsBeforeTrackerIsCreated() throws {
+        let cid: ChannelId = .unique
+        let messageId: MessageId = .unique
+        let currentUserId: UserId = .unique
+        tracker = nil
+
+        try database.createCurrentUser(id: currentUserId)
+        try database.createChannel(cid: cid)
+        try database.createMessage(
+            id: messageId,
+            authorId: currentUserId,
+            cid: cid,
+            location: .dummy(
+                channelId: cid,
+                messageId: messageId,
+                latitude: 10.0,
+                longitude: 20.0,
+                endAt: Date().addingTimeInterval(100)
+            )
+        )
+
+        tracker = ActiveLiveLocationsEndTimeTracker(database: database, apiClient: apiClient)
+        // The start queues the write that schedules the work item.
+        database.writableContext.performAndWait {}
+        var hasWorkItem = false
+        database.writableContext.performAndWait { hasWorkItem = tracker.workItems[messageId] != nil }
+
+        XCTAssertTrue(hasWorkItem)
+    }
+
+    func test_tracker_whenCreated_doesNotWaitForTheDatabase() throws {
+        let unblock = database.writableContext.blockQueue()
+        defer { unblock() }
+
+        try waitFor { done in
+            DispatchQueue.global().async { [database, apiClient] in
+                _ = ActiveLiveLocationsEndTimeTracker(database: database!, apiClient: apiClient!)
+                done(())
+            }
+        }
+    }
 }
