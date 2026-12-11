@@ -61,12 +61,16 @@ public class UnifiedSearchController: DataController, DelegateCallable, DataStor
 
     private let unifiedSearch: UnifiedSearch
 
-    init(
+    convenience init(
         client: ChatClient,
         debouncePolicy: SearchDebouncePolicy = .default
     ) {
+        self.init(client: client, unifiedSearch: UnifiedSearch(client: client, debouncePolicy: debouncePolicy))
+    }
+
+    init(client: ChatClient, unifiedSearch: UnifiedSearch) {
         self.client = client
-        unifiedSearch = UnifiedSearch(client: client, debouncePolicy: debouncePolicy)
+        self.unifiedSearch = unifiedSearch
         super.init()
     }
 
