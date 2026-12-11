@@ -20,7 +20,7 @@ struct GIFCanvasMask: Sendable {
     private let paintedRects: [[CGRect]?]
 
     init?(data: Data) {
-        guard let frames = Self.frames(in: [UInt8](data)) else { return nil }
+        guard let frames = data.withUnsafeBytes({ Self.frames(in: $0) }) else { return nil }
         let canvas = CGRect(origin: .zero, size: frames.canvasSize)
         var painted = [CGRect]()
         var paintedRects = [[CGRect]?]()
@@ -62,7 +62,7 @@ struct GIFCanvasMask: Sendable {
         let disposal: UInt8
     }
 
-    private static func frames(in bytes: [UInt8]) -> (canvasSize: CGSize, frames: [Frame])? {
+    private static func frames(in bytes: UnsafeRawBufferPointer) -> (canvasSize: CGSize, frames: [Frame])? {
         var reader = Reader(bytes: bytes)
         guard let signature = reader.read(6), signature.starts(with: Array("GIF".utf8)),
               let width = reader.readUInt16(),
@@ -125,7 +125,7 @@ struct GIFCanvasMask: Sendable {
     }
 
     private struct Reader {
-        let bytes: [UInt8]
+        let bytes: UnsafeRawBufferPointer
         var offset = 0
 
         mutating func readByte() -> UInt8? {
@@ -139,7 +139,7 @@ struct GIFCanvasMask: Sendable {
             return Int(high) << 8 | Int(low)
         }
 
-        mutating func read(_ count: Int) -> ArraySlice<UInt8>? {
+        mutating func read(_ count: Int) -> Slice<UnsafeRawBufferPointer>? {
             guard count >= 0, offset + count <= bytes.count else { return nil }
             defer { offset += count }
             return bytes[offset..<(offset + count)]

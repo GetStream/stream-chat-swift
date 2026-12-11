@@ -22,6 +22,20 @@ final class GIFCanvasMask_Tests: XCTestCase {
         XCTAssertNil(mask.paintedRects(at: 1))
     }
 
+    func test_init_withDataSlice_readsFromTheSliceStart() throws {
+        let gif = GIFFixtures.gifData(canvasSize: canvasSize, frames: [
+            .init(rect: CGRect(x: 0, y: 4, width: 10, height: 10), disposal: 2),
+            .init(rect: CGRect(x: 4, y: 4, width: 10, height: 10), disposal: 2)
+        ])
+        let padded = Data(repeating: 0, count: 7) + gif
+        let slice = padded[7...]
+
+        let mask = try XCTUnwrap(GIFCanvasMask(data: slice))
+
+        XCTAssertEqual(mask.frameCount, 2)
+        XCTAssertEqual(mask.paintedRects(at: 1), [CGRect(x: 4, y: 4, width: 10, height: 10)])
+    }
+
     func test_paintedRects_withDisposalBackground_isOnlyTheCurrentFrame() throws {
         let data = GIFFixtures.gifData(canvasSize: canvasSize, frames: [
             .init(rect: CGRect(x: 0, y: 4, width: 10, height: 10), disposal: 2),
