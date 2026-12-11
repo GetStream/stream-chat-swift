@@ -129,7 +129,7 @@ lane :publish_release do |options|
   )
 end
 
-desc 'Writes a CycloneDX SBOM of what the SDK ships: the Swift packages its library products depend on, and the vendored libraries'
+desc 'Writes a CycloneDX SBOM of what the SDK ships: the Swift packages its library products depend on, and any vendored libraries'
 lane :sbom do |options|
   version = options[:version] || UI.user_error!('You need to pass the version')
   output = File.expand_path(options[:output] || "../#{github_repo.split('/').last}-#{version}.cdx.json")
@@ -142,8 +142,18 @@ lane :sbom do |options|
     "pkg:swift/#{url.sub(%r{\Ahttps?://}, '').sub(/\.git\z/, '')}@#{ref_version}"
   end
 
-  manifest, tree = Dir.chdir('..') do
-    [swift_json.call('swift package dump-package'), swift_json.call('swift package show-dependencies --format json')]
+  manifest, tree, resolved = Dir.chdir('..') do
+    [
+      swift_json.call('swift package dump-package'),
+      swift_json.call('swift package show-dependencies --format json'),
+      File.exist?('Package.resolved') ? JSON.parse(File.read('Package.resolved')).fetch('pins', []) : []
+    ]
+  end
+  # A package pinned to a commit or a branch has no version, so its commit stands in for it.
+  revisions = resolved.to_h { |pin| [pin['identity'], pin.dig('state', 'revision')] }
+  version_of = lambda do |package|
+    known = package['version'].to_s
+    known.empty? || known == 'unspecified' ? revisions.fetch(package['identity'], 'unspecified') : known
   end
 
   # The packages that the targets of the library products use, directly or through other targets.
@@ -168,10 +178,11 @@ lane :sbom do |options|
   components = {}
   graph = {}
   collect = lambda do |package|
-    ref = purl.call(package['url'], package['version'])
+    package_version = version_of.call(package)
+    ref = purl.call(package['url'], package_version)
     unless components.key?(ref)
       components[ref] = {
-        'type' => 'library', 'bom-ref' => ref, 'name' => package['identity'], 'version' => package['version'], 'purl' => ref,
+        'type' => 'library', 'bom-ref' => ref, 'name' => package['identity'], 'version' => package_version, 'purl' => ref,
         'externalReferences' => [{ 'type' => 'vcs', 'url' => package['url'] }]
       }
       graph[ref] = package['dependencies'].map { |child| collect.call(child) }
@@ -181,7 +192,9 @@ lane :sbom do |options|
   direct = tree['dependencies'].select { |package| used_packages.include?(package['identity'].downcase) }.map { |package| collect.call(package) }
 
   # Copied into the repository, so they ship as part of the SDK's own code.
-  vendored = JSON.parse(File.read(File.expand_path('../Scripts/vendored-dependencies.json', __dir__))).map do |library, info|
+  vendored_path = File.expand_path('../Scripts/vendored-dependencies.json', __dir__)
+  vendored_libraries = File.exist?(vendored_path) ? JSON.parse(File.read(vendored_path)) : {}
+  vendored = vendored_libraries.map do |library, info|
     ref = "#{info['purl']}@#{info['version']}"
     components[ref] = {
       'type' => 'library', 'bom-ref' => ref, 'name' => library, 'version' => info['version'], 'purl' => ref,
