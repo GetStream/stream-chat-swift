@@ -103,6 +103,26 @@ final class GIFFrameSource_Tests: XCTestCase {
         XCTAssertEqual(frame.size, CGSize(width: 10, height: 5))
     }
 
+    // MARK: - Image source
+
+    func test_discardImageSource_releasesIt() throws {
+        let source = try XCTUnwrap(GIFFrameSource(data: GIFFixtures.gifData(frameDelays: [0.1, 0.1]), targetPixelSize: nil))
+
+        source.discardImageSource()
+
+        XCTAssertFalse(source.hasImageSource)
+    }
+
+    func test_decodeFrame_afterDiscardImageSource_decodesFromTheData() throws {
+        let source = try XCTUnwrap(GIFFrameSource(data: GIFFixtures.gifData(frameDelays: [0.1, 0.1]), targetPixelSize: nil))
+        source.discardImageSource()
+
+        let frame = try XCTUnwrap(source.decodeFrame(at: 1))
+
+        XCTAssertTrue(GIFFixtures.isFrame(frame, at: 1))
+        XCTAssertTrue(source.hasImageSource)
+    }
+
     // MARK: - Canvas mask
 
     func test_decodeFrame_withPartlyPaintedCanvas_makesUnpaintedPixelsTransparent() throws {

@@ -3,11 +3,13 @@
 //
 
 import ImageIO
+import StreamChat
 import UIKit
 import UniformTypeIdentifiers
 
 // The metadata is parsed once at init and immutable afterwards. `decodeFrame(at:)` runs only
-// on `GIFFrameBuffer`'s serial queue.
+// on `GIFFrameBuffer`'s serial queue. The image source holds ImageIO's canvas at the GIF's full
+// size, so it can be discarded, and the next decode creates it again from the data.
 final class GIFFrameSource: @unchecked Sendable {
     let frameCount: Int
     let frameDelays: [TimeInterval]
@@ -20,7 +22,8 @@ final class GIFFrameSource: @unchecked Sendable {
     private static let minimumDelay: TimeInterval = 0.01
     static let maximumPixelSize = 4096
 
-    private let source: CGImageSource
+    private let data: Data
+    private let imageSource: AllocatedUnfairLock<CGImageSource?>
     private let maxPixelSize: Int
     private let canvasMask: GIFCanvasMask?
 
@@ -31,7 +34,8 @@ final class GIFFrameSource: @unchecked Sendable {
         let frameCount = CGImageSourceGetCount(source)
         guard frameCount > 0 else { return nil }
 
-        self.source = source
+        self.data = data
+        imageSource = AllocatedUnfairLock(source)
         self.frameCount = frameCount
         frameDelays = (0..<frameCount).map { Self.delay(of: source, at: $0) }
 
@@ -59,8 +63,22 @@ final class GIFFrameSource: @unchecked Sendable {
         )
     }
 
+    var hasImageSource: Bool {
+        imageSource.withLock { $0 != nil }
+    }
+
+    func discardImageSource() {
+        imageSource.withLock { $0 = nil }
+    }
+
     func decodeFrame(at index: Int) -> UIImage? {
-        guard index >= 0, index < frameCount else { return nil }
+        guard index >= 0, index < frameCount,
+              let source = imageSource.withLock({ source in
+                  if source == nil {
+                      source = CGImageSourceCreateWithData(data as CFData, nil)
+                  }
+                  return source
+              }) else { return nil }
         // A thumbnail, even at the native size, is a bitmap of its own, while an image at index
         // stays tied to the source's decoder.
         let options: [CFString: Any] = [

@@ -148,10 +148,11 @@ final class StreamAnimatedImageEngine_Tests: XCTestCase {
         engine.stop()
 
         engine.play()
-        let frame = advanceUntilFrameIsDelivered(engine, by: 0.1)
+        let resumedFrame = advanceUntilFrameIsDelivered(engine, by: 0)
+        let nextFrame = advanceUntilFrameIsDelivered(engine, by: 0.1)
 
-        XCTAssertNotNil(frame)
-        XCTAssertTrue(GIFFixtures.isFrame(frame!, at: 2))
+        XCTAssertTrue(resumedFrame.map { GIFFixtures.isFrame($0, at: 1) } ?? false)
+        XCTAssertTrue(nextFrame.map { GIFFixtures.isFrame($0, at: 2) } ?? false)
     }
 
     func test_play_whenNothingIsLoaded_doesNothing() {
@@ -272,6 +273,96 @@ final class StreamAnimatedImageEngine_Tests: XCTestCase {
         engine.updateTargetPixelSize(CGSize(width: 10, height: 10))
 
         XCTAssertEqual(sharedReservedBytes.withLock { $0 }, otherReservations + resizedBytes)
+    }
+
+    // MARK: - Releasing
+
+    func test_updateTargetPixelSize_releasesTheOldSourceWhileItsFrameIsShown() {
+        let engine = StreamAnimatedImageEngine()
+        let data = GIFFixtures.gifData(frameDelays: [0.1, 0.1, 0.1], size: CGSize(width: 40, height: 20))
+        XCTAssertTrue(engine.load(data: data, targetPixelSize: nil))
+        engine.play()
+        let shownFrame = advanceUntilFrameIsDelivered(engine, by: 0)
+        weak var oldSource = engine.source
+        weak var oldBuffer = engine.buffer
+
+        engine.updateTargetPixelSize(CGSize(width: 10, height: 10))
+        waitForDecoding()
+
+        XCTAssertNotNil(shownFrame)
+        XCTAssertNil(oldSource)
+        XCTAssertNil(oldBuffer)
+    }
+
+    func test_stop_releasesTheBufferAndKeepsTheAnimation() {
+        let engine = makeEngine(frameCount: 3)
+        engine.play()
+        XCTAssertNotNil(advanceUntilFrameIsDelivered(engine, by: 0))
+        weak var buffer = engine.buffer
+
+        engine.stop()
+        waitForDecoding()
+
+        XCTAssertNil(buffer)
+        XCTAssertNotNil(engine.source)
+    }
+
+    func test_handleTick_afterASecondInvisible_releasesTheBuffer() {
+        let engine = makeEngine(frameCount: 3)
+        engine.play()
+        XCTAssertNotNil(advanceUntilFrameIsDelivered(engine, by: 0))
+        weak var buffer = engine.buffer
+        engine.visibilityCheck = { false }
+
+        for tick in 0..<5 {
+            engine.handleTick(timestamp: 10 + Double(tick) * 0.2)
+        }
+        waitForDecoding()
+
+        XCTAssertNil(buffer)
+        XCTAssertTrue(engine.isPlaying)
+    }
+
+    func test_handleTick_whenBrieflyInvisible_keepsTheBuffer() {
+        let engine = makeEngine(frameCount: 3)
+        engine.play()
+        XCTAssertNotNil(advanceUntilFrameIsDelivered(engine, by: 0))
+        let buffer = engine.buffer
+
+        for visible in [false, false, false, false, true, false, false, false, false] {
+            engine.visibilityCheck = { visible }
+            engine.handleTick(timestamp: 10)
+        }
+
+        XCTAssertTrue(engine.buffer === buffer)
+    }
+
+    func test_handleTick_afterBecomingVisibleAgain_resumesAtTheSameFrame() {
+        let engine = makeEngine(frameCount: 5)
+        engine.play()
+        XCTAssertNotNil(advanceUntilFrameIsDelivered(engine, by: 0))
+        XCTAssertNotNil(advanceUntilFrameIsDelivered(engine, by: 0.1))
+        engine.visibilityCheck = { false }
+        for tick in 0..<5 {
+            engine.handleTick(timestamp: 10 + Double(tick) * 0.2)
+        }
+        engine.visibilityCheck = { true }
+
+        let frame = advanceUntilFrameIsDelivered(engine, by: 0)
+
+        XCTAssertTrue(frame.map { GIFFixtures.isFrame($0, at: 1) } ?? false)
+    }
+
+    func test_unload_releasesTheSource() {
+        let engine = makeEngine(frameCount: 3)
+        engine.play()
+        XCTAssertNotNil(advanceUntilFrameIsDelivered(engine, by: 0))
+        weak var source = engine.source
+
+        engine.unload()
+        waitForDecoding()
+
+        XCTAssertNil(source)
     }
 
     // MARK: - Helpers

@@ -6,9 +6,9 @@ import StreamChat
 import UIKit
 
 // Decodes frames off the main thread. A GIF that fits the per-GIF and shared byte budgets is
-// cached in full. Otherwise only a window of upcoming frames is kept, with frame 0 pinned so
-// looping never starves. Lookups never decode: a missing frame makes the caller hold the
-// previous one.
+// cached in full, and its image source is discarded once every frame is decoded. Otherwise only
+// a window of upcoming frames is kept, with frame 0 pinned so looping never starves. Lookups
+// never decode: a missing frame makes the caller hold the previous one.
 final class GIFFrameBuffer: Sendable {
     private enum Mode {
         case cacheAll
@@ -54,9 +54,12 @@ final class GIFFrameBuffer: Sendable {
         state = AllocatedUnfairLock(State(mode: cachesAll ? .cacheAll : .window, reservedBytes: cachesAll ? totalBytes : 0))
     }
 
+    // Runs after any decoding in flight, which holds the buffer, so no decode creates the image
+    // source again.
     deinit {
         let releasedBytes = state.withLock { $0.reservedBytes }
         sharedReservedBytes.withLock { $0 -= releasedBytes }
+        source.discardImageSource()
     }
 
     func cachedFrame(at index: Int) -> UIImage? {
@@ -91,14 +94,6 @@ final class GIFFrameBuffer: Sendable {
         }
     }
 
-    // Skips queued decoding and discards results still in flight. Decoded frames are kept.
-    func cancelPendingDecoding() {
-        state.withLock { state in
-            state.generation += 1
-            state.pending.removeAll()
-        }
-    }
-
     // Drops every decoded frame except the given one and stops caching the whole animation.
     func purge(keeping index: Int) {
         let releasedBytes = state.withLock { state in
@@ -130,16 +125,21 @@ final class GIFFrameBuffer: Sendable {
         queue.async { [weak self] in
             guard let self, state.withLock({ $0.generation == generation }) else { return }
             let frame = source.decodeFrame(at: index)
-            state.withLock { state in
-                guard state.generation == generation else { return }
+            let isComplete = state.withLock { state in
+                guard state.generation == generation else { return false }
                 state.pending.remove(index)
-                guard let frame else {
+                if let frame {
+                    if state.mode == .cacheAll
+                        || Self.isInWindow(index, around: state.playbackIndex, frameCount: source.frameCount) {
+                        state.frames[index] = frame
+                    }
+                } else {
                     state.failed.insert(index)
-                    return
                 }
-                guard state.mode == .cacheAll
-                    || Self.isInWindow(index, around: state.playbackIndex, frameCount: source.frameCount) else { return }
-                state.frames[index] = frame
+                return state.mode == .cacheAll && state.frames.count + state.failed.count == source.frameCount
+            }
+            if isComplete {
+                source.discardImageSource()
             }
         }
     }

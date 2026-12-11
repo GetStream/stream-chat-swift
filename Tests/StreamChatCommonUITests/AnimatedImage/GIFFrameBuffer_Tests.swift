@@ -64,26 +64,6 @@ final class GIFFrameBuffer_Tests: XCTestCase {
         XCTAssertNil(buffer.cachedFrame(at: 5))
     }
 
-    func test_cancelPendingDecoding_discardsQueuedWork() {
-        let buffer = makeBuffer(frameCount: 6)
-        buffer.updatePlaybackIndex(0)
-
-        buffer.cancelPendingDecoding()
-
-        XCTAssertFalse(waitForFrames(buffer, at: [0], timeout: 0.3))
-        XCTAssertTrue((0..<6).allSatisfy { buffer.cachedFrame(at: $0) == nil })
-    }
-
-    func test_updatePlaybackIndex_afterCancelPendingDecoding_schedulesTheFramesAgain() {
-        let buffer = makeBuffer(frameCount: 6)
-        buffer.updatePlaybackIndex(0)
-        buffer.cancelPendingDecoding()
-
-        buffer.updatePlaybackIndex(0)
-
-        XCTAssertTrue(waitForFrames(buffer, at: [0, 1, 2, 3, 4, 5]))
-    }
-
     func test_windowIndices_listsTheUpcomingFramesBeforeTheFirstOne() {
         XCTAssertEqual(GIFFrameBuffer.windowIndices(around: 1, frameCount: 6), [1, 2, 3, 4, 0])
         XCTAssertEqual(GIFFrameBuffer.windowIndices(around: 4, frameCount: 6), [4, 5, 0, 1])
@@ -120,6 +100,52 @@ final class GIFFrameBuffer_Tests: XCTestCase {
         XCTAssertEqual(reservedBytes.withLock { $0 }, 0)
     }
 
+    // MARK: - Image source
+
+    func test_updatePlaybackIndex_whenEveryFrameIsCached_discardsTheImageSource() {
+        let source = makeSource(frameCount: 3)
+        let buffer = GIFFrameBuffer(source: source, sharedReservedBytes: AllocatedUnfairLock(0))
+
+        buffer.updatePlaybackIndex(0)
+
+        XCTAssertTrue(waitForFrames(buffer, at: [0, 1, 2]))
+        XCTAssertTrue(waitUntil { !source.hasImageSource })
+    }
+
+    func test_updatePlaybackIndex_whileCachingOnlyTheWindow_keepsTheImageSource() {
+        let source = makeSource(frameCount: 6)
+        let buffer = GIFFrameBuffer(source: source, byteBudget: 0, sharedReservedBytes: AllocatedUnfairLock(0))
+
+        buffer.updatePlaybackIndex(0)
+
+        XCTAssertTrue(waitForFrames(buffer, at: [0, 1, 2, 3]))
+        XCTAssertTrue(source.hasImageSource)
+    }
+
+    func test_deinit_discardsTheImageSource() {
+        let source = makeSource(frameCount: 6)
+        var buffer: GIFFrameBuffer? = GIFFrameBuffer(source: source, byteBudget: 0, sharedReservedBytes: AllocatedUnfairLock(0))
+        buffer?.updatePlaybackIndex(0)
+        XCTAssertTrue(buffer.map { waitForFrames($0, at: [0]) } ?? false)
+
+        buffer = nil
+
+        XCTAssertTrue(waitUntil { !source.hasImageSource })
+    }
+
+    func test_purge_afterEveryFrameIsCached_decodesTheFramesAgain() {
+        let source = makeSource(frameCount: 3)
+        let buffer = GIFFrameBuffer(source: source, sharedReservedBytes: AllocatedUnfairLock(0))
+        buffer.updatePlaybackIndex(0)
+        XCTAssertTrue(waitForFrames(buffer, at: [0, 1, 2]))
+        XCTAssertTrue(waitUntil { !source.hasImageSource })
+
+        buffer.purge(keeping: 0)
+        buffer.updatePlaybackIndex(1)
+
+        XCTAssertTrue(waitForFrames(buffer, at: [1, 2]))
+    }
+
     // MARK: - Helpers
 
     private func makeBuffer(
@@ -144,6 +170,14 @@ final class GIFFrameBuffer_Tests: XCTestCase {
     private func totalBytes(frameCount: Int) -> Int {
         let source = makeSource(frameCount: frameCount)
         return source.frameCount * source.bytesPerFrame
+    }
+
+    private func waitUntil(timeout: TimeInterval = 5, _ condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition(), Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        return condition()
     }
 
     // Waits for the given frames to finish decoding on the buffer's queue.

@@ -19,14 +19,17 @@ final class StreamAnimatedImageEngine: AnimatedImageEngine {
     private static let maximumTickDelta: TimeInterval = 1
     // How often an invisible view checks whether it became visible again.
     private static let invisibleFramesPerSecond = 5
+    // About a second at the invisible rate, so views at the screen edge or in a fast scroll keep
+    // their frames.
+    private static let invisibleTicksBeforeRelease = 5
 
     // Resizes within this fraction of the decoded longest side keep the decoded frames.
     private static let resizeTolerance: CGFloat = 0.1
 
     private let sharedReservedBytes: AllocatedUnfairLock<Int>
     private var data: Data?
-    private var source: GIFFrameSource?
-    private var buffer: GIFFrameBuffer?
+    private(set) var source: GIFFrameSource?
+    private(set) var buffer: GIFFrameBuffer?
     private var displayLink: CADisplayLink?
     private var proxy: DisplayLinkProxy?
     private var playbackFramesPerSecond = 0
@@ -34,6 +37,7 @@ final class StreamAnimatedImageEngine: AnimatedImageEngine {
     private var currentIndex = 0
     private var accumulator: TimeInterval = 0
     private var hasDeliveredFirstFrame = false
+    private var invisibleTickCount = 0
 
     init(sharedReservedBytes: AllocatedUnfairLock<Int> = GIFFrameBuffer.sharedReservedBytes) {
         self.sharedReservedBytes = sharedReservedBytes
@@ -57,7 +61,7 @@ final class StreamAnimatedImageEngine: AnimatedImageEngine {
         }
         self.data = data
         self.source = source
-        buffer = GIFFrameBuffer(source: source, sharedReservedBytes: sharedReservedBytes)
+        makeBuffer(for: source)
         return true
     }
 
@@ -70,7 +74,7 @@ final class StreamAnimatedImageEngine: AnimatedImageEngine {
               let newSource = GIFFrameSource(data: data, targetPixelSize: targetPixelSize) else { return }
         buffer = nil
         self.source = newSource
-        buffer = GIFFrameBuffer(source: newSource, sharedReservedBytes: sharedReservedBytes)
+        makeBuffer(for: newSource)
         accumulator = 0
         hasDeliveredFirstFrame = false
     }
@@ -93,7 +97,7 @@ final class StreamAnimatedImageEngine: AnimatedImageEngine {
         displayLink = nil
         proxy = nil
         isPlaying = false
-        buffer?.cancelPendingDecoding()
+        releaseBuffer()
     }
 
     func unload() {
@@ -110,8 +114,13 @@ final class StreamAnimatedImageEngine: AnimatedImageEngine {
         guard visibilityCheck?() ?? true else {
             lastTickTimestamp = nil
             setFramesPerSecond(Self.invisibleFramesPerSecond)
+            invisibleTickCount += 1
+            if invisibleTickCount == Self.invisibleTicksBeforeRelease {
+                releaseBuffer()
+            }
             return
         }
+        invisibleTickCount = 0
         setFramesPerSecond(playbackFramesPerSecond)
         let delta = lastTickTimestamp.map { timestamp - $0 } ?? 0
         lastTickTimestamp = timestamp
@@ -121,7 +130,8 @@ final class StreamAnimatedImageEngine: AnimatedImageEngine {
     // Shows only decoded frames: when the next one is not ready, the current frame is held
     // and its decoding is scheduled again.
     func advance(by delta: TimeInterval) {
-        guard isPlaying, let source, let buffer else { return }
+        guard isPlaying, let source else { return }
+        let buffer = buffer ?? makeBuffer(for: source)
         guard hasDeliveredFirstFrame else {
             guard let frame = buffer.cachedFrame(at: currentIndex) else {
                 buffer.updatePlaybackIndex(currentIndex)
@@ -158,6 +168,21 @@ final class StreamAnimatedImageEngine: AnimatedImageEngine {
     }
 
     // MARK: - Private
+
+    @discardableResult
+    private func makeBuffer(for source: GIFFrameSource) -> GIFFrameBuffer {
+        let buffer = GIFFrameBuffer(source: source, sharedReservedBytes: sharedReservedBytes)
+        self.buffer = buffer
+        return buffer
+    }
+
+    // Frees the decoded frames, the shared budget they reserve and the image source. Playback
+    // resumes from the current frame once it is decoded again.
+    private func releaseBuffer() {
+        buffer = nil
+        hasDeliveredFirstFrame = false
+        invisibleTickCount = 0
+    }
 
     // Ticks only as often as the animation needs: a 10 fps GIF does not wake the display
     // link 120 times a second.
