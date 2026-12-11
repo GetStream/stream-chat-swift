@@ -7,8 +7,8 @@ import Combine
 @testable import StreamChatTestTools
 import XCTest
 
-final class UnifiedSearchController_Combine_Tests: iOS13TestCase {
-    var unifiedSearchController: UnifiedSearchController!
+final class ChatUnifiedSearchController_Combine_Tests: iOS13TestCase {
+    var unifiedSearchController: ChatUnifiedSearchController!
     var cancellables: Set<AnyCancellable>!
 
     override func setUp() {

@@ -7,17 +7,17 @@ import Combine
 @testable import StreamChatTestTools
 import XCTest
 
-final class UnifiedSearchController_Tests: XCTestCase {
+final class ChatUnifiedSearchController_Tests: XCTestCase {
     var client: ChatClient_Mock!
     var repository: UnifiedSearchRepository_Mock!
-    var controller: UnifiedSearchController!
+    var controller: ChatUnifiedSearchController!
 
     override func setUp() {
         super.setUp()
         client = ChatClient.mock
         client.currentUserId_mock = "luke"
         repository = client.mockUnifiedSearchRepository
-        controller = UnifiedSearchController(
+        controller = ChatUnifiedSearchController(
             client: client,
             // Keep search synchronous in unit tests unless a test opts into debouncing.
             debouncePolicy: .constant(0)
@@ -181,7 +181,7 @@ final class UnifiedSearchController_Tests: XCTestCase {
     }
 
     @MainActor func test_search_whenOlderSearchFinishesAfterNewerFailure_thenFailureIsKept() {
-        let delegate = UnifiedSearchControllerDelegate_Mock()
+        let delegate = ChatUnifiedSearchControllerDelegate_Mock()
         controller.delegate = delegate
         let gate = Gate()
         let started = expectation(description: "older request starts")
@@ -213,7 +213,7 @@ final class UnifiedSearchController_Tests: XCTestCase {
     }
 
     @MainActor func test_search_whenImmediatelyRepeated_thenOnlyLastCallCanPublish() {
-        let delegate = UnifiedSearchControllerDelegate_Mock()
+        let delegate = ChatUnifiedSearchControllerDelegate_Mock()
         controller.delegate = delegate
         let completed = expectation(description: "superseded search completes")
         repository.search_result = .failure(TestError())
@@ -231,7 +231,7 @@ final class UnifiedSearchController_Tests: XCTestCase {
     }
 
     @MainActor func test_search_whenImmediatelyClearedAndReplaced_thenOnlyLastSearchRuns() {
-        let delegate = UnifiedSearchControllerDelegate_Mock()
+        let delegate = ChatUnifiedSearchControllerDelegate_Mock()
         controller.delegate = delegate
         let completed = expectation(description: "superseded search completes")
         let latest = UnifiedSearchQuery(text: "leia", entities: [.users])
@@ -298,7 +298,7 @@ final class UnifiedSearchController_Tests: XCTestCase {
     }
 
     @MainActor func test_search_whenResultsChange_thenDelegateIsNotifiedOnce() {
-        let delegate = UnifiedSearchControllerDelegate_Mock()
+        let delegate = ChatUnifiedSearchControllerDelegate_Mock()
         controller.delegate = delegate
         repository.search_result = .success(.mock(users: users(["u1"])))
 
@@ -385,7 +385,7 @@ final class UnifiedSearchController_Tests: XCTestCase {
     // MARK: - clearResults()
 
     @MainActor func test_clearResults_clearsQueryAndResultsAndNotifiesDelegate() {
-        let delegate = UnifiedSearchControllerDelegate_Mock()
+        let delegate = ChatUnifiedSearchControllerDelegate_Mock()
         controller.delegate = delegate
         repository.search_result = .success(.mock(users: users(["u1"])))
         _ = search(text: "han")
@@ -453,11 +453,11 @@ final class UnifiedSearchController_Tests: XCTestCase {
     }
 }
 
-@MainActor private final class UnifiedSearchControllerDelegate_Mock: UnifiedSearchControllerDelegate {
+@MainActor private final class ChatUnifiedSearchControllerDelegate_Mock: ChatUnifiedSearchControllerDelegate {
     var didChangeResults_calls: [UnifiedSearchResults] = []
     var states: [DataController.State] = []
 
-    func controller(_ controller: UnifiedSearchController, didChangeResults results: UnifiedSearchResults) {
+    func controller(_ controller: ChatUnifiedSearchController, didChangeResults results: UnifiedSearchResults) {
         didChangeResults_calls.append(results)
     }
 

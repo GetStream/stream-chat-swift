@@ -5,8 +5,8 @@
 import Foundation
 
 public extension ChatClient {
-    /// Creates a new `UnifiedSearchController`.
-    func unifiedSearchController() -> UnifiedSearchController {
+    /// Creates a new `ChatUnifiedSearchController`.
+    func unifiedSearchController() -> ChatUnifiedSearchController {
         .init(client: self)
     }
 }
@@ -24,7 +24,7 @@ public extension ChatClient {
 ///
 /// - Note: The results are not stored in the local database and are not updated by events.
 /// - Note: For an async-await alternative, please check ``UnifiedSearch``.
-public class UnifiedSearchController: DataController, DelegateCallable, DataStoreProvider, @unchecked Sendable {
+public class ChatUnifiedSearchController: DataController, DelegateCallable, DataStoreProvider, @unchecked Sendable {
     /// The `ChatClient` instance this controller belongs to.
     public let client: ChatClient
 
@@ -37,13 +37,13 @@ public class UnifiedSearchController: DataController, DelegateCallable, DataStor
     /// The results of the current query, one section per searched entity.
     public private(set) var results = UnifiedSearchResults()
 
-    /// Set the delegate of `UnifiedSearchController` to observe changes.
-    public weak var delegate: UnifiedSearchControllerDelegate? {
+    /// Set the delegate of `ChatUnifiedSearchController` to observe changes.
+    public weak var delegate: ChatUnifiedSearchControllerDelegate? {
         get { multicastDelegate.mainDelegate }
         set { multicastDelegate.set(mainDelegate: newValue) }
     }
 
-    var multicastDelegate: MulticastDelegate<UnifiedSearchControllerDelegate> = .init() {
+    var multicastDelegate: MulticastDelegate<ChatUnifiedSearchControllerDelegate> = .init() {
         didSet {
             stateMulticastDelegate.set(mainDelegate: multicastDelegate.mainDelegate)
             stateMulticastDelegate.set(additionalDelegates: multicastDelegate.additionalDelegates)
@@ -270,18 +270,18 @@ public class UnifiedSearchController: DataController, DelegateCallable, DataStor
     }
 }
 
-/// `UnifiedSearchController` uses this protocol to communicate changes to its delegate.
-public protocol UnifiedSearchControllerDelegate: DataControllerStateDelegate {
+/// `ChatUnifiedSearchController` uses this protocol to communicate changes to its delegate.
+public protocol ChatUnifiedSearchControllerDelegate: DataControllerStateDelegate {
     /// The controller updated its results.
     func controller(
-        _ controller: UnifiedSearchController,
+        _ controller: ChatUnifiedSearchController,
         didChangeResults results: UnifiedSearchResults
     )
 }
 
-public extension UnifiedSearchControllerDelegate {
+public extension ChatUnifiedSearchControllerDelegate {
     func controller(
-        _ controller: UnifiedSearchController,
+        _ controller: ChatUnifiedSearchController,
         didChangeResults results: UnifiedSearchResults
     ) {}
 }

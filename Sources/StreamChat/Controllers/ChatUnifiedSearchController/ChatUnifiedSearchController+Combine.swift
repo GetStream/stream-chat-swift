@@ -5,7 +5,7 @@
 import Combine
 import Foundation
 
-extension UnifiedSearchController {
+extension ChatUnifiedSearchController {
     /// A publisher emitting a new value every time the state of the controller changes.
     public var statePublisher: AnyPublisher<DataController.State, Never> {
         basePublishers.state.keepAlive(self)
@@ -17,12 +17,12 @@ extension UnifiedSearchController {
     }
 
     class BasePublishers {
-        unowned let controller: UnifiedSearchController
+        unowned let controller: ChatUnifiedSearchController
 
         let state: CurrentValueSubject<DataController.State, Never>
         let resultsChanges: PassthroughSubject<UnifiedSearchResults, Never> = .init()
 
-        init(controller: UnifiedSearchController) {
+        init(controller: ChatUnifiedSearchController) {
             self.controller = controller
             state = .init(controller.state)
             controller.multicastDelegate.add(additionalDelegate: self)
@@ -30,13 +30,13 @@ extension UnifiedSearchController {
     }
 }
 
-extension UnifiedSearchController.BasePublishers: UnifiedSearchControllerDelegate {
+extension ChatUnifiedSearchController.BasePublishers: ChatUnifiedSearchControllerDelegate {
     func controller(_ controller: DataController, didChangeState state: DataController.State) {
         self.state.send(state)
     }
 
     func controller(
-        _ controller: UnifiedSearchController,
+        _ controller: ChatUnifiedSearchController,
         didChangeResults results: UnifiedSearchResults
     ) {
         resultsChanges.send(results)
