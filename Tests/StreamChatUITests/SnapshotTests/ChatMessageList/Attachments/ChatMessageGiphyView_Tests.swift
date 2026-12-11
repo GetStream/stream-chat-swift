@@ -139,6 +139,20 @@ final class ChatMessageGiphyView_Tests: XCTestCase {
         XCTAssertEqual(mediaLoader.loadImageCallCount, 1)
     }
 
+    func test_content_whenOnlyTheQueryChanges_keepsTheGIFAndDoesNotLoadAgain() {
+        let animatedData = animatedGIFData()
+        mediaLoader.result = .success(MediaLoaderImage(image: solidImage(), animatedImageData: animatedData))
+        view.content = giphyAttachment(previewURL: URL(string: "https://example.com/a.gif?Signature=first")!)
+        let image = view.imageView.image
+
+        view.content = giphyAttachment(previewURL: URL(string: "https://example.com/a.gif?Signature=second")!)
+
+        XCTAssertEqual(view.imageView.animatedImageData, animatedData)
+        XCTAssertEqual(view.imageView.image, image)
+        XCTAssertTrue(view.loadingIndicator.isHidden)
+        XCTAssertEqual(mediaLoader.loadImageCallCount, 1)
+    }
+
     func test_content_whenSetToNil_clearsTheImage() {
         mediaLoader.result = .success(MediaLoaderImage(image: solidImage(), animatedImageData: animatedGIFData()))
         view.content = giphyAttachment()
