@@ -8,19 +8,17 @@ import UIKit
 open class ChatMessageGiphyView: _View, ComponentsProvider {
     public var content: ChatMessageGiphyAttachment? {
         didSet {
-            let isDifferentImage = oldValue?.previewURL != content?.previewURL
+            let isDifferentImage = !Self.isSameImage(oldValue?.previewURL, content?.previewURL)
             guard hasFailed || isDifferentImage else { return }
             updateContentIfNeeded()
         }
     }
 
-    private var dataTask: URLSessionDataTask? {
+    private var imageTask: ImageLoadingTask? {
         didSet { oldValue?.cancel() }
     }
 
-    private var gifLoadingHandler = SwiftyGifLoadingHandler()
-
-    public private(set) lazy var imageView = UIImageView()
+    public private(set) lazy var imageView = StreamAnimatedImageView()
         .withoutAutoresizingMaskConstraints
         .withAccessibilityIdentifier(identifier: "imageView")
 
@@ -36,22 +34,10 @@ open class ChatMessageGiphyView: _View, ComponentsProvider {
 
     public private(set) var hasFailed = false
 
+    private var displayedURL: URL?
+
     deinit {
-        dataTask?.cancel()
-    }
-
-    override open func setUp() {
-        super.setUp()
-
-        gifLoadingHandler.didFail = { [weak self] _ in
-            self?.hasFailed = true
-        }
-
-        gifLoadingHandler.didSucceed = { [weak self] in
-            self?.hasFailed = false
-        }
-
-        imageView.delegate = gifLoadingHandler
+        imageTask?.cancel()
     }
 
     override open func setUpLayout() {
@@ -60,6 +46,9 @@ open class ChatMessageGiphyView: _View, ComponentsProvider {
         widthAnchor.pin(equalTo: heightAnchor).isActive = true
 
         embed(imageView)
+
+        addSubview(loadingIndicator)
+        loadingIndicator.pin(anchors: [.centerX, .centerY], to: imageView)
 
         addSubview(badge)
         badge.pin(anchors: [.leading, .bottom], to: layoutMarginsGuide)
@@ -74,25 +63,52 @@ open class ChatMessageGiphyView: _View, ComponentsProvider {
     override open func updateContent() {
         super.updateContent()
 
-        if let url = content?.previewURL {
-            dataTask = imageView.setGifFromURL(url, customLoader: loadingIndicator)
+        guard let url = content?.previewURL else {
+            imageTask = nil
+            loadingIndicator.isHidden = true
+            clearImage()
+            return
+        }
+        guard !Self.isSameImage(url, displayedURL) else { return }
+
+        clearImage()
+        loadingIndicator.isHidden = false
+
+        imageTask = components.mediaLoader.loadImageTask(url: url, options: ImageLoadOptions()) { [weak self] result in
+            guard let self else { return }
+            if case let .failure(error) = result, error is CancellationError { return }
+            loadingIndicator.isHidden = true
+            switch result {
+            case let .success(loadedImage):
+                if let animatedImageData = loadedImage.animatedImageData {
+                    imageView.setAnimatedImage(data: animatedImageData, fallbackImage: loadedImage.image)
+                } else {
+                    imageView.clearAnimatedImage()
+                    imageView.image = loadedImage.image
+                }
+                displayedURL = url
+                hasFailed = false
+            case .failure:
+                hasFailed = true
+            }
         }
     }
-}
 
-// Internal class to handle the SwiftyGifDelegate.
-// Right now exposing the SwiftyGifDelegate breaks the SDK.
-extension ChatMessageGiphyView {
-    class SwiftyGifLoadingHandler: SwiftyGifDelegate {
-        var didFail: (Error?) -> Void = { _ in }
-        var didSucceed: () -> Void = {}
+    private func clearImage() {
+        displayedURL = nil
+        imageView.clearAnimatedImage()
+        imageView.image = nil
+    }
 
-        func gifDidStart(sender: UIImageView) {
-            didSucceed()
-        }
+    // Ignores the query, so a re-signed CDN URL keeps the loaded GIF.
+    private static func isSameImage(_ lhs: URL?, _ rhs: URL?) -> Bool {
+        withoutQuery(lhs) == withoutQuery(rhs)
+    }
 
-        func gifURLDidFail(sender: UIImageView, url: URL, error: Error?) {
-            didFail(error)
-        }
+    private static func withoutQuery(_ url: URL?) -> URL? {
+        guard let url else { return nil }
+        var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        components?.query = nil
+        return components?.url ?? url
     }
 }

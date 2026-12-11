@@ -194,6 +194,25 @@ final class StreamImageDownloader_Tests: XCTestCase {
         XCTAssertEqual(received.animatedImageData, gif)
     }
 
+    func test_downloadImage_withLargeGIF_decodesABoundedPoster() async throws {
+        let url = URL(string: "https://example.com/large.gif")!
+        StreamImageDownloaderURLProtocolMock.stub(
+            url,
+            data: GIFFixtures.gifData(frameDelays: [0.1, 0.1], size: CGSize(width: 3000, height: 1000))
+        )
+
+        let poster = try await download(url: url, options: ImageDownloadingOptions())
+        let unresized = try XCTUnwrap(poster.image.cgImage)
+        let resized = try await download(url: url, options: ImageDownloadingOptions(resize: CGSize(width: 100, height: 100)))
+
+        XCTAssertEqual(unresized.width, 2048)
+        XCTAssertEqual(unresized.height, 683)
+        XCTAssertTrue(isDecoded(unresized))
+        let scale = StreamImageDownloader.displayScale
+        XCTAssertEqual(resized.image.cgImage?.height, Int((100 * scale).rounded()))
+        XCTAssertEqual(resized.image.size, CGSize(width: 300, height: 100))
+    }
+
     func test_downloadImage_appliesResize() async throws {
         let url = URL(string: "https://example.com/big.png")!
         StreamImageDownloaderURLProtocolMock.stub(url, data: pngData(width: 400, height: 400))
@@ -394,6 +413,14 @@ final class StreamImageDownloader_Tests: XCTestCase {
 
     private func pngData(width: Int, height: Int) -> Data {
         renderedImage(width: width, height: height).pngData()!
+    }
+
+    // ImageIO tags the lazy images it decodes on first draw with their source type.
+    private func isDecoded(_ image: CGImage) -> Bool {
+        if #available(iOS 14, *) {
+            return image.utType == nil
+        }
+        return true
     }
 
     private func gifData() -> Data {
