@@ -36,13 +36,6 @@ jobs:
           APPSTORE_API_KEY: ${{ secrets.APPSTORE_API_KEY }}
         run: bundle exec fastlane publish_release --verbose
 
-      # Pilot of CHA-7859: a CycloneDX SBOM on the GitHub release. It must not hold up a release yet.
-      - name: Attach the SBOM
-        continue-on-error: true
-        env:
-          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
-        run: bundle exec fastlane attach_sbom version:"$RELEASE_VERSION"
-
       - name: Integration Test
         run: | # reports to @support on failure
           test -n "$RELEASE_VERSION"
