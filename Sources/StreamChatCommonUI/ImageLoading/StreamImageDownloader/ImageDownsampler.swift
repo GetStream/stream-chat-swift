@@ -57,15 +57,8 @@ enum ImageDownsampler {
 
     // The first frame, decoded now rather than when first drawn, so the caller picks the thread
     // it costs. It covers `targetPixelSize` when set, as with aspect fill, and never exceeds
-    // `posterMaximumPixelSize`. Images `GIFFrameSource` rejects fall back to an ImageIO thumbnail.
+    // `posterMaximumPixelSize`.
     static func decodePoster(_ data: Data, targetPixelSize: CGSize?) -> UIImage? {
-        if let frame = GIFFrameSource(
-            data: data,
-            targetPixelSize: targetPixelSize,
-            maximumPixelSize: posterMaximumPixelSize
-        )?.decodeFrame(at: 0) {
-            return frame
-        }
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         var maxPixelSize = posterMaximumPixelSize
         if let targetPixelSize, targetPixelSize != .zero,

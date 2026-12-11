@@ -36,61 +36,6 @@ enum GIFFixtures {
         solidColorImage(size: size, color: .red).pngData() ?? Data()
     }
 
-    // MARK: - Hand-encoded GIFs
-
-    // A frame of one color from the 4-color table: 0 black, 1 red, 2 green, 3 blue.
-    struct Frame {
-        var rect: CGRect
-        var disposal: UInt8 = 1
-        var colorIndex: UInt8 = 1
-    }
-
-    // Writes the image data without compression: a clear code before every pixel keeps the codes
-    // at 3 bits and the LZW table empty.
-    static func gifData(canvasSize: CGSize, frames: [Frame]) -> Data {
-        let palette: [UInt8] = [0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255]
-        func le16(_ value: CGFloat) -> [UInt8] { [UInt8(Int(value) & 0xff), UInt8(Int(value) >> 8 & 0xff)] }
-
-        var bytes = [UInt8]("GIF89a".utf8) + le16(canvasSize.width) + le16(canvasSize.height) + [0xf1, 0, 0] + palette
-        for frame in frames {
-            bytes += [0x21, 0xf9, 0x04, frame.disposal << 2, 10, 0, 0, 0]
-            bytes += [0x2c] + le16(frame.rect.minX) + le16(frame.rect.minY)
-            bytes += le16(frame.rect.width) + le16(frame.rect.height)
-            bytes.append(0)
-
-            var codes = [UInt8]()
-            var bitBuffer = 0
-            var bitCount = 0
-            func emit(_ code: Int) {
-                bitBuffer |= code << bitCount
-                bitCount += 3
-                while bitCount >= 8 {
-                    codes.append(UInt8(bitBuffer & 0xff))
-                    bitBuffer >>= 8
-                    bitCount -= 8
-                }
-            }
-            for _ in 0..<Int(frame.rect.width * frame.rect.height) {
-                emit(4)
-                emit(Int(frame.colorIndex))
-            }
-            emit(5)
-            if bitCount > 0 { codes.append(UInt8(bitBuffer & 0xff)) }
-
-            bytes.append(2)
-            var offset = 0
-            while offset < codes.count {
-                let length = min(255, codes.count - offset)
-                bytes.append(UInt8(length))
-                bytes += codes[offset..<(offset + length)]
-                offset += length
-            }
-            bytes.append(0)
-        }
-        bytes.append(0x3b)
-        return Data(bytes)
-    }
-
     // The pixel at a top-left based position, premultiplied.
     static func rgba(of image: UIImage, x: Int, y: Int) -> [UInt8]? {
         guard let cgImage = image.cgImage else { return nil }

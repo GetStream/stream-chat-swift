@@ -49,20 +49,4 @@ final class GIFFrameSource_Tests: XCTestCase {
         XCTAssertTrue(GIFFixtures.isFrame(frame, at: 1))
         XCTAssertTrue(source.hasImageSource)
     }
-
-    func test_decodeFrame_withPartlyPaintedCanvas_makesUnpaintedPixelsTransparent() throws {
-        let data = GIFFixtures.gifData(canvasSize: CGSize(width: 20, height: 20), frames: [
-            .init(rect: CGRect(x: 0, y: 5, width: 10, height: 10), disposal: 2, colorIndex: 1),
-            .init(rect: CGRect(x: 10, y: 5, width: 10, height: 10), disposal: 2, colorIndex: 2)
-        ])
-        let source = try XCTUnwrap(GIFFrameSource(data: data, targetPixelSize: nil))
-
-        let frame = try XCTUnwrap(source.decodeFrame(at: 1))
-
-        let painted = try XCTUnwrap(GIFFixtures.rgba(of: frame, x: 15, y: 10))
-        XCTAssertEqual(painted[3], 255)
-        XCTAssertGreaterThan(painted[1], 200)
-        XCTAssertEqual(GIFFixtures.rgba(of: frame, x: 5, y: 10)?[3], 0)
-        XCTAssertEqual(GIFFixtures.rgba(of: frame, x: 15, y: 2)?[3], 0)
-    }
 }

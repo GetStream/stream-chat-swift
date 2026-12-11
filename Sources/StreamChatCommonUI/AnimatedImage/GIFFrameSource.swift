@@ -22,14 +22,13 @@ final class GIFFrameSource: @unchecked Sendable {
     private static let defaultDelay: TimeInterval = 0.1
     // Browsers treat delays at or below this as "as fast as possible" and replace them.
     private static let minimumDelay: TimeInterval = 0.01
-    static let maximumPixelSize = 4096
+    private static let maximumPixelSize = 4096
 
     private let data: Data
     private let imageSource: AllocatedUnfairLock<CGImageSource?>
     private let maxPixelSize: Int
-    private let canvasMask: GIFCanvasMask?
 
-    init?(data: Data, targetPixelSize: CGSize?, maximumPixelSize: Int = GIFFrameSource.maximumPixelSize) {
+    init?(data: Data, targetPixelSize: CGSize?) {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               Self.isGIF(source),
               let pixelSize = Self.pixelSize(of: source) else { return nil }
@@ -42,27 +41,13 @@ final class GIFFrameSource: @unchecked Sendable {
         frameDelays = (0..<frameCount).map { Self.delay(of: source, at: $0) }
 
         self.pixelSize = pixelSize
-        maxPixelSize = Self.maxPixelSize(
-            pixelSize: pixelSize,
-            targetPixelSize: targetPixelSize,
-            maximumPixelSize: maximumPixelSize
-        )
+        maxPixelSize = Self.maxPixelSize(pixelSize: pixelSize, targetPixelSize: targetPixelSize)
         decodedPixelSize = Self.decodedSize(pixelSize: pixelSize, maxPixelSize: maxPixelSize)
         bytesPerFrame = Int(decodedPixelSize.width * decodedPixelSize.height) * 4
-
-        let canvasMask = GIFCanvasMask(data: data)
-        if let canvasMask, canvasMask.needsMasking, canvasMask.frameCount == frameCount, canvasMask.canvasSize == pixelSize {
-            self.canvasMask = canvasMask
-        } else {
-            self.canvasMask = nil
-        }
     }
 
     static func decodedPixelSize(pixelSize: CGSize, targetPixelSize: CGSize?) -> CGSize {
-        decodedSize(
-            pixelSize: pixelSize,
-            maxPixelSize: maxPixelSize(pixelSize: pixelSize, targetPixelSize: targetPixelSize, maximumPixelSize: maximumPixelSize)
-        )
+        decodedSize(pixelSize: pixelSize, maxPixelSize: maxPixelSize(pixelSize: pixelSize, targetPixelSize: targetPixelSize))
     }
 
     var hasImageSource: Bool {
@@ -90,39 +75,10 @@ final class GIFFrameSource: @unchecked Sendable {
             kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
         ]
         guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary) else { return nil }
-        let frame = canvasMask?.paintedRects(at: index).flatMap { masked(cgImage, to: $0) } ?? cgImage
-        return UIImage(cgImage: frame, scale: 1, orientation: .up)
+        return UIImage(cgImage: cgImage, scale: 1, orientation: .up)
     }
 
     // MARK: - Private
-
-    // Clears the pixels no frame has painted, which ImageIO fills with black in an opaque frame.
-    private func masked(_ image: CGImage, to paintedRects: [CGRect]) -> CGImage? {
-        guard [.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo),
-              let context = CGContext(
-                  data: nil,
-                  width: image.width,
-                  height: image.height,
-                  bitsPerComponent: 8,
-                  bytesPerRow: 0,
-                  space: image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpaceCreateDeviceRGB(),
-                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-              ) else { return nil }
-        let scaleX = CGFloat(image.width) / pixelSize.width
-        let scaleY = CGFloat(image.height) / pixelSize.height
-        let clipRects = paintedRects.map { rect in
-            let minX = (rect.minX * scaleX).rounded()
-            let maxX = (rect.maxX * scaleX).rounded()
-            let minY = (CGFloat(image.height) - rect.maxY * scaleY).rounded()
-            let maxY = (CGFloat(image.height) - rect.minY * scaleY).rounded()
-            return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
-        }.filter { !$0.isEmpty }
-        if !clipRects.isEmpty {
-            context.clip(to: clipRects)
-            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        }
-        return context.makeImage()
-    }
 
     private static func isGIF(_ source: CGImageSource) -> Bool {
         guard let uti = CGImageSourceGetType(source) as String? else { return false }
@@ -154,7 +110,7 @@ final class GIFFrameSource: @unchecked Sendable {
 
     // The longest side the decoded frames may have. With a target, the frames cover it, as with
     // aspect fill, without upscaling.
-    private static func maxPixelSize(pixelSize: CGSize, targetPixelSize: CGSize?, maximumPixelSize: Int) -> Int {
+    private static func maxPixelSize(pixelSize: CGSize, targetPixelSize: CGSize?) -> Int {
         let nativeLongestSide = max(pixelSize.width, pixelSize.height)
         guard let targetPixelSize, targetPixelSize != .zero else {
             return min(Int(nativeLongestSide.rounded()), maximumPixelSize)
