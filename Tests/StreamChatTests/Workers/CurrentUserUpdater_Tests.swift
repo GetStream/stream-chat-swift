@@ -388,6 +388,32 @@ final class CurrentUserUpdater_Tests: XCTestCase {
         AssertAsync.willBeEqual(apiClient.request_endpoint, AnyEndpoint(expectedEndpoint))
     }
 
+    func test_addDevice_withIdType_makesAPICallWithIdType() throws {
+        let userPayload: CurrentUserPayload = .dummy(userId: .unique, role: .user)
+        try database.writeSynchronously {
+            try $0.saveCurrentUser(payload: userPayload)
+        }
+        apiClient.test_mockResponseResult(.success(EmptyResponse()))
+
+        currentUserUpdater.addDevice(
+            deviceId: "fid",
+            pushProvider: .firebase,
+            providerName: "firebase-config",
+            idType: .fid,
+            currentUserId: userPayload.id
+        )
+
+        let expectedEndpoint = Endpoint<EmptyResponse>.createDevice(
+            createDeviceRequest: CreateDeviceRequest(
+                id: "fid",
+                idType: .fid,
+                pushProvider: .firebase,
+                pushProviderName: "firebase-config"
+            )
+        )
+        AssertAsync.willBeEqual(apiClient.request_endpoint, AnyEndpoint(expectedEndpoint))
+    }
+
     func test_addDevice_forwardsNetworkError() throws {
         let userPayload: CurrentUserPayload = .dummy(userId: .unique, role: .user)
 

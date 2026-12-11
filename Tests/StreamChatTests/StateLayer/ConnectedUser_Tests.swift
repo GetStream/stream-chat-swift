@@ -90,6 +90,19 @@ final class ConnectedUser_Tests: XCTestCase {
         await XCTAssertEqual(["74657374313233"], connectedUser.state.user.devices.map(\.id))
     }
     
+    func test_addDevice_whenFirebaseInstallationId_thenRequestHasFidIdType() async throws {
+        try await setUpConnectedUser(usesMockedUpdaters: false)
+
+        env.client.mockAPIClient.test_mockResponseResult(.success(EmptyResponse()))
+        try await connectedUser.addDevice(.firebase(installationId: "fid"))
+
+        let expectedEndpoint = Endpoint<EmptyResponse>.createDevice(
+            createDeviceRequest: CreateDeviceRequest(id: "fid", idType: .fid, pushProvider: .firebase)
+        )
+        XCTAssertEqual(env.client.mockAPIClient.request_endpoint, AnyEndpoint(expectedEndpoint))
+        await XCTAssertEqual(["fid"], connectedUser.state.user.devices.map(\.id))
+    }
+
     func test_removeDevice_whenAPIRequestSucceeds_thenStateUpdates() async throws {
         try await setUpConnectedUser(usesMockedUpdaters: false, initialDeviceCount: 2)
         

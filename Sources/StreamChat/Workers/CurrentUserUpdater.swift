@@ -85,6 +85,7 @@ class CurrentUserUpdater: Worker, @unchecked Sendable {
     ///   - deviceId: The device id.
     ///   - pushProvider: The push provider.
     ///   - providerName: Name of the push configuration in dashboard. If nil, default configuration will be used.
+    ///   - idType: What the device id holds for a Firebase device. If nil, the backend keeps the stored value.
     ///   - currentUserId: The current user identifier.
     ///   - forceRegistration: Sends the request even when the device is already registered.
     ///   - completion: Called when device is successfully registered, or with error.
@@ -92,6 +93,7 @@ class CurrentUserUpdater: Worker, @unchecked Sendable {
         deviceId: DeviceId,
         pushProvider: PushProvider,
         providerName: String? = nil,
+        idType: CreateDeviceRequest.IdType? = nil,
         currentUserId: UserId,
         forceRegistration: Bool = false,
         completion: (@Sendable (Error?) -> Void)? = nil
@@ -118,6 +120,7 @@ class CurrentUserUpdater: Worker, @unchecked Sendable {
                         endpoint: .createDevice(
                             createDeviceRequest: CreateDeviceRequest(
                                 id: deviceId,
+                                idType: idType,
                                 pushProvider: CreateDeviceRequest.PushProvider(rawValue: pushProvider.rawValue) ?? .unknown,
                                 pushProviderName: providerName
                             )
@@ -398,6 +401,7 @@ extension CurrentUserUpdater {
                 deviceId: device.deviceId,
                 pushProvider: device.pushProvider,
                 providerName: device.providerName,
+                idType: device.idType,
                 currentUserId: currentUserId,
                 forceRegistration: forceRegistration
             ) { error in
