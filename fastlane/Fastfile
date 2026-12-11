@@ -3,6 +3,7 @@ opt_out_usage
 skip_docs
 
 require 'json'
+require 'time'
 require 'net/http'
 require 'xcodeproj'
 import 'Sonarfile'
@@ -11,6 +12,7 @@ import 'Allurefile'
 xcode_version = ENV['XCODE_VERSION'] || '26.6'
 xcode_project = 'StreamChat.xcodeproj'
 package_resolved = "#{xcode_project}/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+package_min_age_days = 4 # Dependabot's cooldown in these repos
 sdk_names = ['StreamChat', 'StreamChatUI', 'StreamChatCommonUI']
 github_repo = ENV['GITHUB_REPOSITORY'] || 'GetStream/stream-chat-swift'
 stress_tests_cycles = 50
@@ -976,20 +978,72 @@ lane :update_package_resolved do
     end
   end
 
+  old_resolved = nil
+  new_resolved = nil
   # Empty directories, so that no cached checkout hides a new release.
   Dir.mktmpdir do |dir|
     Dir.chdir('..') do
+      old_resolved = File.read(package_resolved) if File.exist?(package_resolved)
       FileUtils.rm_f(package_resolved)
       sh("xcodebuild -resolvePackageDependencies -project #{xcode_project} -clonedSourcePackagesDirPath #{dir}/sources -packageCachePath #{dir}/cache")
+      new_resolved = File.read(package_resolved)
     end
   end
   next unless is_ci
+
+  too_new = too_new_pins(old_resolved: old_resolved, new_resolved: new_resolved, min_age_days: package_min_age_days)
+  unless too_new.empty?
+    UI.important("No pull request this week. These versions are less than #{package_min_age_days} days old:\n#{too_new.join("\n")}")
+    next
+  end
 
   pr_create(
     title: '[CI] Update Package.resolved',
     head_branch: "#{head_branch_prefix}#{Time.now.to_i}",
     git_add: package_resolved
   )
+end
+
+# The changed pins whose version is younger than min_age_days, as Dependabot's cooldown does for its own updates.
+# Stream's own packages are exempt.
+private_lane :too_new_pins do |options|
+  pins = lambda do |resolved|
+    resolved ? JSON.parse(resolved).fetch('pins', []).to_h { |pin| [pin['identity'], pin] } : {}
+  end
+  old_pins = pins.call(options[:old_resolved])
+  cutoff = Time.now - (options[:min_age_days] * 24 * 60 * 60)
+
+  pins.call(options[:new_resolved]).values.filter_map do |pin|
+    next if old_pins.dig(pin['identity'], 'state') == pin['state']
+    next if pin['location'].start_with?('https://github.com/GetStream/')
+
+    published_at = pin_published_at(pin: pin)
+    next if published_at && published_at < cutoff
+
+    state = pin['state']
+    "#{pin['location']} #{state['version'] || state['branch']} (#{state['revision'][0, 8]}): " \
+      "#{published_at ? "published #{published_at.utc.iso8601}" : 'publish date unknown'}"
+  end
+end
+
+# When a pinned version came out: its GitHub release, otherwise the committer date of the commit it points at.
+# nil when neither can be read, which counts as too new.
+private_lane :pin_published_at do |options|
+  pin = options[:pin]
+  repo = pin['location'][%r{\Ahttps://github\.com/([^/]+/[^/]+?)(?:\.git)?/?\z}, 1]
+  next unless repo
+
+  token = ENV.fetch('GITHUB_TOKEN')
+  missing = { 404 => proc {} }
+  version = pin['state']['version']
+  released = (version ? [version, "v#{version}"] : []).lazy.map do |tag|
+    github_api(api_bearer: token, path: "/repos/#{repo}/releases/tags/#{tag}", error_handlers: missing)[:json]['published_at']
+  end.find(&:itself)
+  next Time.iso8601(released) if released
+
+  commit = github_api(api_bearer: token, path: "/repos/#{repo}/commits/#{pin['state']['revision']}", error_handlers: missing)[:json]
+  committed = commit.dig('commit', 'committer', 'date')
+  committed && Time.iso8601(committed)
 end
 
 desc 'Regenerate Sourcery code (predefined channel-list filter/sort mappings)'
