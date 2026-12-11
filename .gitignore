@@ -109,5 +109,6 @@ Dependencies/
 .vscode
 buildServer.json
 
-# Claude
-.claude/
+# Claude (local settings stay ignored; shared skills are tracked)
+.claude/*
+!.claude/skills/
