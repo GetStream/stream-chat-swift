@@ -51,8 +51,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/GetStream/stream-core-swift",
       "state" : {
-        "revision" : "880e48dc91ea15de2f104ae4f6da38d185846a0d",
-        "version" : "0.18.0"
+        "branch" : "add/firebase-installation-id",
+        "revision" : "c1ecc6b8b2a628a5f15b72f11431ac7c8aafc3c2"
       }
     },
     {

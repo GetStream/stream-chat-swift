@@ -398,6 +398,7 @@ public extension CurrentChatUserController {
             deviceId: pushDevice.deviceId,
             pushProvider: pushDevice.pushProvider,
             providerName: pushDevice.providerName,
+            idType: pushDevice.idType,
             currentUserId: currentUserId,
             forceRegistration: forceRegistration
         ) { error in
