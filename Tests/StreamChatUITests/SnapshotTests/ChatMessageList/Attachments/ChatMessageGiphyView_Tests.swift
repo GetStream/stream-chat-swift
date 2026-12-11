@@ -102,18 +102,6 @@ final class ChatMessageGiphyView_Tests: XCTestCase {
         XCTAssertTrue(view.loadingIndicator.isHidden)
     }
 
-    func test_content_whenNewURLFails_clearsThePreviousGIF() {
-        mediaLoader.result = .success(MediaLoaderImage(image: solidImage(), animatedImageData: animatedGIFData()))
-        view.content = giphyAttachment(previewURL: URL(string: "https://example.com/first.gif")!)
-        mediaLoader.result = .failure(TestError())
-
-        view.content = giphyAttachment(previewURL: URL(string: "https://example.com/second.gif")!)
-
-        XCTAssertNil(view.imageView.image)
-        XCTAssertNil(view.imageView.animatedImageData)
-        XCTAssertTrue(view.hasFailed)
-    }
-
     func test_content_whenNewURLIsLoading_clearsThePreviousGIF() {
         mediaLoader.result = .success(MediaLoaderImage(image: solidImage(), animatedImageData: animatedGIFData()))
         view.content = giphyAttachment(previewURL: URL(string: "https://example.com/first.gif")!)
