@@ -811,6 +811,7 @@ final class ChannelDTO_Tests: XCTestCase {
             Assert.willBeEqual(payload.channel.config.scheduledMessagesMaxPerUser, loadedChannel.config.scheduledMessagesMaxPerUser)
             Assert.willBeEqual(payload.channel.config.scheduledMessagesMaxLeadTime, loadedChannel.config.scheduledMessagesMaxLeadTime)
             Assert.willBeEqual(payload.channel.config.scheduledMessagesMinLeadTime, loadedChannel.config.scheduledMessagesMinLeadTime)
+            Assert.willBeEqual(payload.channel.config.markTypes, loadedChannel.config.markTypes)
 
             // Own Capabilities
             Assert.willBeEqual(payload.channel.ownCapabilities, [.joinChannel, .deleteChannel])

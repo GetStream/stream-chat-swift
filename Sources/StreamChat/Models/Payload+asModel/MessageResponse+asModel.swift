@@ -152,6 +152,13 @@ extension MessageResponse {
                     notificationsMuted: $0.notificationsMuted,
                     extraData: $0.custom ?? [:]
                 )
+            },
+            markGroups: (markGroups ?? [:]).reduce(into: [:]) { groups, group in
+                let type = MessageMarkType(rawValue: group.key)
+                groups[type] = group.value?.asModel(type: type, messageId: id)
+            },
+            currentUserMarks: (ownMarks ?? []).compactMap { mark in
+                currentUserId.map { mark.asModel(messageId: id, userId: $0) }
             }
         )
     }

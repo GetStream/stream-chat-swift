@@ -900,6 +900,50 @@ public class ChatMessageController: DataController, DelegateCallable, DataStoreP
         }
     }
 
+    /// Marks the message for the current user, such as ``MessageMarkType/played`` after they play its audio,
+    /// voice recording or video attachment.
+    ///
+    /// The author of the message sees who marked it in ``ChatMessage/markGroups``. A mark is written once, and
+    /// the author's own mark is ignored. The channel type must list the mark type in ``ChannelConfig/markTypes``,
+    /// and the user needs the ``ChannelCapability/sendMessageMark`` capability.
+    ///
+    /// Sends nothing when the stored channel doesn't allow the mark, or when the stored message is the current
+    /// user's own or already has the current user's mark of this type.
+    /// - Parameters:
+    ///   - type: The type of the mark.
+    ///   - completion: The completion. Will be called on a **callbackQueue** when the operation is finished.
+    ///                 If operation fails, the completion is called with the error.
+    public func addMark(_ type: MessageMarkType, completion: (@MainActor (Error?) -> Void)? = nil) {
+        messageUpdater.addMark(type, cid: cid, messageId: messageId) { error in
+            self.callback {
+                completion?(error)
+            }
+        }
+    }
+
+    /// Loads the marks other users put on the message, newest first, with the users who made them.
+    ///
+    /// Only the author of the message can load its marks. ``ChatMessage/markGroups`` holds the count and the
+    /// latest marks of each type, while this loads all of them, a page at a time.
+    /// - Parameters:
+    ///   - type: The type of the marks to load, or `nil` for every type the channel type lists.
+    ///   - limit: The page size, from 1 to 100. The server loads 25 when `nil`.
+    ///   - next: The ``MessageMarkPage/next`` cursor of the previous page, or `nil` for the first page.
+    ///   - completion: The completion. Will be called on a **callbackQueue** when the request is finished,
+    ///                 with the page of marks or the error.
+    public func loadMarks(
+        type: MessageMarkType? = nil,
+        limit: Int? = nil,
+        next: String? = nil,
+        completion: @escaping @MainActor (Result<MessageMarkPage, Error>) -> Void
+    ) {
+        messageUpdater.loadMarks(messageId: messageId, type: type, limit: limit, next: next) { result in
+            self.callback {
+                completion(result)
+            }
+        }
+    }
+
     /// Requests a transcript of the voice recordings of the message.
     ///
     /// Transcription runs in the background. Until it finishes, the voice recordings without a transcript have

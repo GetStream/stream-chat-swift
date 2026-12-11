@@ -6,9 +6,6 @@ This repo hosts Stream's iOS Chat SDK in Swift. It provides:
 - A low-level client (**StreamChat**) for the Stream Chat API — models, networking, state, persistence
 - A UIKit-based UI SDK (**StreamChatUI**) that provides ready-made chat screens and components
 - A shared UI module (**StreamChatCommonUI**) with appearance tokens, localization, and formatters used by both UIKit and SwiftUI SDKs
-- SwiftUI AI components (**StreamChatAI**) for AI chat experiences: streaming markdown messages, reasoning, tool calls, charts, and a prompt composer. It depends on StreamCore (`StreamCore` and `StreamCoreUI`) but not on the other modules
-- An [A2UI](https://a2ui.org) 1.0 renderer (**StreamChatA2UI**): the protocol's messages, data model, expressions and functions, the basic catalog in SwiftUI, and `A2UIRenderer`, which shows a reply's A2UI in StreamChatAI's generated UI. It depends on StreamChatAI, and no other SDK target depends on it
-- An [OpenUI](https://github.com/thesysdev/openui) Lang renderer (**StreamChatOpenUI**): parser, streaming parser, evaluator, reactive state, `Query`/`Mutation` tools, the chat and standard component libraries in SwiftUI, the system prompt generator, and `OpenUIRenderer`, which shows a reply's OpenUI in StreamChatAI's generated UI. It depends on StreamChatAI, and no other SDK target depends on it. Requires iOS 17 / macOS 14, so every declaration carries `@available(iOS 17.0, macOS 14.0, *)`
 - An in-app log viewer (**StreamChatLogsUI**) for demo apps and debug builds, built on `StreamLogsUI` from `stream-logs-ui-swift`
 
 Agents should prioritize backwards compatibility, API stability, and high test coverage when changing code. Avoid doing any source-breaking changes without adding deprecations.
@@ -29,22 +26,13 @@ Agents should prioritize backwards compatibility, API stability, and high test c
 
 ### Dependencies
 
-- **StreamCore** and **StreamCoreUI** from [`stream-core-swift`](https://github.com/GetStream/stream-core-swift.git) (version requirement in `Package.swift`)
+- **StreamCore** from [`stream-core-swift`](https://github.com/GetStream/stream-core-swift.git) (version requirement in `Package.swift`)
 - **swift-docc-plugin** (exact 1.0.0) — for documentation generation
-- StreamChatAI (with its vendored MarkdownUI and NetworkImage) and StreamChatA2UI require iOS 15, above the package's iOS 13 / macOS 11 (kept on purpose for existing customers). SwiftPM has no per-target platforms, and Xcode 26 and older build package targets for iOS 13, so every top-level declaration in them carries `@available(iOS 15.0, macOS 12.0, *)`. `make update_markdownui` and `make update_networkimage` add it to the vendored code with `Scripts/addAvailability.py`. `Integration/SPM`, whose CI lane runs on Xcode 26.2, builds them. Xcode 27 builds package targets for at least iOS 15 and hides a missing attribute; to check for iOS 13 locally, run `swift build --build-system native --target StreamChatA2UI --triple arm64-apple-ios-simulator --sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -Xswiftc -target -Xswiftc arm64-apple-ios13.0-simulator`
-- StreamChatAI must not depend on the Model Context Protocol SDK (it adds a large dependency tree); `AIClientToolDefinition` reads and writes the same JSON as MCP's `Tool`, with schemas as StreamCore's `RawJSON`
 - **StreamLogsUI** from [`stream-logs-ui-swift`](https://github.com/GetStream/stream-logs-ui-swift.git) — used only by StreamChatLogsUI
 - **Vendored libraries** (do not edit directly):
   - `Sources/StreamChatUI/StreamDifferenceKit/` — vendored DifferenceKit for collection diffing
   - `Sources/StreamChat/StreamStarscream/` — vendored Starscream for WebSocket
-  - `Sources/StreamChatAI/StreamSplash/` — vendored Splash (0.16.0) for code syntax highlighting. Splash is no longer maintained
-  - `Sources/StreamChatAI/StreamMarkdownUI/` — vendored MarkdownUI (2.4.0), with fixes for Swift 6 that an update overwrites
-  - `Sources/StreamChatAI/StreamNetworkImage/` — vendored NetworkImage (6.0.1), used by MarkdownUI
-  - `Sources/StreamChatAICMark/` — cmark-gfm (0.29.0.gfm.14) as an internal C target. It comes from github/cmark-gfm, since the copy MarkdownUI bundles is older. Every global symbol has a `stream_` prefix, so it links next to an app's own cmark-gfm
-  - Update these via `make update_differencekit version=X.Y.Z` / `make update_splash version=X.Y.Z` / `make update_markdownui version=X.Y.Z` / `make update_cmark version=X.Y.Z.gfm.N` / `make update_networkimage version=X.Y.Z`
-  - An update overwrites these local changes; put them back. The tests in `Tests/StreamChatAITests/StreamMarkdownUI` and `Tests/StreamChatAITests/StreamSplash` fail without them:
-    - `StreamMarkdownUI/Parser/MarkdownParser.swift`: content nested deeper than `MarkdownLimits.maxDepth` becomes plain text, since the parser and the views recurse once per level, and tables keep the columns and rows that fit `MarkdownLimits`, since cmark-gfm fills short rows with empty cells, each a view
-    - `StreamSplash/Tokenizing/Tokenizer.swift`: `next()` loops rather than calling itself once per character, and the tokens that rules look back through are limited to `Tokenizer.maxPreviousTokens` and `maxPreviousTokensOnLine`
+  - Update these via `make update_differencekit version=X.Y.Z`
 
 ### Project layout (high level)
 
@@ -87,44 +75,6 @@ Sources/
     Reactions/             # Reaction types and utilities
     Resources/             # Localization files (en.lproj, etc.)
     Utils/                 # Common UI utilities
-  StreamChatAI/            # SwiftUI AI components (depends only on StreamCore)
-    AI/                    # Non-UI code: what agents send, and how the device answers
-      Charts/              # Chart specs parsed from code blocks (Chart.js, ECharts, Vega-Lite, …)
-      Conversation/        # AIConversation: a conversation's state, and the transport that reaches its agent
-      LocalModel/          # On-device model fallback
-      MessageParts/        # A reply's ai_reasoning / ai_tool_call steps
-      ToolCalls/           # Client tools: definitions, registration, runner, results, approvals
-    UI/                    # SwiftUI views and the state behind them
-      Appearance/          # AIAppearance: StreamCore design tokens, AI colors and images
-      Charts/              # Chart rendering
-      CommonViews/         # Sidebar
-      Composer/            # Prompt composer, view factory, suggestions, attachments
-      Conversation/        # Conversation view: turns, thinking, each sent message brought to the top
-      Message/             # Streaming Markdown message, code blocks, typing indicator
-      MessageParts/        # Reasoning and tool call steps, tool approvals
-      Reasoning/           # Streaming reasoning view
-      Transcription/       # Speech to text
-      Utils/               # Shared modifiers and formatting
-    Resources/             # Localization files (en.lproj)
-    Utils/                 # Localization accessors, exported modules
-    StreamSplash/          # Vendored — do not edit
-    StreamMarkdownUI/      # Vendored — do not edit
-    StreamNetworkImage/    # Vendored — do not edit
-  StreamChatAICMark/       # Vendored cmark-gfm C target for StreamChatAI — do not edit
-  StreamChatA2UI/          # A2UI 1.0 renderer
-    AIUI/                  # A2UIRenderer: A2UI replies in StreamChatAI's generated UI
-    Catalog/               # Catalogs, the basic catalog's components and functions
-    Core/                  # Message processor, expression evaluator, surface rendering
-    Facade/                # Agent instructions, prompt builder, reading a reply's messages
-    Model/                 # Wire messages, components, dynamic values, data model
-  StreamChatOpenUI/        # OpenUI Lang renderer
-    Lang/                  # Parser, streaming parser, evaluator, runtime, store, queries, message envelope
-    Library/               # Component schemas, the chat and standard libraries, prompt generator
-    Components/            # SwiftUI views of the library components
-    Rendering/             # OpenUIView, theme, icons, Markdown
-    GenerativeUI/          # OpenUIRenderer: OpenUI replies in StreamChatAI's generated UI
-    Resources/             # Localization files (en.lproj)
-    Utils/                 # Localization accessors
   StreamChatLogsUI/        # In-app log viewer for demo apps and debug builds
 
 DemoApp/                   # Primary demo app (use to validate UI changes)
@@ -139,9 +89,6 @@ Tests/
   StreamChatTests/         # Unit tests for StreamChat (mirrors source structure)
   StreamChatUITests/       # Snapshot & unit tests for StreamChatUI
   StreamChatCommonUITests/ # Tests for StreamChatCommonUI
-  StreamChatAITests/       # Tests for StreamChatAI
-  StreamChatA2UITests/     # Tests for StreamChatA2UI (Swift Testing; XCTest under AIUI/)
-  StreamChatOpenUITests/   # Tests for StreamChatOpenUI (Swift Testing), with upstream conformance fixtures
 StreamChatUITestsApp/      # Test harness app for E2E tests
 StreamChatUITestsAppUITests/ # E2E / UI automation tests
 Scripts/                   # Helper scripts (bootstrap, dependency updates)
@@ -151,7 +98,7 @@ Documentation.docc         # DocC documentation catalog
 
 ### New files & target membership
 
-Each module folder under `Sources/` and `Tests/` is a synchronized folder owned by its target (`Sources/StreamChat/` → StreamChat; `Sources/StreamChatAICMark/` → StreamChatAI; `Tests/StreamChatTests/` → StreamChatTests). Adding, moving or deleting a file there needs no `project.pbxproj` change. Edit the project only to keep a file out of its folder's target (such as `Info.plist`) or to share a file with another target. StreamChatUITests sets `EXCLUDED_SOURCE_FILE_NAMES = *.png` so the snapshot images in `__Snapshots__` folders stay out of its test bundle.
+Each module folder under `Sources/` and `Tests/` is a synchronized folder owned by its target (`Sources/StreamChat/` → StreamChat; `Tests/StreamChatTests/` → StreamChatTests). Adding, moving or deleting a file there needs no `project.pbxproj` change. Edit the project only to keep a file out of its folder's target (such as `Info.plist`) or to share a file with another target. StreamChatUITests sets `EXCLUDED_SOURCE_FILE_NAMES = *.png` so the snapshot images in `__Snapshots__` folders stay out of its test bundle.
 
 Other folders (`DemoApp/`, `Examples/`, `TestTools/`, …) still list files per target in `project.pbxproj`: when adding a file there, add it to the same target(s) as its sibling files, or it is left out of the build.
 
@@ -173,9 +120,6 @@ Available shared schemes (under `StreamChat.xcodeproj/xcshareddata/xcschemes/`):
   - `StreamChat` — builds the core framework
   - `StreamChatUI` — builds the UIKit framework
   - `StreamChatCommonUI` — builds the shared UI framework
-  - `StreamChatAI` — builds the AI components framework and runs its tests
-  - `StreamChatA2UI` — builds the A2UI renderer and runs its tests
-  - `StreamChatOpenUI` — builds the OpenUI renderer and runs its tests
   - `StreamChatTests` — runs core unit tests
   - `StreamChatTestToolsTests` — runs test tools tests
   - `DemoApp` — builds and runs the demo app
@@ -256,9 +200,6 @@ CI is driven by Fastlane (see `fastlane/Fastfile`). Key lanes:
 - `test` — runs StreamChat unit tests
 - `test_ui` — runs StreamChatUI snapshot/unit tests
 - `test_common_ui` — runs StreamChatCommonUI tests
-- `test_ai` — runs StreamChatAI tests
-- `test_a2ui` — runs StreamChatA2UI tests
-- `test_openui` — runs StreamChatOpenUI tests
 - `test_e2e_mock` — runs E2E tests against a mock server
 - `build_demo` — builds the demo app
 - `build_test_app_and_frameworks` — builds test app and SDK frameworks
@@ -309,10 +250,6 @@ Rules:
 
 The SDK uses `defaultLocalization: "en"`. String resources live in `Sources/StreamChatCommonUI/Resources/`. After modifying `.strings` files, regenerate `L10n.swift` by running SwiftGen (or let CI handle it). Always use `L10n` accessors for user-facing strings rather than raw string literals.
 
-StreamChatAI keeps its own strings in `Sources/StreamChatAI/Resources/en.lproj/Localizable.strings`, read through the internal `L10n` in `Sources/StreamChatAI/Utils/Localization.swift`. That file is written by hand: add an accessor there for each new key. `L10n` reads every string through `AIAppearance.localizationProvider`, so apps can override them.
-
-StreamChatOpenUI keeps its strings in `Sources/StreamChatOpenUI/Resources/en.lproj` (`Localizable.strings`, plus `Localizable.stringsdict` for plurals), read through the hand-written `L10n` in `Sources/StreamChatOpenUI/Utils/Localization.swift`. Apps override them with `OpenUITheme.localizationProvider`.
-
 ### Concurrency model
 
 The project uses Swift 6.0 strict concurrency. When adding new code:
@@ -329,26 +266,11 @@ Code documentation
 - Keep doc comments concise: a one-line summary; add parameter/return docs only when they are not obvious from the signature.
 - Do not add inline comments narrating what the code or a change does; comment only non-obvious constraints or reasoning.
 
-A2UI
-
-- StreamChatA2UI follows the [A2UI 1.0 specification](https://github.com/a2ui-project/a2ui/tree/main/specification/v1_0): `"version": "1.0"`, `@path`/`@call`/`@index` directives, and the error codes of `renderer_to_agent.json`. Check behaviour against the spec's conformance suite (`conformance/core/*.yaml`) and name a test after the case it reproduces.
-- Only `AIUI/` imports StreamChatAI; the protocol implementation outside it stays Foundation and SwiftUI only. StreamChatAI must not depend on StreamChatA2UI.
-- JSON values are `any Sendable` (`JsonMap`, `JsonArray`). Decode JSON with `Json.decode`, which turns Foundation numbers into `Bool`, `Int` or `Double`, never with `JSONSerialization` directly.
-
-OpenUI
-
-- StreamChatOpenUI follows OpenUI 1.0: upstream `@openuidev/lang-core` 1.0.1 and the react-ui libraries at commit `729ac8b`, and the spec (`spec/language.md`, `spec/prompt.md`, `spec/fixtures/1.0`) in the upstream repo.
-- `Tests/StreamChatOpenUITests/Fixtures` hold upstream's parser, evaluator, library and prompt output, and the spec's test library and interaction cases. Regenerate them with `Scripts/openui-fixtures` (see its README) instead of editing them; `SpecInteractionTests` runs the spec's interaction cases.
-- The model writes every program, so treat its numbers, nesting and URLs as untrusted: no unchecked `Int(_:)` of a `Double`, no unbounded recursion, and links only for http, https and mailto.
-
 Accessibility & UI quality
 
 - Ensure UIKit components have accessibility labels, traits, and dynamic type support.
 - Support both light/dark mode.
 - Use the Appearance system (`Appearance`, `Components`) for theming and configuration.
-- Treat the Markdown in a model's replies as untrusted input. `StreamingMessageView` loads no image unless the app allows its host with `aiMarkdownImageLoading(_:)`, and `CodeBlockView` highlights code off the main thread with `CodeHighlighting`, since Splash can be slow on long code.
-- In StreamChatAI, keep code without UI (models, parsing, tool calls) under `AI/`, importing Foundation rather than SwiftUI, and views under `UI/`, one view per file. Split a view whose body grows long into smaller views.
-- In StreamChatAI, take colors, fonts, spacing and icons from `AIAppearance`, never hard-coded values. Each view injects only what it reads, e.g. `@Injected(\.aiAppearance.colors) var colors`, `@Injected(\.aiAppearance.fonts) var fonts`, `@Injected(\.aiAppearance.tokens.layout) var layout`, `@Injected(\.aiAppearance.images) var images`. A new color or font goes in `AIAppearance+Colors.swift` or `AIAppearance+Fonts.swift`, derived from the StreamCore `DesignSystemTokens`; a new icon goes in `AIAppearance.Images`. Don't add `InjectedValues` keys such as `\.colors` or `\.fonts`: StreamChatSwiftUI already defines them. Log with StreamCore's `log`, not `print`. Keep re-exporting only `DesignSystemTokens` from StreamCoreUI: the rest of it clashes with StreamChatCommonUI names such as `ImageResize` and `BoxShadow`.
 
 Testing policy
 
@@ -356,8 +278,6 @@ Testing policy
   - `Tests/StreamChatTests/` for core client tests
   - `Tests/StreamChatUITests/` for UIKit component tests (including snapshot tests)
   - `Tests/StreamChatCommonUITests/` for shared UI module tests
-  - `Tests/StreamChatAITests/` for AI components tests
-  - `Tests/StreamChatA2UITests/` for A2UI renderer tests
 - Test infrastructure (mocks, shared helpers, fixtures) lives in `TestTools/StreamChatTestTools/`
 - Use fakes/mocks from the test helpers provided by the repo when possible.
 - Run and record snapshot tests on the **iPhone 17 Pro (iOS 26.5)** simulator to match CI (`IOS_SIMULATOR_DEVICE` in `.github/workflows/smoke-checks.yml`). Other devices or OS versions render differently and fail against the reference images.
@@ -379,7 +299,7 @@ Security & credentials
 
 Public API design
 
-- Model a set of values that can grow, such as kinds, roles or statuses, as a `struct` with a `rawValue` and static constants, as `AIMessagePart.Kind` and `AIMessageRole` do, rather than an `enum`: adding a case to a public enum breaks every app that switches over it. Use an `enum` only for a set that cannot grow, such as directions.
+- Model a set of values that can grow, such as kinds, roles or statuses, as a `struct` with a `rawValue` and static constants, as `AttachmentType` and `UserRole` do, rather than an `enum`: adding a case to a public enum breaks every app that switches over it. Use an `enum` only for a set that cannot grow, such as directions.
 
 Compatibility & distribution
 
@@ -393,7 +313,7 @@ Compatibility & distribution
 - Name branches with a type prefix and a short kebab-case description, e.g. `add/dynamic-search-debounce`, `fix/empty-search-results`, `docs/channel-search`.
 - Prefer prefixes that match the change type: `add/`, `fix/`, `docs/`, etc. Do **not** use personal name prefixes (e.g. `nuno/...`) or ticket IDs (e.g. `ios-1932`, `IOS-1932`) in branch names.
 - Update `CHANGELOG.md` under the `# Upcoming` section when making client-facing changes (follow the Keep a Changelog format with the file's existing `### ✅ Added`, `### 🐞 Fixed`, `### 🔄 Changed` subsections).
-- The changelog has separate subsections for **StreamChat**, **StreamChatUI**, **StreamChatCommonUI**, **StreamChatAI**, **StreamChatA2UI**, and **StreamChatOpenUI**.
+- The changelog has separate subsections for **StreamChat**, **StreamChatUI**, and **StreamChatCommonUI**.
 - After a release, `# Upcoming` holds only an empty `### 🔄 Changed` placeholder. When adding the first entry, remove that empty placeholder, unless the new entry belongs under `### 🔄 Changed`.
 - Only update `CHANGELOG.md` **after the PR has been opened**, so the entry can include the PR link (e.g. `[#1234](https://github.com/GetStream/stream-chat-swift/pull/1234)`). Push the changelog update as a follow-up commit on the same branch.
 - Keep changelog entries as short and high-level as possible. Describe the user-visible outcome in one line and do not explain implementation details, file names, or internal APIs.

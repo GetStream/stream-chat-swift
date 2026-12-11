@@ -26,6 +26,8 @@ final class MessageResponse: Sendable, Decodable {
     let id: String
     /// List of 10 latest reactions to this message
     let latestReactions: [MessageReactionPayload]
+    /// On the viewer's own messages: who marked them, per mark type (for example played). Omitted when marks are off for the channel type
+    let markGroups: [String: MarkGroupResponse?]?
     let member: MemberInfoPayload?
     /// Whether the message mentioned the channel tag
     let mentionedChannel: Bool
@@ -43,6 +45,8 @@ final class MessageResponse: Sendable, Decodable {
     let mentionedUsers: [UserPayload]
     let messageTextUpdatedAt: Date?
     let moderation: MessageModerationDetailsPayload?
+    /// The viewer's own marks on this message, for example played. Omitted when marks are off for the channel type
+    let ownMarks: [OwnMarkResponse]?
     /// List of 10 latest reactions of authenticated user to this message
     let ownReactions: [MessageReactionPayload]
     /// ID of parent message (thread)
@@ -102,6 +106,7 @@ final class MessageResponse: Sendable, Decodable {
         i18n: [String: String]? = nil,
         id: String,
         latestReactions: [MessageReactionPayload],
+        markGroups: [String: MarkGroupResponse?]? = nil,
         member: MemberInfoPayload? = nil,
         mentionedChannel: Bool,
         mentionedChannelMembers: [String: MemberInfoPayload]? = nil,
@@ -112,6 +117,7 @@ final class MessageResponse: Sendable, Decodable {
         mentionedUsers: [UserPayload],
         messageTextUpdatedAt: Date? = nil,
         moderation: MessageModerationDetailsPayload? = nil,
+        ownMarks: [OwnMarkResponse]? = nil,
         ownReactions: [MessageReactionPayload],
         parentId: String? = nil,
         pinExpires: Date? = nil,
@@ -150,6 +156,7 @@ final class MessageResponse: Sendable, Decodable {
         self.i18n = i18n
         self.id = id
         self.latestReactions = latestReactions
+        self.markGroups = markGroups
         self.member = member
         self.mentionedChannel = mentionedChannel
         self.mentionedChannelMembers = mentionedChannelMembers
@@ -160,6 +167,7 @@ final class MessageResponse: Sendable, Decodable {
         self.mentionedUsers = mentionedUsers
         self.messageTextUpdatedAt = messageTextUpdatedAt
         self.moderation = moderation
+        self.ownMarks = ownMarks
         self.ownReactions = ownReactions
         self.parentId = parentId
         self.pinExpires = pinExpires
@@ -207,6 +215,10 @@ final class MessageResponse: Sendable, Decodable {
             [MessageReactionPayload].self,
             forKey: .latestReactions
         )
+        self.markGroups = try container.decodeIfPresent(
+            [String: MarkGroupResponse?].self,
+            forKey: .markGroups
+        )
         self.member = try container.decodeIfPresent(MemberInfoPayload.self, forKey: .member)
         self.mentionedChannel = try container.decode(Bool.self, forKey: .mentionedChannel)
         self.mentionedChannelMembers = try container.decodeIfPresent(
@@ -238,6 +250,7 @@ final class MessageResponse: Sendable, Decodable {
             MessageModerationDetailsPayload.self,
             forKey: .moderation
         )
+        self.ownMarks = try container.decodeIfPresent([OwnMarkResponse].self, forKey: .ownMarks)
         self.ownReactions = try container.decodeArrayIgnoringFailures(
             [MessageReactionPayload].self,
             forKey: .ownReactions

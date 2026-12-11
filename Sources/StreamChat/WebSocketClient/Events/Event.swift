@@ -120,6 +120,8 @@ extension WSEvent: @unchecked Sendable, Event {
             return .init(createdAt: event.createdAt, channelMessageCount: event.channelMessageCount, cid: event.cid, message: event.message, user: event.user)
         case .typeMessageDeliveredEvent(let event):
             return .init(createdAt: event.createdAt, channel: event.channel, cid: event.cid, user: event.user)
+        case .typeMessageMarkAddedEvent(let event):
+            return .init(createdAt: event.createdAt, cid: event.cid, user: event.user)
         case .typeMessageNewEvent(let event):
             return .init(
                 createdAt: event.createdAt,

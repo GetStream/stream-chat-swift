@@ -803,15 +803,8 @@ final class AttachmentQueueUploader_Tests: XCTestCase {
             try AnyAttachmentPayload(localFileURL: try createLocalFile(fileName: "myaudio.m4a"), attachmentType: .audio)
         ]
         
-        for (index, envelope) in attachmentPayloads.enumerated() {
-            let attachmentId = AttachmentId(cid: cid, messageId: messageId, index: index)
-            // Seed attachment in `.pendingUpload` state to the database.
-            try database.writeSynchronously { session in
-                try session.createNewAttachment(attachment: envelope, id: attachmentId)
-            }
-        }
-        
         let expectation = XCTestExpectation()
+        expectation.assertForOverFulfill = false
         let observer = StateLayerDatabaseObserver(
             database: database,
             fetchRequest: MessageDTO.message(withID: messageId),
@@ -823,6 +816,15 @@ final class AttachmentQueueUploader_Tests: XCTestCase {
             guard states == expectedState else { return }
             expectation.fulfill()
         }
+
+        for (index, envelope) in attachmentPayloads.enumerated() {
+            let attachmentId = AttachmentId(cid: cid, messageId: messageId, index: index)
+            // Seed attachment in `.pendingUpload` state to the database.
+            try database.writeSynchronously { session in
+                try session.createNewAttachment(attachment: envelope, id: attachmentId)
+            }
+        }
+
         wait(for: [expectation], timeout: defaultTimeout)
         XCTAssertEqual(messageId, observer.item?.id)
     }
