@@ -28,6 +28,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Add `ChannelNameFormatter.format(channel:forCurrentUserId:)` for a `ScheduledMessageChannel` [#4464](https://github.com/GetStream/stream-chat-swift/pull/4464)
 - Add the scheduled message icons to `Appearance.Images`, and `accentPrimarySubtle` and `backgroundUtilityErrorSubtle` to `Appearance.ColorPalette` [#4464](https://github.com/GetStream/stream-chat-swift/pull/4464)
 - Add `ColorPalette.chatTextRead` [#4456](https://github.com/GetStream/stream-chat-swift/pull/4456)
+- Add `StreamAnimatedImageView` and `StreamAnimatedImage` for playing GIFs [#4475](https://github.com/GetStream/stream-chat-swift/pull/4475)
+
+## StreamChatUI
+### 🐞 Fixed
+- Fix a reused giphy cell showing the previous message's GIF [#4475](https://github.com/GetStream/stream-chat-swift/pull/4475)
+### 🔄 Changed
+- Replace SwiftyGif with a Stream GIF renderer that uses less memory and CPU [#4475](https://github.com/GetStream/stream-chat-swift/pull/4475)
 
 ## StreamChatAI
 ### 🔄 Changed
