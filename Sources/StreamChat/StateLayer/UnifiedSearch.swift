@@ -81,13 +81,13 @@ public class UnifiedSearch: @unchecked Sendable {
         // The server counts Unicode scalars, so an emoji can count as more than one.
         // A rejected search still supersedes the pending one, which would otherwise land after the error.
         guard trimmedText.unicodeScalars.count <= UnifiedSearchQuery.maximumTextLength else {
-            await searchDebouncer.cancel()
+            await cancelPendingSearch()
             throw ClientError.InvalidUnifiedSearchQuery(
                 "The search text must be \(UnifiedSearchQuery.maximumTextLength) characters or fewer"
             )
         }
         guard !query.entities.isEmpty else {
-            await searchDebouncer.cancel()
+            await cancelPendingSearch()
             throw ClientError.InvalidUnifiedSearchQuery("The search query must have at least one entity")
         }
         let results = try await searchDebouncer.schedule(queryLength: textLength) { [weak self] in
@@ -178,6 +178,13 @@ public class UnifiedSearch: @unchecked Sendable {
     }
 
     // MARK: - Private
+
+    @MainActor private func cancelPendingSearch() async {
+        // Restore the visible query before throwing, even if the cancelled request is still unwinding.
+        let generation = state.searchGeneration
+        await searchDebouncer.cancel()
+        state.handleDidCancelQuery(generation)
+    }
 
     private func performSearch(query: UnifiedSearchQuery) async throws -> UnifiedSearchResults {
         let generation = try await state.beginSearch(query)

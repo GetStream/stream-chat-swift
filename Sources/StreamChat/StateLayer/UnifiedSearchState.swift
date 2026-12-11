@@ -12,6 +12,7 @@ import Foundation
     /// The last initiated search query.
     ///
     /// While its search is in flight, the sections still hold the results of the previous query.
+    /// If the search is cancelled, the query for the visible results is restored.
     /// If the search fails, this property points to the failing query and all sections are `nil`.
     @Published public internal(set) var query: UnifiedSearchQuery?
 
@@ -34,7 +35,7 @@ import Foundation
     @Published public internal(set) var messagesWarning: UnifiedSearchMessagesWarning?
 
     var resultsQuery: UnifiedSearchQuery?
-    private var searchGeneration = UUID()
+    private(set) var searchGeneration = UUID()
     private var resultsGeneration: UUID?
     // A token per page request. New results for the entity remove it, so a request still in
     // flight for the previous results neither blocks nor changes the new ones.
@@ -79,7 +80,7 @@ extension UnifiedSearchState {
     }
 
     func handleDidFetchQuery(_ generation: UUID, results: UnifiedSearchResults) throws {
-        try Task.checkCancellation()
+        try checkCancellation(generation)
         guard searchGeneration == generation else { return }
         messages = results.messages
         users = results.users
@@ -92,9 +93,25 @@ extension UnifiedSearchState {
     }
 
     func handleDidFailQuery(_ generation: UUID) throws {
-        try Task.checkCancellation()
+        try checkCancellation(generation)
         guard searchGeneration == generation else { return }
         clearResults()
+        // A failed query remains available for reload if its replacement is cancelled.
+        resultsGeneration = generation
+        resultsQuery = query
+    }
+
+    func handleDidCancelQuery(_ generation: UUID) {
+        guard searchGeneration == generation, resultsGeneration != generation, query != nil else { return }
+        searchGeneration = resultsGeneration ?? UUID()
+        query = resultsQuery
+        reloadTokens.removeAll()
+    }
+
+    private func checkCancellation(_ generation: UUID) throws {
+        guard Task.isCancelled else { return }
+        handleDidCancelQuery(generation)
+        throw CancellationError()
     }
 
     // Returns `nil` when the entity has no page to load or is already loading one.

@@ -141,11 +141,13 @@ final class UnifiedSearch_Tests: XCTestCase {
     func test_searchQuery_whenTextIsTooLong_thenThePendingSearchIsCancelled() async throws {
         let gate = Gate()
         repository.search_handler = { call in
-            if call.query.text == "han" {
+            if call.query.text == "han", call.cursors.isEmpty {
                 await gate.wait()
                 return .mock(users: users(["stale"]))
             }
-            return .mock(users: users(["u1"]))
+            return call.cursors.isEmpty
+                ? .mock(users: users(["u1"], next: "u-cursor"))
+                : .mock(users: users(["u2"]))
         }
         try await search.search(text: "luke")
 
@@ -154,12 +156,18 @@ final class UnifiedSearch_Tests: XCTestCase {
         await XCTAssertAsyncFailure(
             try await search.search(text: String(repeating: "a", count: 81))
         ) { $0 is ClientError }
+        await MainActor.run {
+            XCTAssertEqual("luke", search.state.query?.text)
+        }
+        let page = try await search.loadMore(.users)
         await gate.open()
         let superseded = try await pending.value
 
-        XCTAssertNotEqual(["stale"], superseded.users?.items.map(\.id))
+        XCTAssertEqual(["u2"], page.users?.items.map(\.id))
+        XCTAssertEqual(["u1", "u2"], superseded.users?.items.map(\.id))
         await MainActor.run {
-            XCTAssertEqual(["u1"], search.state.users?.items.map(\.id))
+            XCTAssertEqual("luke", search.state.query?.text)
+            XCTAssertEqual(["u1", "u2"], search.state.users?.items.map(\.id))
         }
     }
 
@@ -336,8 +344,51 @@ final class UnifiedSearch_Tests: XCTestCase {
 
         await XCTAssertAsyncFailure(try await task.value) { $0 is CancellationError }
         await MainActor.run {
+            XCTAssertNil(search.state.query)
             XCTAssertNil(search.state.users)
         }
+    }
+
+    func test_searchQuery_whenCallerCancelsReplacement_thenPreviousResultsCanLoadMore() async throws {
+        let query = UnifiedSearchQuery(text: "luke", entities: [.users], limit: 1)
+        repository.search_result = .success(.mock(users: users(["u1"], next: "u-cursor")))
+        try await search.search(query: query)
+
+        let gate = Gate()
+        repository.search_handler = { _ in
+            await gate.wait()
+            return .mock(users: users(["stale"]))
+        }
+        let task = Task { [search] in try await search!.search(text: "han") }
+        try await waitForSearchCalls(2)
+        task.cancel()
+        await gate.open()
+        await XCTAssertAsyncFailure(try await task.value) { $0 is CancellationError }
+
+        repository.search_handler = nil
+        repository.search_result = .success(.mock(users: users(["u2"])))
+        let page = try await search.loadMore(.users)
+
+        XCTAssertEqual(query, repository.search_calls.last?.query)
+        XCTAssertEqual([.users: "u-cursor"], repository.search_calls.last?.cursors)
+        XCTAssertEqual(["u2"], page.users?.items.map(\.id))
+        await MainActor.run {
+            XCTAssertEqual(query, search.state.query)
+            XCTAssertEqual(["u1", "u2"], search.state.users?.items.map(\.id))
+        }
+    }
+
+    func test_searchQuery_whenReplacementIsRejectedAfterFailure_thenFailedQueryCanReload() async throws {
+        repository.search_result = .failure(TestError())
+        _ = try? await search.search(text: "luke")
+
+        await XCTAssertAsyncFailure(
+            try await search.search(query: UnifiedSearchQuery(text: "han", entities: []))
+        ) { $0 is ClientError }
+
+        repository.search_result = .success(.mock(users: users(["u1"])))
+        try await search.reload(.users)
+        XCTAssertEqual("luke", repository.search_calls.last?.query.text)
     }
 
     // MARK: - loadMore
