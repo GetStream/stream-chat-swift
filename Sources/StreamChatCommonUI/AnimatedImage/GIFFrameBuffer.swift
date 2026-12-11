@@ -34,7 +34,6 @@ final class GIFFrameBuffer: Sendable {
 
     private let source: GIFFrameSource
     private let sharedReservedBytes: AllocatedUnfairLock<Int>
-    private let queue = DispatchQueue(label: "io.getstream.StreamChatCommonUI.GIFFrameBuffer", qos: .userInitiated)
     private let state: AllocatedUnfairLock<State>
 
     init(
@@ -107,6 +106,19 @@ final class GIFFrameBuffer: Sendable {
         sharedReservedBytes.withLock { $0 -= releasedBytes }
     }
 
+    // Drops every decoded frame and releases the reservation right away. A decode in flight
+    // keeps the buffer alive until it finishes, and its result is discarded.
+    func cancel() {
+        let releasedBytes = state.withLock { state in
+            state.generation += 1
+            state.pending.removeAll()
+            state.frames.removeAll()
+            defer { state.reservedBytes = 0 }
+            return state.reservedBytes
+        }
+        sharedReservedBytes.withLock { $0 -= releasedBytes }
+    }
+
     static func windowIndices(around index: Int, frameCount: Int) -> [Int] {
         var indices = (0..<min(windowLength, frameCount)).map { (index + $0) % frameCount }
         if !indices.contains(0) {
@@ -122,7 +134,7 @@ final class GIFFrameBuffer: Sendable {
     }
 
     private func scheduleDecoding(of index: Int, generation: Int) {
-        queue.async { [weak self] in
+        source.decodeQueue.async { [weak self] in
             guard let self, state.withLock({ $0.generation == generation }) else { return }
             let frame = source.decodeFrame(at: index)
             let isComplete = state.withLock { state in

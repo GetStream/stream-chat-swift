@@ -7,10 +7,12 @@ import StreamChat
 import UIKit
 import UniformTypeIdentifiers
 
-// The metadata is parsed once at init and immutable afterwards. `decodeFrame(at:)` runs only
-// on `GIFFrameBuffer`'s serial queue. The image source holds ImageIO's canvas at the GIF's full
-// size, so it can be discarded, and the next decode creates it again from the data.
+// The metadata is parsed once at init and immutable afterwards. Every buffer over a source
+// decodes on its serial `decodeQueue`, so a cancelled buffer's last decode never overlaps the
+// next buffer's. The image source holds ImageIO's canvas at the GIF's full size, so it can be
+// discarded, and the next decode creates it again from the data.
 final class GIFFrameSource: @unchecked Sendable {
+    let decodeQueue = DispatchQueue(label: "io.getstream.StreamChatCommonUI.GIFFrameSource", qos: .userInitiated)
     let frameCount: Int
     let frameDelays: [TimeInterval]
     let bytesPerFrame: Int

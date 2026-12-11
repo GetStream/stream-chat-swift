@@ -71,6 +71,7 @@ final class StreamAnimatedImageEngine: AnimatedImageEngine {
         let newLongestSide = max(newSize.width, newSize.height)
         guard abs(newLongestSide - currentLongestSide) > currentLongestSide * Self.resizeTolerance,
               let newSource = GIFFrameSource(data: data, targetPixelSize: targetPixelSize) else { return }
+        buffer?.cancel()
         buffer = nil
         self.source = newSource
         accumulator = 0
@@ -177,6 +178,7 @@ final class StreamAnimatedImageEngine: AnimatedImageEngine {
     // Frees the decoded frames, the shared budget they reserve and the image source. Playback
     // resumes from the current frame once it is decoded again.
     private func releaseBuffer() {
+        buffer?.cancel()
         buffer = nil
         hasDeliveredFirstFrame = false
         invisibleTickCount = 0

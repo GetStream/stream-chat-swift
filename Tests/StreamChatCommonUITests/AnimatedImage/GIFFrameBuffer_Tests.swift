@@ -102,6 +102,30 @@ final class GIFFrameBuffer_Tests: XCTestCase {
 
     // MARK: - Image source
 
+    func test_cancel_releasesTheReservation() {
+        let reservedBytes = AllocatedUnfairLock(0)
+        var buffer: GIFFrameBuffer? = makeBuffer(frameCount: 6, sharedReservedBytes: reservedBytes)
+        XCTAssertEqual(reservedBytes.withLock { $0 }, totalBytes(frameCount: 6))
+
+        buffer?.cancel()
+        let reservedAfterCancel = reservedBytes.withLock { $0 }
+        buffer = nil
+
+        XCTAssertEqual(reservedAfterCancel, 0)
+        XCTAssertEqual(reservedBytes.withLock { $0 }, 0)
+    }
+
+    func test_cancel_dropsTheFramesAndDecodesInFlight() {
+        let buffer = makeBuffer(frameCount: 6)
+        buffer.updatePlaybackIndex(0)
+        XCTAssertTrue(waitForFrames(buffer, at: [0]))
+
+        buffer.cancel()
+        Thread.sleep(forTimeInterval: 0.3)
+
+        XCTAssertTrue((0..<6).allSatisfy { buffer.cachedFrame(at: $0) == nil })
+    }
+
     func test_updatePlaybackIndex_whenEveryFrameIsCached_discardsTheImageSource() {
         let source = makeSource(frameCount: 3)
         let buffer = GIFFrameBuffer(source: source, sharedReservedBytes: AllocatedUnfairLock(0))

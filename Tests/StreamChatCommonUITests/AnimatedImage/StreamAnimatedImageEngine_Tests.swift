@@ -273,7 +273,6 @@ final class StreamAnimatedImageEngine_Tests: XCTestCase {
         XCTAssertEqual(sharedReservedBytes.withLock { $0 }, otherReservations + nativeBytes)
 
         engine.updateTargetPixelSize(CGSize(width: 10, height: 10))
-        waitForDecoding()
         let reservedAfterResize = sharedReservedBytes.withLock { $0 }
         XCTAssertNotNil(advanceUntilFrameIsDelivered(engine, by: 0))
 
@@ -340,6 +339,21 @@ final class StreamAnimatedImageEngine_Tests: XCTestCase {
 
         XCTAssertNil(buffer)
         XCTAssertNotNil(engine.source)
+    }
+
+    func test_stop_whileDecoding_releasesTheReservationRightAway() {
+        let sharedReservedBytes = AllocatedUnfairLock(0)
+        let engine = StreamAnimatedImageEngine(sharedReservedBytes: sharedReservedBytes)
+        let data = GIFFixtures.gifData(frameDelays: [0.1, 0.1, 0.1, 0.1], size: CGSize(width: 1000, height: 1000))
+        XCTAssertTrue(engine.load(data: data, targetPixelSize: nil))
+        engine.play()
+        engine.advance(by: 0)
+        Thread.sleep(forTimeInterval: 0.005)
+        XCTAssertGreaterThan(sharedReservedBytes.withLock { $0 }, 0)
+
+        engine.stop()
+
+        XCTAssertEqual(sharedReservedBytes.withLock { $0 }, 0)
     }
 
     func test_handleTick_afterASecondInvisible_releasesTheBuffer() {
