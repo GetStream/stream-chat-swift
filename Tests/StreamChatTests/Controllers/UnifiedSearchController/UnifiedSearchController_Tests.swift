@@ -73,6 +73,26 @@ final class UnifiedSearchController_Tests: XCTestCase {
         XCTAssertNil(controller.query)
     }
 
+    func test_searchText_whenTextIsTooLong_thenStateAndResultsAreUnchanged() {
+        repository.search_result = .success(.mock(users: users(["u1"])))
+        _ = search(text: "han")
+
+        let result = search(text: String(repeating: "a", count: UnifiedSearchQuery.maximumTextLength + 1))
+
+        XCTAssertNotNil(result.error)
+        XCTAssertEqual(.remoteDataFetched, controller.state)
+        XCTAssertEqual(UnifiedSearchQuery(text: "han"), controller.query)
+        XCTAssertEqual(["u1"], controller.results.users?.items.map(\.id))
+    }
+
+    func test_searchQuery_whenEntitiesAreEmpty_thenStateIsUnchanged() {
+        let result = search(query: UnifiedSearchQuery(text: "han", entities: []))
+
+        XCTAssertNotNil(result.error)
+        XCTAssertEqual(0, repository.search_calls.count)
+        XCTAssertEqual(.initialized, controller.state)
+    }
+
     // MARK: - search(query:)
 
     func test_searchQuery_forwardsTheQueryAndKeepsUnrequestedSectionsNil() {
@@ -262,7 +282,7 @@ final class UnifiedSearchController_Tests: XCTestCase {
         XCTAssertEqual(2, delegate.didChangeResults_calls.count)
     }
 
-    func test_clearResults_whenSearchIsInFlight_thenItsResultsAreDiscarded() {
+    @MainActor func test_clearResults_whenSearchIsInFlight_thenItsResultsAreDiscarded() {
         let gate = Gate()
         repository.search_handler = { _ in
             await gate.wait()
@@ -340,20 +360,4 @@ private func users(_ ids: [UserId], next: String? = nil) -> UnifiedSearchSection
 
 private func channels(_ ids: [String], next: String? = nil) -> UnifiedSearchSection<ChatChannel> {
     UnifiedSearchSection(items: ids.map { .mock(cid: ChannelId(type: .messaging, id: $0)) }, next: next)
-}
-
-private actor Gate {
-    private var isOpen = false
-    private var waiters = [CheckedContinuation<Void, Never>]()
-
-    func wait() async {
-        guard !isOpen else { return }
-        await withCheckedContinuation { waiters.append($0) }
-    }
-
-    func open() {
-        isOpen = true
-        waiters.forEach { $0.resume() }
-        waiters.removeAll()
-    }
 }

@@ -138,6 +138,31 @@ final class UnifiedSearch_Tests: XCTestCase {
         }
     }
 
+    func test_searchQuery_whenTextIsTooLong_thenThePendingSearchIsCancelled() async throws {
+        let gate = Gate()
+        repository.search_handler = { call in
+            if call.query.text == "han" {
+                await gate.wait()
+                return .mock(users: users(["stale"]))
+            }
+            return .mock(users: users(["u1"]))
+        }
+        try await search.search(text: "luke")
+
+        let pending = Task { [search] in try await search!.search(text: "han") }
+        try await waitForSearchCalls(2)
+        await XCTAssertAsyncFailure(
+            try await search.search(text: String(repeating: "a", count: 81))
+        ) { $0 is ClientError }
+        await gate.open()
+        let superseded = try await pending.value
+
+        XCTAssertNotEqual(["stale"], superseded.users?.items.map(\.id))
+        await MainActor.run {
+            XCTAssertEqual(["u1"], search.state.users?.items.map(\.id))
+        }
+    }
+
     func test_searchQuery_whenTextHasTooManyUnicodeScalars_thenItThrowsWithoutRequest() async throws {
         let text = String(repeating: "🇵🇹", count: 41)
         XCTAssertEqual(41, text.count)
@@ -934,22 +959,6 @@ private func users(_ ids: [UserId], next: String? = nil) -> UnifiedSearchSection
 
 private func channels(_ ids: [String], next: String? = nil) -> UnifiedSearchSection<ChatChannel> {
     UnifiedSearchSection(items: ids.map { .mock(cid: ChannelId(type: .messaging, id: $0)) }, next: next)
-}
-
-private actor Gate {
-    private var isOpen = false
-    private var waiters = [CheckedContinuation<Void, Never>]()
-
-    func wait() async {
-        guard !isOpen else { return }
-        await withCheckedContinuation { waiters.append($0) }
-    }
-
-    func open() {
-        isOpen = true
-        waiters.forEach { $0.resume() }
-        waiters.removeAll()
-    }
 }
 
 private actor TestCounter {
