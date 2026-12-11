@@ -468,6 +468,80 @@ final class MessageSender_Tests: XCTestCase {
         // Offline repository is now responsible of sending the requests
     }
 
+    func test_sender_whenSendRequestIsFlushedInRecoveryMode_sendsNextMessagesInChannel() throws {
+        let encoder = RequestEncoder_Spy(baseURL: .unique(), apiKey: .init(.unique))
+        let decoder = RequestDecoder_Spy()
+        let listeningAPIClient = RequestListeningAPIClient(
+            sessionConfiguration: .ephemeral,
+            requestEncoder: encoder,
+            requestDecoder: decoder,
+            attachmentDownloader: AttachmentDownloader_Spy(),
+            cdnStorage: CDNStorage_Spy()
+        )
+        sender = MessageSender(
+            messageRepository: MessageRepository(database: database, apiClient: listeningAPIClient),
+            eventsNotificationCenter: eventsNotificationCenter,
+            database: database,
+            apiClient: listeningAPIClient
+        )
+        let cidB = ChannelId.unique
+        try database.createChannel(cid: cidB)
+
+        // Channel A's first message is sent while the API client is in recovery mode
+        listeningAPIClient.enterRecoveryMode()
+        try database.writeSynchronously { session in
+            try self.createMessage(id: "A1", in: session)
+        }
+        wait(for: [listeningAPIClient.requestExpectation], timeout: defaultTimeout)
+
+        // A1's flushed request is queued offline first. A2's offline retry is queued after both local states are written.
+        let channelARequestsAreQueuedOffline = expectation(description: "Channel A requests are queued offline")
+        channelARequestsAreQueuedOffline.expectedFulfillmentCount = 2
+        listeningAPIClient.queueOfflineRequest = { _ in
+            channelARequestsAreQueuedOffline.fulfill()
+        }
+
+        // ChatClient.disconnect flushes the queue before the recovery ends
+        listeningAPIClient.flushRequestsQueue()
+        listeningAPIClient.exitRecoveryMode()
+
+        decoder.decodeRequestResponse = .success(
+            SendMessageResponsePayload.dummy(message: .dummy(messageId: "B1", text: "processed", cid: cidB))
+        )
+        let channelBPath = EndpointPath.sendMessage(type: cidB.type.rawValue, id: cidB.id).value
+        let channelBIsSent = expectation(description: "Channel B sends B1")
+        encoder.onEncodeRequestCall = { [weak encoder] in
+            if encoder?.encodeRequest_endpoints.contains(where: { $0.path.value == channelBPath }) == true {
+                channelBIsSent.fulfill()
+            }
+        }
+        try database.writeSynchronously { session in
+            try self.createMessage(id: "A2", in: session)
+            let messageB1 = try session.createNewMessage(
+                in: cidB,
+                messageId: "B1",
+                text: "B1",
+                pinning: nil,
+                quotedMessageId: nil,
+                isSystem: false,
+                skipPush: false,
+                skipEnrichUrl: false
+            )
+            messageB1.localMessageState = .pendingSend
+        }
+
+        wait(for: [channelBIsSent, channelARequestsAreQueuedOffline], timeout: defaultTimeout)
+
+        XCTAssertTrue(
+            localState(of: "A1", matches: { $0 != .sending }),
+            "A1 stays `sending`: its flushed request never calls the completion"
+        )
+        XCTAssertTrue(
+            localState(of: "A2", matches: { $0 != .pendingSend }),
+            "A2 stays `pendingSend`: channel A's queue waits for A1's completion"
+        )
+    }
+
     // MARK: - Life cycle tests
 
     func test_sender_doesNotRetainItself() throws {
@@ -584,6 +658,13 @@ final class MessageSender_Tests: XCTestCase {
         }
         wait(for: [localStateExpectation], timeout: defaultTimeout)
     }
+
+    private func localState(of messageId: MessageId, matches isMatch: @escaping @Sendable (LocalMessageState?) -> Bool) -> Bool {
+        let matches = try? database.readSynchronously { session in
+            session.message(id: messageId).map { isMatch($0.localMessageState) }
+        }
+        return matches == true
+    }
 }
 
 private class DatabaseSessionRescueListener: DatabaseSession_Mock {
@@ -591,5 +672,21 @@ private class DatabaseSessionRescueListener: DatabaseSession_Mock {
 
     override func rescueMessagesStuckInSending() {
         rescueMessagesExpectation.fulfill()
+    }
+}
+
+private final class RequestListeningAPIClient: APIClient, @unchecked Sendable {
+    let requestExpectation: XCTestExpectation = {
+        let expectation = XCTestExpectation(description: "API request")
+        expectation.assertForOverFulfill = false
+        return expectation
+    }()
+
+    override func request<Response: Decodable & Sendable>(
+        endpoint: Endpoint<Response>,
+        completion: @escaping @Sendable (Result<Response, Error>) -> Void
+    ) {
+        super.request(endpoint: endpoint, completion: completion)
+        requestExpectation.fulfill()
     }
 }

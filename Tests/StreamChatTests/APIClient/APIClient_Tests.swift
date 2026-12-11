@@ -2,6 +2,7 @@
 // Copyright © 2026 Stream.io Inc. All rights reserved.
 //
 
+import CoreData
 @testable import StreamChat
 @testable import StreamChatTestTools
 import XCTest
@@ -522,21 +523,23 @@ final class APIClient_Tests: XCTestCase {
             completeTokenRefresh = completion
         })
 
+        let requestsAreCancelled = expectation(description: "Requests are cancelled")
+        requestsAreCancelled.expectedFulfillmentCount = 6
+        let completion: @Sendable (Result<TestUser, Error>) -> Void = { result in
+            XCTAssertEqual((result.error as? URLError)?.code, .cancelled)
+            requestsAreCancelled.fulfill()
+        }
+
         let encoderError = ClientError.ExpiredToken()
         decoder.decodeRequestResponse = .failure(encoderError)
-        apiClient.request(
-            endpoint: Endpoint<TestUser>.mock(),
-            completion: { _ in
-                XCTFail("Should not complete")
-            }
-        )
+        apiClient.request(endpoint: Endpoint<TestUser>.mock(), completion: completion)
 
         wait(for: [tokenRefreshIsCalled], timeout: defaultTimeout)
         // The queue is now paused waiting for a token refresh response
 
         // 1. We add 5 more requests to the queue
         (1...5).forEach { _ in
-            self.apiClient.request(endpoint: Endpoint<TestUser>.mock(), completion: { _ in })
+            self.apiClient.request(endpoint: Endpoint<TestUser>.mock(), completion: completion)
         }
 
         // 2. We make sure they succeed if they are ever executed
@@ -549,13 +552,111 @@ final class APIClient_Tests: XCTestCase {
         // 4. We restart the queue by completing the token refresh
         completeTokenRefresh()
 
-        // 5. We apply a delay to verify that only one request (the initial one) went through
-        waitUntil(timeout: defaultTimeout) { done in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) {
-                done()
+        // 5. All requests complete as cancelled, and only the initial one went through
+        wait(for: [requestsAreCancelled], timeout: defaultTimeout)
+        XCTEnsureRequestsWereExecuted(times: 1)
+    }
+
+    func test_flushRequestsQueue_whenInRecoveryMode_completesQueuedRequest() throws {
+        decoder.decodeRequestResponse = .success(TestUser(name: "test"))
+        apiClient.enterRecoveryMode()
+
+        let result: Result<TestUser, Error> = try waitFor { completion in
+            apiClient.request(endpoint: Endpoint<TestUser>.mock(), completion: completion)
+            apiClient.flushRequestsQueue()
+            apiClient.exitRecoveryMode()
+        }
+
+        XCTAssertNotNil(result.error)
+        XCTAssertNotCall("encodeRequest(for:completion:)", on: encoder)
+    }
+
+    func test_flushRequestsQueue_whenInTokenFetchMode_completesQueuedRequest() throws {
+        decoder.decodeRequestResponse = .success(TestUser(name: "test"))
+        apiClient.enterTokenFetchMode()
+
+        let result: Result<TestUser, Error> = try waitFor { completion in
+            apiClient.request(endpoint: Endpoint<TestUser>.mock(), completion: completion)
+            apiClient.flushRequestsQueue()
+            apiClient.exitTokenFetchMode()
+        }
+
+        XCTAssertNotNil(result.error)
+        XCTAssertNotCall("encodeRequest(for:completion:)", on: encoder)
+    }
+
+    func test_flushRequestsQueue_whenRequestIsRunning_completesRequest() throws {
+        let testUser = TestUser(name: "test")
+        decoder.decodeRequestResponse = .success(testUser)
+        // Without an encoder result, the request keeps running until `encodeRequest_completion` is called
+        encoder.encodeRequest = nil
+        let requestIsRunning = expectation(description: "Request is running")
+        encoder.onEncodeRequestCall = { requestIsRunning.fulfill() }
+
+        let result: Result<TestUser, Error> = try waitFor { completion in
+            apiClient.request(endpoint: Endpoint<TestUser>.mock(), completion: completion)
+            wait(for: [requestIsRunning], timeout: defaultTimeout)
+            apiClient.flushRequestsQueue()
+            encoder.encodeRequest_completion?(.success(URLRequest(url: .unique())))
+        }
+
+        AssertResultSuccess(result, testUser)
+        XCTEnsureRequestsWereExecuted(times: 1)
+    }
+
+    func test_flushRequestsQueue_whenRunningRequestWaitsForTokenRefresh_completesRequest() throws {
+        var completeTokenRefresh = {}
+        let tokenRefreshIsCalled = expectation(description: "Token refresh is called")
+        createClient(tokenRefresher: { completion in
+            completeTokenRefresh = completion
+            tokenRefreshIsCalled.fulfill()
+        })
+        decoder.decodeRequestResponse = .failure(ClientError.ExpiredToken())
+
+        let result: Result<TestUser, Error> = try waitFor { completion in
+            apiClient.request(endpoint: Endpoint<TestUser>.mock(), completion: completion)
+            wait(for: [tokenRefreshIsCalled], timeout: defaultTimeout)
+            apiClient.flushRequestsQueue()
+            completeTokenRefresh()
+        }
+
+        XCTAssertNotNil(result.error)
+    }
+
+    func test_flushRequestsQueue_whenLocalDataIsRemovedRightAfter_leavesNoQueuedRequest() throws {
+        let database = DatabaseContainer_Spy(kind: .inMemory)
+        try database.createCurrentUser()
+        let offlineRequestsRepository = OfflineRequestsRepository(
+            messageRepository: MessageRepository_Mock(database: database, apiClient: apiClient),
+            database: database,
+            apiClient: apiClient,
+            maxHoursThreshold: 12
+        )
+        let requestIsQueuedOffline = expectation(description: "Request is queued offline")
+        apiClient.queueOfflineRequest = { [weak offlineRequestsRepository] endpoint in
+            offlineRequestsRepository?.queueOfflineRequest(endpoint: endpoint) {
+                requestIsQueuedOffline.fulfill()
             }
         }
-        XCTEnsureRequestsWereExecuted(times: 1)
+        let requestIsCompleted = expectation(description: "Request is completed")
+        apiClient.enterRecoveryMode()
+        apiClient.request(endpoint: Endpoint<TestUser>.mock(path: .sendMessage(type: "messaging", id: .unique))) { _ in
+            requestIsCompleted.fulfill()
+        }
+
+        // ChatClient.logout disconnects, which flushes the queue and ends the recovery, and removes all local data
+        apiClient.flushRequestsQueue()
+        apiClient.exitRecoveryMode()
+        let dataIsRemoved = expectation(description: "Local data is removed")
+        database.removeAllData { _ in
+            dataIsRemoved.fulfill()
+        }
+        wait(for: [requestIsCompleted, requestIsQueuedOffline, dataIsRemoved], timeout: defaultTimeout)
+
+        let queuedRequestCount = try database.readSynchronously { session in
+            QueuedRequestDTO.loadAllPendingRequests(context: session as! NSManagedObjectContext).count
+        }
+        XCTAssertEqual(queuedRequestCount, 0)
     }
 
     // MARK: - Recovery mode

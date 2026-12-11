@@ -137,7 +137,10 @@ class APIClient: @unchecked Sendable {
         isRecoveryOperation: Bool,
         completion: @escaping @Sendable (Result<Response, Error>) -> Void
     ) -> AsyncOperation {
-        AsyncOperation(maxRetries: maximumRequestRetries) { [weak self] operation, done in
+        AsyncOperation(maxRetries: maximumRequestRetries, onCancelled: { [weak self] in
+            self?.queueOfflineRequest?(endpoint.withDataResponse)
+            completion(.failure(URLError(.cancelled)))
+        }) { [weak self] operation, done in
             guard let self = self else {
                 done(.continue)
                 return
@@ -308,7 +311,9 @@ class APIClient: @unchecked Sendable {
         progress: (@Sendable (Double) -> Void)?,
         completion: @escaping @Sendable (Error?) -> Void
     ) {
-        let downloadOperation = AsyncOperation(maxRetries: maximumRequestRetries) { [weak self] operation, done in
+        let downloadOperation = AsyncOperation(maxRetries: maximumRequestRetries, onCancelled: {
+            completion(URLError(.cancelled))
+        }) { [weak self] operation, done in
             self?.attachmentDownloader.download(request, to: localURL, progress: progress) { [weak self] error in
                 if let error, self?.isConnectionError(error) == true {
                     // Do not retry unless its a connection problem and we still have retries left
@@ -332,7 +337,9 @@ class APIClient: @unchecked Sendable {
         progress: (@Sendable (Double) -> Void)?,
         completion: @escaping @Sendable (Result<UploadedAttachment, Error>) -> Void
     ) {
-        let uploadOperation = AsyncOperation(maxRetries: maximumRequestRetries) { [weak self] operation, done in
+        let uploadOperation = AsyncOperation(maxRetries: maximumRequestRetries, onCancelled: {
+            completion(.failure(URLError(.cancelled)))
+        }) { [weak self] operation, done in
             self?.cdnStorage.uploadAttachment(attachment, options: .init(progress: progress)) { [weak self] result in
                 let mappedResult = result.map { file in
                     UploadedAttachment(
