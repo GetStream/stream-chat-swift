@@ -12,6 +12,7 @@ enum EndpointPath: Codable {
     case createDevice
     case createDraft(type: String, id: String)
     case createGuest
+    case createMessageMark(id: String)
     case createPoll
     case createPollOption(pollId: String)
     case createReminder(messageId: String)
@@ -58,6 +59,7 @@ enum EndpointPath: Codable {
     case queryChannels
     case queryDrafts
     case queryMembers
+    case queryMessageMarks(id: String)
     case queryPollVotes(pollId: String)
     case queryReactions(id: String)
     case queryReminders
@@ -122,6 +124,8 @@ enum EndpointPath: Codable {
             return "/api/v2/chat/channels/\(APIHelper.escapedPathItem(type))/\(APIHelper.escapedPathItem(id))/draft"
         case .createGuest:
             return "/api/v2/guest"
+        case let .createMessageMark(id: id):
+            return "/api/v2/chat/messages/\(APIHelper.escapedPathItem(id))/marks"
         case .createPoll:
             return "/api/v2/polls"
         case let .createPollOption(pollId: pollId):
@@ -214,6 +218,8 @@ enum EndpointPath: Codable {
             return "/api/v2/chat/drafts/query"
         case .queryMembers:
             return "/api/v2/chat/members"
+        case let .queryMessageMarks(id: id):
+            return "/api/v2/chat/messages/\(APIHelper.escapedPathItem(id))/marks/query"
         case let .queryPollVotes(pollId: pollId):
             return "/api/v2/polls/\(APIHelper.escapedPathItem(pollId))/votes"
         case let .queryReactions(id: id):
@@ -463,6 +469,20 @@ extension Endpoint {
             requiresConnectionId: requiresConnectionId,
             requiresToken: false,
             body: createGuestRequest
+        )
+    }
+
+    static func createMessageMark(
+        id: String,
+        createMessageMarkRequest: CreateMessageMarkRequest,
+        requiresConnectionId: Bool = false
+    ) -> Endpoint<CreateMessageMarkResponse> {
+        return .init(
+            path: .createMessageMark(id: id),
+            method: .post,
+            queryItems: nil,
+            requiresConnectionId: requiresConnectionId,
+            body: createMessageMarkRequest
         )
     }
 
@@ -1142,6 +1162,20 @@ extension Endpoint {
             ]),
             requiresConnectionId: requiresConnectionId,
             body: nil
+        )
+    }
+
+    static func queryMessageMarks(
+        id: String,
+        queryMessageMarksRequest: QueryMessageMarksRequest,
+        requiresConnectionId: Bool = false
+    ) -> Endpoint<QueryMessageMarksResponse> {
+        return .init(
+            path: .queryMessageMarks(id: id),
+            method: .post,
+            queryItems: nil,
+            requiresConnectionId: requiresConnectionId,
+            body: queryMessageMarksRequest
         )
     }
 

@@ -125,6 +125,7 @@ class ChatClientFactory {
             ThreadUpdaterMiddleware(),
             DraftUpdaterMiddleware(),
             ReminderUpdaterMiddleware(),
+            MessageMarkUpdaterMiddleware(),
             ScheduledMessageUpdaterMiddleware(),
             UserTypingStateUpdaterMiddleware(),
             ChannelTruncatedEventMiddleware(),

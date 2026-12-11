@@ -27,6 +27,7 @@ enum WSEvent: Decodable {
     case typeMemberUpdatedEvent(MemberUpdatedEventDTO)
     case typeMessageDeletedEvent(MessageDeletedEventDTO)
     case typeMessageDeliveredEvent(MessageDeliveredEventDTO)
+    case typeMessageMarkAddedEvent(MessageMarkAddedEventDTO)
     case typeMessageNewEvent(MessageNewEventDTO)
     case typeMessageReadEvent(MessageReadEventDTO)
     case typeMessageUpdatedEvent(MessageUpdatedEventDTO)
@@ -109,6 +110,8 @@ enum WSEvent: Decodable {
         case .typeMessageDeletedEvent(let value):
             return value.type
         case .typeMessageDeliveredEvent(let value):
+            return value.type
+        case .typeMessageMarkAddedEvent(let value):
             return value.type
         case .typeMessageNewEvent(let value):
             return value.type
@@ -238,6 +241,8 @@ enum WSEvent: Decodable {
         case .typeMessageDeletedEvent(let value):
             return value
         case .typeMessageDeliveredEvent(let value):
+            return value
+        case .typeMessageMarkAddedEvent(let value):
             return value
         case .typeMessageNewEvent(let value):
             return value
@@ -387,6 +392,9 @@ enum WSEvent: Decodable {
         } else if dto.type == "message.delivered" {
             let value = try container.decode(MessageDeliveredEventDTO.self)
             self = .typeMessageDeliveredEvent(value)
+        } else if dto.type == "message.mark_added" {
+            let value = try container.decode(MessageMarkAddedEventDTO.self)
+            self = .typeMessageMarkAddedEvent(value)
         } else if dto.type == "message.new" {
             let value = try container.decode(MessageNewEventDTO.self)
             self = .typeMessageNewEvent(value)

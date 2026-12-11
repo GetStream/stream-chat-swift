@@ -1273,6 +1273,48 @@ public class Chat: @unchecked Sendable {
     ) async throws -> ChatMessage {
         try await messageUpdater.translate(messageId: messageId, to: language)
     }
+
+    /// Marks a message for the current user, such as ``MessageMarkType/played`` after they play its audio,
+    /// voice recording or video attachment.
+    ///
+    /// The author of the message sees who marked it in ``ChatMessage/markGroups``. A mark is written once, and
+    /// the author's own mark is ignored. The channel type must list the mark type in ``ChannelConfig/markTypes``,
+    /// and the user needs the ``ChannelCapability/sendMessageMark`` capability.
+    ///
+    /// Sends nothing when the stored channel doesn't allow the mark, or when the stored message is the current
+    /// user's own or already has the current user's mark of this type.
+    ///
+    /// - Parameters:
+    ///   - messageId: The id of the message to mark.
+    ///   - type: The type of the mark.
+    ///
+    /// - Throws: An error while communicating with the Stream API.
+    public func sendMark(to messageId: MessageId, with type: MessageMarkType) async throws {
+        let cid = try await self.cid
+        try await messageUpdater.addMark(type, cid: cid, messageId: messageId)
+    }
+
+    /// Loads the marks other users put on a message, newest first, with the users who made them.
+    ///
+    /// Only the author of the message can load its marks. ``ChatMessage/markGroups`` holds the count and the
+    /// latest marks of each type, while this loads all of them, a page at a time.
+    ///
+    /// - Parameters:
+    ///   - messageId: The id of the message.
+    ///   - type: The type of the marks to load, or `nil` for every type the channel type lists.
+    ///   - limit: The page size, from 1 to 100. The server loads 25 when `nil`.
+    ///   - next: The ``MessageMarkPage/next`` cursor of the previous page, or `nil` for the first page.
+    ///
+    /// - Throws: An error while communicating with the Stream API.
+    /// - Returns: The page of marks.
+    public func loadMarks(
+        for messageId: MessageId,
+        type: MessageMarkType? = nil,
+        limit: Int? = nil,
+        next: String? = nil
+    ) async throws -> MessageMarkPage {
+        try await messageUpdater.loadMarks(messageId: messageId, type: type, limit: limit, next: next)
+    }
     
     // MARK: - Voice Transcription
 

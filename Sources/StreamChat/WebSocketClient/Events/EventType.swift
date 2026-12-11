@@ -70,6 +70,8 @@ public extension EventType {
     static let messageRead: Self = "message.read"
     /// When a message was delivered to a user.
     static let messageDelivered: Self = "message.delivered"
+    /// When a user marked a message, for example played it.
+    static let messageMarkAdded: Self = "message.mark_added"
 
     /// When a member was added to a channel.
     static let memberAdded: Self = "member.added"
