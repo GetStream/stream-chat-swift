@@ -3,6 +3,9 @@ opt_out_usage
 skip_docs
 
 require 'json'
+require 'open3'
+require 'securerandom'
+require 'time'
 require 'net/http'
 require 'xcodeproj'
 import 'Sonarfile'
@@ -32,7 +35,7 @@ xcodebuild_formatter = FastlaneCore::Globals.verbose? ? '' : nil
 # These lanes do not build anything, so they can run on Linux.
 lanes_without_xcode = [
   :sonar_upload, :allure_launch, :allure_upload, :copyright, :merge_main, :release, :merge_release, :publish_release,
-  :lint_pr, :rubocop, :run_swift_format, :validate_public_interface, :required_checks
+  :lint_pr, :rubocop, :run_swift_format, :validate_public_interface, :required_checks, :sbom, :attach_sbom
 ]
 
 before_all do |lane|
@@ -124,6 +127,93 @@ lane :publish_release do |options|
     sdk_names: sdk_names,
     github_repo: github_repo
   )
+end
+
+desc 'Writes a CycloneDX SBOM of what the SDK ships: the Swift packages its library products depend on, and the vendored libraries'
+lane :sbom do |options|
+  version = options[:version] || UI.user_error!('You need to pass the version')
+  output = File.expand_path(options[:output] || "../#{github_repo.split('/').last}-#{version}.cdx.json")
+  swift_json = lambda do |command|
+    stdout, stderr, status = Open3.capture3(command)
+    UI.user_error!("#{command} failed:\n#{stderr}") unless status.success?
+    JSON.parse(stdout)
+  end
+  purl = lambda do |url, ref_version|
+    "pkg:swift/#{url.sub(%r{\Ahttps?://}, '').sub(/\.git\z/, '')}@#{ref_version}"
+  end
+
+  manifest, tree = Dir.chdir('..') do
+    [swift_json.call('swift package dump-package'), swift_json.call('swift package show-dependencies --format json')]
+  end
+
+  # The packages that the targets of the library products use, directly or through other targets.
+  targets = manifest['targets'].to_h { |target| [target['name'], target] }
+  pending = manifest['products'].select { |product| product['type'].key?('library') }.flat_map { |product| product['targets'] }
+  seen = []
+  used_packages = []
+  until pending.empty?
+    name = pending.shift
+    next if seen.include?(name) || !targets[name]
+
+    seen << name
+    targets[name]['dependencies'].each do |dependency|
+      if dependency['product']
+        used_packages << dependency['product'][1].downcase
+      else
+        pending << (dependency['byName'] || dependency['target']).first
+      end
+    end
+  end
+
+  components = {}
+  graph = {}
+  collect = lambda do |package|
+    ref = purl.call(package['url'], package['version'])
+    unless components.key?(ref)
+      components[ref] = {
+        'type' => 'library', 'bom-ref' => ref, 'name' => package['identity'], 'version' => package['version'], 'purl' => ref,
+        'externalReferences' => [{ 'type' => 'vcs', 'url' => package['url'] }]
+      }
+      graph[ref] = package['dependencies'].map { |child| collect.call(child) }
+    end
+    ref
+  end
+  direct = tree['dependencies'].select { |package| used_packages.include?(package['identity'].downcase) }.map { |package| collect.call(package) }
+
+  # Copied into the repository, so they ship as part of the SDK's own code.
+  vendored = JSON.parse(File.read(File.expand_path('../Scripts/vendored-dependencies.json', __dir__))).map do |library, info|
+    ref = "#{info['purl']}@#{info['version']}"
+    components[ref] = {
+      'type' => 'library', 'bom-ref' => ref, 'name' => library, 'version' => info['version'], 'purl' => ref,
+      'properties' => [{ 'name' => 'getstream:vendored', 'value' => 'true' }]
+    }
+    graph[ref] = []
+    ref
+  end
+
+  root = purl.call("https://github.com/#{github_repo}", version)
+  bom = {
+    'bomFormat' => 'CycloneDX',
+    'specVersion' => '1.6',
+    'serialNumber' => "urn:uuid:#{SecureRandom.uuid}",
+    'version' => 1,
+    'metadata' => {
+      'timestamp' => Time.now.utc.iso8601,
+      'component' => { 'type' => 'library', 'bom-ref' => root, 'name' => github_repo.split('/').last, 'version' => version, 'purl' => root }
+    },
+    'components' => components.values,
+    'dependencies' => [{ 'ref' => root, 'dependsOn' => direct + vendored }] + graph.map { |ref, children| { 'ref' => ref, 'dependsOn' => children } }
+  }
+  File.write(output, "#{JSON.pretty_generate(bom)}\n")
+  UI.success("SBOM with #{components.size} components: #{output}")
+  output
+end
+
+desc 'Attaches the CycloneDX SBOM to the GitHub release of the given version'
+lane :attach_sbom do |options|
+  version = options[:version] || UI.user_error!('You need to pass the version')
+  path = sbom(version: version)
+  sh("gh release upload #{version.shellescape} #{path.shellescape} --repo #{github_repo.shellescape} --clobber")
 end
 
 lane :get_sdk_version_from_environment do
