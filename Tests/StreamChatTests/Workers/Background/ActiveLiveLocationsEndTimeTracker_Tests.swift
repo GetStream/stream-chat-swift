@@ -258,7 +258,8 @@ final class ActiveLiveLocationsEndTimeTracker_Tests: XCTestCase {
         tracker = ActiveLiveLocationsEndTimeTracker(database: database, apiClient: apiClient)
         // The start queues the write that schedules the work item.
         database.writableContext.performAndWait {}
-        let hasWorkItem = database.writableContext.performAndWait { tracker.workItems[messageId] != nil }
+        var hasWorkItem = false
+        database.writableContext.performAndWait { hasWorkItem = tracker.workItems[messageId] != nil }
 
         XCTAssertTrue(hasWorkItem)
     }
