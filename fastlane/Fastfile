@@ -122,7 +122,8 @@ lane :publish_release do |options|
     skip_git_status_check: false,
     version: release_version,
     sdk_names: sdk_names,
-    github_repo: github_repo
+    github_repo: github_repo,
+    sbom: true
   )
 end
 
