@@ -659,6 +659,51 @@ final class APIClient_Tests: XCTestCase {
         XCTAssertEqual(queuedRequestCount, 0)
     }
 
+    func test_flushRequestsQueue_queuesFlushedRequestOffline() throws {
+        var offlineRequestQueued = false
+        createClient(queueOfflineRequest: { _ in
+            offlineRequestQueued = true
+        })
+        apiClient.enterRecoveryMode()
+
+        let result: Result<TestUser, Error> = try waitFor { completion in
+            apiClient.request(endpoint: Endpoint<TestUser>.mock(), completion: completion)
+            apiClient.flushRequestsQueue()
+            apiClient.exitRecoveryMode()
+        }
+
+        XCTAssertEqual((result.error as? URLError)?.code, .cancelled)
+        XCTAssertTrue(offlineRequestQueued)
+    }
+
+    func test_flushRequestsQueue_cancelsOtherOperations() {
+        apiClient.enterRecoveryMode()
+        let operation = BlockOperation {}
+        apiClient.operationQueue.addOperation(operation)
+
+        apiClient.flushRequestsQueue()
+        apiClient.exitRecoveryMode()
+
+        XCTAssertTrue(operation.isCancelled)
+    }
+
+    func test_cancelledRequest_whenNotFlushed_isNotQueuedOffline() throws {
+        var offlineRequestQueued = false
+        createClient(queueOfflineRequest: { _ in
+            offlineRequestQueued = true
+        })
+        apiClient.enterRecoveryMode()
+
+        let result: Result<TestUser, Error> = try waitFor { completion in
+            apiClient.request(endpoint: Endpoint<TestUser>.mock(), completion: completion)
+            apiClient.operationQueue.cancelAllOperations()
+            apiClient.exitRecoveryMode()
+        }
+
+        XCTAssertEqual((result.error as? URLError)?.code, .cancelled)
+        XCTAssertFalse(offlineRequestQueued)
+    }
+
     // MARK: - Recovery mode
 
     func test_whenInRecoveryModeRegularRequestsShouldNotGoThrough() {

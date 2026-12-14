@@ -28,7 +28,7 @@ class APIClient: @unchecked Sendable {
     let cdnStorage: CDNStorage
 
     /// Queue in charge of handling incoming requests
-    private let operationQueue: OperationQueue = {
+    let operationQueue: OperationQueue = {
         let operationQueue = OperationQueue()
         operationQueue.name = "com.stream.api-client"
         return operationQueue
@@ -137,8 +137,10 @@ class APIClient: @unchecked Sendable {
         isRecoveryOperation: Bool,
         completion: @escaping @Sendable (Result<Response, Error>) -> Void
     ) -> AsyncOperation {
-        AsyncOperation(maxRetries: maximumRequestRetries, onCancelled: { [weak self] in
-            self?.queueOfflineRequest?(endpoint.withDataResponse)
+        AsyncOperation(maxRetries: maximumRequestRetries, onCancelled: { [weak self] operation in
+            if operation.isFlushed {
+                self?.queueOfflineRequest?(endpoint.withDataResponse)
+            }
             completion(.failure(URLError(.cancelled)))
         }) { [weak self] operation, done in
             guard let self = self else {
@@ -311,7 +313,7 @@ class APIClient: @unchecked Sendable {
         progress: (@Sendable (Double) -> Void)?,
         completion: @escaping @Sendable (Error?) -> Void
     ) {
-        let downloadOperation = AsyncOperation(maxRetries: maximumRequestRetries, onCancelled: {
+        let downloadOperation = AsyncOperation(maxRetries: maximumRequestRetries, onCancelled: { _ in
             completion(URLError(.cancelled))
         }) { [weak self] operation, done in
             self?.attachmentDownloader.download(request, to: localURL, progress: progress) { [weak self] error in
@@ -337,7 +339,7 @@ class APIClient: @unchecked Sendable {
         progress: (@Sendable (Double) -> Void)?,
         completion: @escaping @Sendable (Result<UploadedAttachment, Error>) -> Void
     ) {
-        let uploadOperation = AsyncOperation(maxRetries: maximumRequestRetries, onCancelled: {
+        let uploadOperation = AsyncOperation(maxRetries: maximumRequestRetries, onCancelled: { _ in
             completion(.failure(URLError(.cancelled)))
         }) { [weak self] operation, done in
             self?.cdnStorage.uploadAttachment(attachment, options: .init(progress: progress)) { [weak self] result in
@@ -366,7 +368,10 @@ class APIClient: @unchecked Sendable {
     }
 
     func flushRequestsQueue() {
-        operationQueue.cancelAllOperations()
+        for operation in operationQueue.operations {
+            (operation as? AsyncOperation)?.isFlushed = true
+            operation.cancel()
+        }
     }
 
     func enterRecoveryMode() {
