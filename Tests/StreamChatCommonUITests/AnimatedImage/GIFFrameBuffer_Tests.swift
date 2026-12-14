@@ -20,7 +20,7 @@ final class GIFFrameBuffer_Tests: XCTestCase {
 
     func test_updatePlaybackIndex_overThePerGIFOrSharedBudget_cachesOnlyAMovingWindow() {
         let source = makeSource()
-        let overGIFBudget = makeBuffer(source: source, byteBudget: 1)
+        let overGIFBudget = makeBuffer(source: source, perGIFByteBudget: 1)
         let overSharedBudget = makeBuffer(source: makeSource(), sharedByteBudget: 1)
 
         overGIFBudget.updatePlaybackIndex(0)
@@ -73,7 +73,7 @@ final class GIFFrameBuffer_Tests: XCTestCase {
         let reservedBytes = AllocatedUnfairLock(0)
         var cachingEveryFrame: GIFFrameBuffer? = makeBuffer(source: makeSource(), sharedReservedBytes: reservedBytes)
         let source = makeSource()
-        var cachingTheWindow: GIFFrameBuffer? = makeBuffer(source: source, byteBudget: 0)
+        var cachingTheWindow: GIFFrameBuffer? = makeBuffer(source: source, perGIFByteBudget: 0)
         cachingTheWindow?.updatePlaybackIndex(0)
         XCTAssertTrue(cachingTheWindow.map { waitForFrames($0, at: [0, 1, 2, 3]) } ?? false)
         XCTAssertNotNil(cachingEveryFrame)
@@ -91,13 +91,13 @@ final class GIFFrameBuffer_Tests: XCTestCase {
 
     private func makeBuffer(
         source: GIFFrameSource,
-        byteBudget: Int = GIFFrameBuffer.defaultByteBudget,
+        perGIFByteBudget: Int = GIFFrameBuffer.perGIFByteBudget,
         sharedByteBudget: Int = 1024 * 1024,
         sharedReservedBytes: AllocatedUnfairLock<Int> = AllocatedUnfairLock(0)
     ) -> GIFFrameBuffer {
         GIFFrameBuffer(
             source: source,
-            byteBudget: byteBudget,
+            perGIFByteBudget: perGIFByteBudget,
             sharedByteBudget: sharedByteBudget,
             sharedReservedBytes: sharedReservedBytes
         )

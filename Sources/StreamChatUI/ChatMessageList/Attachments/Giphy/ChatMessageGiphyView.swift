@@ -100,7 +100,7 @@ open class ChatMessageGiphyView: _View, ComponentsProvider {
         imageView.image = nil
     }
 
-    // Ignores the query, so a re-signed CDN URL keeps the loaded GIF.
+    /// Ignores the query, so a re-signed CDN URL keeps the loaded GIF.
     private static func isSameImage(_ lhs: URL?, _ rhs: URL?) -> Bool {
         withoutQuery(lhs) == withoutQuery(rhs)
     }

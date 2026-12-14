@@ -118,14 +118,16 @@ open class StreamAnimatedImageView: UIImageView {
 
     private var targetPixelSize: CGSize? {
         let scale = window?.screen.scale ?? traitCollection.displayScale
-        guard scale > 0, bounds.width > 0, bounds.height > 0 else { return nil }
+        guard scale > 0 else { return nil }
+        guard bounds.width > 0 else { return nil }
+        guard bounds.height > 0 else { return nil }
         return CGSize(width: bounds.width * scale, height: bounds.height * scale)
     }
 
     private func updateTargetPixelSizeIfNeeded() {
-        guard animatedImageData != nil,
-              let targetPixelSize,
-              targetPixelSize != lastTargetPixelSize else { return }
+        guard animatedImageData != nil else { return }
+        guard let targetPixelSize else { return }
+        guard targetPixelSize != lastTargetPixelSize else { return }
         lastTargetPixelSize = targetPixelSize
         engine.updateTargetPixelSize(targetPixelSize)
     }
@@ -168,11 +170,11 @@ open class StreamAnimatedImageView: UIImageView {
     }
 
     private func playIfPossible() {
-        guard isPlaybackEnabled,
-              !engine.isPlaying,
-              animatedImageData != nil,
-              window != nil,
-              !isApplicationInBackground else { return }
+        guard isPlaybackEnabled else { return }
+        guard !engine.isPlaying else { return }
+        guard animatedImageData != nil else { return }
+        guard window != nil else { return }
+        guard !isApplicationInBackground else { return }
         engine.play()
     }
 

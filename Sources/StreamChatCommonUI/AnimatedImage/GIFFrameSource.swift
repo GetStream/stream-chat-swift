@@ -7,10 +7,12 @@ import StreamChat
 import UIKit
 import UniformTypeIdentifiers
 
-// The metadata is parsed once at init and immutable afterwards. Every buffer over a source
-// decodes on its serial `decodeQueue`, so a cancelled buffer's last decode never overlaps the
-// next buffer's. The image source holds ImageIO's canvas at the GIF's full size, so it can be
-// discarded, and the next decode creates it again from the data.
+/// Parses a GIF and decodes its frames.
+///
+/// The metadata is parsed once at init and immutable afterwards. Every buffer over a source
+/// decodes on its serial `decodeQueue`, so a cancelled buffer's last decode never overlaps the
+/// next buffer's. The image source holds ImageIO's canvas at the GIF's full size, so it can be
+/// discarded, and the next decode creates it again from the data.
 final class GIFFrameSource: @unchecked Sendable {
     let decodeQueue = DispatchQueue(label: "io.getstream.StreamChatCommonUI.GIFFrameSource", qos: .userInitiated)
     let frameCount: Int
@@ -20,7 +22,8 @@ final class GIFFrameSource: @unchecked Sendable {
     let decodedPixelSize: CGSize
 
     private static let defaultDelay: TimeInterval = 0.1
-    // Browsers treat delays at or below this as "as fast as possible" and replace them.
+    /// Delays at or below this become `defaultDelay`, as browsers treat them as "as fast as
+    /// possible".
     private static let minimumDelay: TimeInterval = 0.01
     private static let maximumPixelSize = 4096
 
@@ -29,9 +32,9 @@ final class GIFFrameSource: @unchecked Sendable {
     private let maxPixelSize: Int
 
     init?(data: Data, targetPixelSize: CGSize?) {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              Self.isGIF(source),
-              let pixelSize = Self.pixelSize(of: source) else { return nil }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        guard Self.isGIF(source) else { return nil }
+        guard let pixelSize = Self.pixelSize(of: source) else { return nil }
         let frameCount = CGImageSourceGetCount(source)
         guard frameCount > 0 else { return nil }
 
@@ -59,13 +62,8 @@ final class GIFFrameSource: @unchecked Sendable {
     }
 
     func decodeFrame(at index: Int) -> UIImage? {
-        guard index >= 0, index < frameCount,
-              let source = imageSource.withLock({ source in
-                  if source == nil {
-                      source = CGImageSourceCreateWithData(data as CFData, nil)
-                  }
-                  return source
-              }) else { return nil }
+        guard (0..<frameCount).contains(index) else { return nil }
+        guard let source = makeImageSourceIfNeeded() else { return nil }
         // A thumbnail, even at the native size, is a bitmap of its own, while an image at index
         // stays tied to the source's decoder.
         let options: [CFString: Any] = [
@@ -79,6 +77,15 @@ final class GIFFrameSource: @unchecked Sendable {
     }
 
     // MARK: - Private
+
+    private func makeImageSourceIfNeeded() -> CGImageSource? {
+        imageSource.withLock { source in
+            if source == nil {
+                source = CGImageSourceCreateWithData(data as CFData, nil)
+            }
+            return source
+        }
+    }
 
     private static func isGIF(_ source: CGImageSource) -> Bool {
         guard let uti = CGImageSourceGetType(source) as String? else { return false }
@@ -94,27 +101,27 @@ final class GIFFrameSource: @unchecked Sendable {
         let gifProperties = properties?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
         let unclamped = (gifProperties?[kCGImagePropertyGIFUnclampedDelayTime] as? NSNumber)?.doubleValue
         let clamped = (gifProperties?[kCGImagePropertyGIFDelayTime] as? NSNumber)?.doubleValue
-        guard let delay = unclamped ?? clamped, delay > minimumDelay else { return defaultDelay }
+        guard let delay = unclamped ?? clamped else { return defaultDelay }
+        guard delay > minimumDelay else { return defaultDelay }
         return delay
     }
 
     private static func pixelSize(of source: CGImageSource) -> CGSize? {
-        guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
-              let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue,
-              width > 0, height > 0 else {
-            return nil
-        }
+        guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else { return nil }
+        guard let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue else { return nil }
+        guard let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue else { return nil }
+        guard width > 0 else { return nil }
+        guard height > 0 else { return nil }
         return CGSize(width: width, height: height)
     }
 
-    // The longest side the decoded frames may have. With a target, the frames cover it, as with
-    // aspect fill, without upscaling.
+    /// The longest side the decoded frames may have. With a target, the frames cover it, as with
+    /// aspect fill, without upscaling.
     private static func maxPixelSize(pixelSize: CGSize, targetPixelSize: CGSize?) -> Int {
         let nativeLongestSide = max(pixelSize.width, pixelSize.height)
-        guard let targetPixelSize, targetPixelSize != .zero else {
-            return min(Int(nativeLongestSide.rounded()), maximumPixelSize)
-        }
+        let nativeMaxPixelSize = min(Int(nativeLongestSide.rounded()), maximumPixelSize)
+        guard let targetPixelSize else { return nativeMaxPixelSize }
+        guard targetPixelSize != .zero else { return nativeMaxPixelSize }
         let fillScale = min(1, max(targetPixelSize.width / pixelSize.width, targetPixelSize.height / pixelSize.height))
         let longestSide = min(nativeLongestSide * fillScale, CGFloat(maximumPixelSize))
         return max(1, Int(longestSide.rounded()))
