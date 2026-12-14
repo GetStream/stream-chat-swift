@@ -1,0 +1,364 @@
+{
+  "messages": {
+    "results": [
+      {
+        "message": {
+          "id": "13b37cd3-784e-44e3-9c3e-20c06c009ee5",
+          "text": "@Han Solo",
+          "type": "regular",
+          "user": {
+            "id": "luke_skywalker",
+            "language": "en",
+            "role": "user",
+            "teams": [],
+            "created_at": "2022-02-03T15:47:10.148169Z",
+            "updated_at": "2026-12-07T07:45:47.900288Z",
+            "banned": false,
+            "online": false,
+            "custom": {}
+          },
+          "attachments": [],
+          "latest_reactions": [],
+          "own_reactions": [],
+          "reaction_counts": {},
+          "reaction_scores": {},
+          "reply_count": 0,
+          "deleted_reply_count": 0,
+          "cid": "messaging:docs-cookbook-party-78e1e574bfc847f18d49a1c458028c32",
+          "created_at": "2026-09-11T13:56:57.634534Z",
+          "updated_at": "2026-09-11T13:56:57.634534Z",
+          "shadowed": false,
+          "mentioned_users": [
+            {
+              "id": "han_solo",
+              "language": "fr",
+              "role": "user",
+              "teams": [],
+              "created_at": "2022-02-03T16:11:26.478542Z",
+              "updated_at": "2026-11-12T11:45:54.96612Z",
+              "banned": false,
+              "online": true,
+              "custom": {}
+            }
+          ],
+          "mentioned_channel": false,
+          "mentioned_here": false,
+          "silent": false,
+          "pinned": false,
+          "restricted_visibility": [],
+          "channel": {
+            "id": "docs-cookbook-party-78e1e574bfc847f18d49a1c458028c32",
+            "type": "messaging",
+            "cid": "messaging:docs-cookbook-party-78e1e574bfc847f18d49a1c458028c32",
+            "created_at": "2026-03-13T21:54:51.328011Z",
+            "updated_at": "2026-09-14T14:34:11.652416Z",
+            "frozen": false,
+            "disabled": false,
+            "members": [
+              {
+                "user": {
+                  "id": "anakin_skywalker",
+                  "name": "Anakin Skywalker",
+                  "language": "zh",
+                  "role": "user",
+                  "teams": [],
+                  "created_at": "2022-02-03T16:13:12.2559Z",
+                  "updated_at": "2026-09-25T12:03:48.741735Z",
+                  "banned": false,
+                  "online": false,
+                  "custom": {}
+                },
+                "created_at": "2026-03-13T21:54:51.336208Z",
+                "updated_at": "2026-03-13T21:54:51.336208Z",
+                "banned": false,
+                "shadow_banned": false,
+                "channel_role": "channel_member",
+                "notifications_muted": false,
+                "custom": {}
+              },
+              {
+                "user": {
+                  "id": "chewbacca",
+                  "language": "en",
+                  "role": "user",
+                  "teams": [],
+                  "created_at": "2022-02-03T16:12:02.651785Z",
+                  "updated_at": "2026-11-16T09:05:17.633536Z",
+                  "banned": false,
+                  "online": false,
+                  "custom": {}
+                },
+                "created_at": "2026-03-13T21:54:51.336208Z",
+                "updated_at": "2026-03-13T21:54:51.336208Z",
+                "banned": false,
+                "shadow_banned": false,
+                "channel_role": "channel_member",
+                "notifications_muted": false,
+                "custom": {}
+              },
+              {
+                "user": {
+                  "id": "han_solo",
+                  "language": "fr",
+                  "role": "user",
+                  "teams": [],
+                  "created_at": "2022-02-03T16:11:26.478542Z",
+                  "updated_at": "2026-11-12T11:45:54.96612Z",
+                  "banned": false,
+                  "online": true,
+                  "custom": {}
+                },
+                "created_at": "2026-03-13T21:54:51.336208Z",
+                "updated_at": "2026-03-13T21:54:51.336208Z",
+                "banned": false,
+                "shadow_banned": false,
+                "channel_role": "channel_member",
+                "notifications_muted": false,
+                "custom": {}
+              },
+              {
+                "user": {
+                  "id": "leia_organa",
+                  "language": "en",
+                  "role": "user",
+                  "teams": [],
+                  "created_at": "2022-02-03T15:47:32.25414Z",
+                  "updated_at": "2026-12-07T07:49:18.094845Z",
+                  "banned": false,
+                  "online": true,
+                  "custom": {}
+                },
+                "created_at": "2026-03-13T21:54:51.336208Z",
+                "updated_at": "2026-09-10T01:18:46.896074Z",
+                "banned": false,
+                "shadow_banned": false,
+                "channel_role": "channel_member",
+                "notifications_muted": false,
+                "custom": {}
+              }
+            ],
+            "member_count": 8,
+            "config": {
+              "created_at": "2022-04-13T08:56:37.837805Z",
+              "updated_at": "2026-12-09T22:44:04.893062Z",
+              "typing_events": true,
+              "read_events": true,
+              "connect_events": true,
+              "search": true,
+              "reactions": true,
+              "replies": true,
+              "quotes": true,
+              "mutes": true,
+              "url_enrichment": true,
+              "message_retention": "infinite",
+              "max_message_length": 5000
+            },
+            "custom": {
+              "name": "Birthday party"
+            }
+          },
+          "custom": {}
+        }
+      },
+      {
+        "message": {
+          "id": "7fd526f0-bfcf-4f74-aa96-42a69d250c88",
+          "text": "Ahaha @Han Solo @channel @IOS",
+          "type": "regular",
+          "user": {
+            "id": "luke_skywalker",
+            "language": "en",
+            "role": "user",
+            "teams": [],
+            "created_at": "2022-02-03T15:47:10.148169Z",
+            "updated_at": "2026-12-07T07:45:47.900288Z",
+            "banned": false,
+            "online": false,
+            "custom": {}
+          },
+          "attachments": [],
+          "latest_reactions": [],
+          "own_reactions": [],
+          "reaction_counts": {},
+          "reaction_scores": {},
+          "reply_count": 0,
+          "deleted_reply_count": 0,
+          "cid": "messaging:docs-cookbook-party-b2722cb0e6cb4db49110fb237f9db3a5",
+          "created_at": "2026-06-22T16:03:13.865463Z",
+          "updated_at": "2026-06-26T11:06:02.062722Z",
+          "shadowed": false,
+          "mentioned_users": [],
+          "mentioned_channel": true,
+          "mentioned_here": false,
+          "silent": false,
+          "pinned": false,
+          "restricted_visibility": [],
+          "custom": {}
+        }
+      }
+    ],
+    "results_warning": {
+      "warning_description": "Channel filters matched more than 500 channels. Limited search to 500 accessible channels",
+      "warning_code": 1,
+      "channel_search_count": 500
+    },
+    "next": "eyJ2IjoxLCJlIjoibWVzc2FnZXMiLCJxIjoiYzEwNjg4YTI4NTEyZTE1NSIsInQiOiJXM3NpYm1GdFpTSTZJbU55WldGMFpXUmZZWFFpTENKMllXeDFaU0k2SWpJd01qWXRNRFV0TURGVU1UUTZNRGs2TkRNdU1UUTNPREk1V2lJc0ltUnBjbVZqZEdsdmJpSTZMVEY5TEhzaWJtRnRaU0k2SW1sa0lpd2lkbUZzZFdVaU9pSXlaVFE1WlRBMk1TMHdOV0V6TFRRMlpqVXRPRGs0TWkwMk5ESXpaRFZsT1dJM09HTWlMQ0prYVhKbFkzUnBiMjRpT2kweGZWMD0ifQ"
+  },
+  "users": {
+    "error": {
+      "code": "backend_timeout",
+      "message": "users search timed out"
+    }
+  },
+  "channels": {
+    "channels": [
+      {
+        "channel": {
+          "id": "qa4-played-group",
+          "type": "messaging",
+          "cid": "messaging:qa4-played-group",
+          "created_at": "2026-12-10T11:43:12.584852Z",
+          "updated_at": "2026-12-10T11:43:12.99731Z",
+          "frozen": false,
+          "disabled": false,
+          "member_count": 3,
+          "config": {
+            "created_at": "2022-04-13T08:56:37.837805Z",
+            "updated_at": "2026-12-09T22:44:04.893062Z",
+            "typing_events": true,
+            "read_events": true,
+            "connect_events": true,
+            "search": true,
+            "reactions": true,
+            "replies": true,
+            "quotes": true,
+            "mutes": true,
+            "url_enrichment": true,
+            "message_retention": "infinite",
+            "max_message_length": 5000
+          },
+          "custom": {
+            "name": "QA4 Played Group"
+          }
+        },
+        "messages": [],
+        "pinned_messages": [],
+        "members": [
+          {
+            "user": {
+              "id": "han_solo",
+              "language": "fr",
+              "role": "user",
+              "teams": [],
+              "created_at": "2022-02-03T16:11:26.478542Z",
+              "updated_at": "2026-11-12T11:45:54.96612Z",
+              "banned": false,
+              "online": true,
+              "custom": {}
+            },
+            "created_at": "2026-12-10T11:43:12.588618Z",
+            "updated_at": "2026-12-10T11:43:12.588618Z",
+            "banned": false,
+            "shadow_banned": false,
+            "channel_role": "channel_member",
+            "notifications_muted": false,
+            "custom": {}
+          },
+          {
+            "user": {
+              "id": "leia_organa",
+              "language": "en",
+              "role": "user",
+              "teams": [],
+              "created_at": "2022-02-03T15:47:32.25414Z",
+              "updated_at": "2026-12-07T07:49:18.094845Z",
+              "banned": false,
+              "online": true,
+              "custom": {}
+            },
+            "created_at": "2026-12-10T11:43:12.588618Z",
+            "updated_at": "2026-12-10T11:43:12.588618Z",
+            "banned": false,
+            "shadow_banned": false,
+            "channel_role": "channel_member",
+            "notifications_muted": false,
+            "custom": {}
+          },
+          {
+            "user": {
+              "id": "luke_skywalker",
+              "language": "en",
+              "role": "user",
+              "teams": [],
+              "created_at": "2022-02-03T15:47:10.148169Z",
+              "updated_at": "2026-12-07T07:45:47.900288Z",
+              "banned": false,
+              "online": false,
+              "custom": {}
+            },
+            "created_at": "2026-12-10T11:43:12.588618Z",
+            "updated_at": "2026-12-10T11:43:12.588618Z",
+            "banned": false,
+            "shadow_banned": false,
+            "channel_role": "channel_member",
+            "notifications_muted": false,
+            "custom": {}
+          }
+        ],
+        "membership": {
+          "user": {
+            "id": "luke_skywalker",
+            "language": "en",
+            "role": "user",
+            "teams": [],
+            "created_at": "2022-02-03T15:47:10.148169Z",
+            "updated_at": "2026-12-07T07:45:47.900288Z",
+            "banned": false,
+            "online": false,
+            "custom": {}
+          },
+          "created_at": "2026-12-10T11:43:12.588618Z",
+          "updated_at": "2026-12-10T11:43:12.588618Z",
+          "banned": false,
+          "shadow_banned": false,
+          "channel_role": "channel_member",
+          "notifications_muted": false,
+          "custom": {}
+        },
+        "threads": []
+      },
+      {
+        "channel": {
+          "id": "qa3-played-group",
+          "type": "messaging",
+          "cid": "messaging:qa3-played-group",
+          "created_at": "2026-12-09T23:02:55.10472Z",
+          "updated_at": "2026-12-09T23:02:55.10472Z",
+          "frozen": false,
+          "disabled": false,
+          "config": {
+            "created_at": "2022-04-13T08:56:37.837805Z",
+            "updated_at": "2026-12-09T22:44:04.893062Z",
+            "typing_events": true,
+            "read_events": true,
+            "connect_events": true,
+            "search": true,
+            "reactions": true,
+            "replies": true,
+            "quotes": true,
+            "mutes": true,
+            "url_enrichment": true,
+            "message_retention": "infinite",
+            "max_message_length": 5000
+          },
+          "custom": {}
+        },
+        "messages": [],
+        "pinned_messages": [],
+        "members": [],
+        "threads": []
+      }
+    ],
+    "next": "eyJ2IjoxLCJlIjoiY2hhbm5lbHMiLCJxIjoiYzEwNjg4YTI4NTEyZTE1NSIsInQiOiIzIn0"
+  }
+}
