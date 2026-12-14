@@ -22,6 +22,7 @@ import StreamChat
 /// returns name of the members in alphabetic order with how many members left: `Leia, Luke and 5 others`
 ///  - If channel is direct message, has no name and no members, this returns `nil`
 ///  - If channel is direct message, has no name and only one member, shows the one member name
+///  - If channel is not direct message, has no name and has exactly 2 members, returns the name of the other member
 ///
 /// - Parameters:
 ///   - maxMemberNames: Maximum number of visible members in Channel defaults to `2`
@@ -36,6 +37,7 @@ public func DefaultChatChannelNamer(
         defaultChannelName(
             name: channel.name,
             isDirectMessageChannel: channel.isDirectMessageChannel,
+            memberCount: channel.memberCount,
             members: channel.lastActiveMembers,
             currentUserId: currentUserId,
             maxMemberNames: maxMemberNames,
@@ -47,6 +49,7 @@ public func DefaultChatChannelNamer(
 func defaultChannelName(
     name: String?,
     isDirectMessageChannel: Bool,
+    memberCount: Int,
     members: [ChatChannelMember],
     currentUserId: UserId?,
     maxMemberNames: Int = 2,
@@ -86,6 +89,9 @@ func defaultChannelName(
             }
         }
         return channelName
+    } else if memberCount == 2, let otherMember = members.first(where: { $0.id != currentUserId }) {
+        // A channel between two people is often created with an explicit id and no name, so it is named like a DM.
+        return nameOrId(otherMember.name, otherMember.id)
     } else {
         // We don't have a valid name assigned, and this is not a DM channel
         // makes sense to return `nil` because `channelId` could be confusing for our users.

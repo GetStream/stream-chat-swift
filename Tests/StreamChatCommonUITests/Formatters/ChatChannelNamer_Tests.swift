@@ -146,6 +146,55 @@ final class ChatChannelNamer_Tests: XCTestCase {
         XCTAssertEqual(nameForChannel, nil)
     }
 
+    func test_defaultChannelNamer_whenChannelHasNoName_AndNotDM_andExactly2Members_showsOtherMemberName() {
+        let currentUser: ChatChannelMember = .mock(id: .unique, name: "Luke Skywalker")
+        let channel = ChatChannel.mock(
+            cid: ChannelId(type: .messaging, id: .unique),
+            name: nil,
+            lastActiveMembers: [currentUser, defaultMembers[0]],
+            memberCount: 2
+        )
+
+        XCTAssertEqual(DefaultChatChannelNamer()(channel, currentUser.id), "Darth Vader")
+    }
+
+    func test_defaultChannelNamer_whenChannelHasNoName_AndNotDM_andExactly2Members_whenOtherMemberHasNoName_showsOtherMemberId() {
+        let currentUser: ChatChannelMember = .mock(id: .unique, name: "Luke Skywalker")
+        let otherMember: ChatChannelMember = .mock(id: "darth-vader", name: nil)
+        let channel = ChatChannel.mock(
+            cid: ChannelId(type: .messaging, id: .unique),
+            name: "",
+            lastActiveMembers: [currentUser, otherMember],
+            memberCount: 2
+        )
+
+        XCTAssertEqual(DefaultChatChannelNamer()(channel, currentUser.id), "darth-vader")
+    }
+
+    func test_defaultChannelNamer_whenChannelHasNoName_AndNotDM_andExactly2Members_whenOtherMemberIsNotLoaded_returnsNil() {
+        let currentUser: ChatChannelMember = .mock(id: .unique, name: "Luke Skywalker")
+        let channel = ChatChannel.mock(
+            cid: ChannelId(type: .messaging, id: .unique),
+            name: nil,
+            lastActiveMembers: [currentUser],
+            memberCount: 2
+        )
+
+        XCTAssertNil(DefaultChatChannelNamer()(channel, currentUser.id))
+    }
+
+    func test_defaultChannelNamer_whenChannelHasNoName_AndNotDM_andMoreThan2Members_returnsNil() {
+        let currentUser: ChatChannelMember = .mock(id: .unique, name: "Luke Skywalker")
+        let channel = ChatChannel.mock(
+            cid: ChannelId(type: .messaging, id: .unique),
+            name: nil,
+            lastActiveMembers: [currentUser] + defaultMembers,
+            memberCount: 4
+        )
+
+        XCTAssertNil(DefaultChatChannelNamer()(channel, currentUser.id))
+    }
+
     func test_defaultChannelNamer_withModifiedParameters_customSeparator() {
         // Create channel ID, channel and currentUserId
 
@@ -229,6 +278,16 @@ final class ChatChannelNamer_Tests: XCTestCase {
         let channel = ScheduledMessage.mock(channelMembers: defaultMembers).channel
 
         XCTAssertNil(DefaultChannelNameFormatter().format(channel: channel, forCurrentUserId: .unique))
+    }
+
+    @MainActor func test_defaultChannelNameFormatter_scheduledMessageChannel_whenChannelHasNoName_andNotDM_andExactly2Members_showsOtherMemberName() {
+        let currentUser: ChatChannelMember = .mock(id: .unique, name: "Luke Skywalker")
+        let channel = ScheduledMessage.mock(
+            channelMemberCount: 2,
+            channelMembers: [currentUser, defaultMembers[0]]
+        ).channel
+
+        XCTAssertEqual(DefaultChannelNameFormatter().format(channel: channel, forCurrentUserId: currentUser.id), "Darth Vader")
     }
 
     @MainActor func test_customChannelNameFormatter_scheduledMessageChannel_usesDefaultName() {
