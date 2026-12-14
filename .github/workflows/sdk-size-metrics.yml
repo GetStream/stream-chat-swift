@@ -31,7 +31,7 @@ permissions:
 jobs:
   guard:
     name: Guard
-    runs-on: { group: github-public-amd64 }
+    runs-on: { group: stream-public-amd64, labels: public-amd64-2core }
     permissions:
       actions: write # to cancel skip-ci runs
       checks: read # to skip checks already verified
