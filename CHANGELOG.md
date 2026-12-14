@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Fix scheduled messages going out of sync with the server [#4426](https://github.com/GetStream/stream-chat-swift/pull/4426)
 - Fix a scheduled message sent now moving to the top of the list before it is sent [#4465](https://github.com/GetStream/stream-chat-swift/pull/4465)
 - Fix app hang at launch with a large local message cache [#4457](https://github.com/GetStream/stream-chat-swift/pull/4457)
+- Fix messages staying in sending state until app restart after a disconnect [#4474](https://github.com/GetStream/stream-chat-swift/pull/4474)
 ### 🔄 Changed
 - `ScheduledMessageFailure.isRetryable` is false when the server is unavailable or rate limits the request [#4464](https://github.com/GetStream/stream-chat-swift/pull/4464)
 - Delete a scheduled message right away, also offline. The completion no longer waits for the server [#4465](https://github.com/GetStream/stream-chat-swift/pull/4465)
@@ -28,8 +29,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Add `ChannelNameFormatter.format(channel:forCurrentUserId:)` for a `ScheduledMessageChannel` [#4464](https://github.com/GetStream/stream-chat-swift/pull/4464)
 - Add the scheduled message icons to `Appearance.Images`, and `accentPrimarySubtle` and `backgroundUtilityErrorSubtle` to `Appearance.ColorPalette` [#4464](https://github.com/GetStream/stream-chat-swift/pull/4464)
 - Add `ColorPalette.chatTextRead` [#4456](https://github.com/GetStream/stream-chat-swift/pull/4456)
+- Add `StreamAnimatedImageView` and `StreamAnimatedImage` for playing GIFs [#4475](https://github.com/GetStream/stream-chat-swift/pull/4475)
 ### 🐞 Fixed
 - Show member names as the title of group channels without a name [#4483](https://github.com/GetStream/stream-chat-swift/pull/4483)
+
+## StreamChatUI
+### 🐞 Fixed
+- Fix a reused giphy cell showing the previous message's GIF [#4475](https://github.com/GetStream/stream-chat-swift/pull/4475)
+### 🔄 Changed
+- Replace SwiftyGif with a Stream GIF renderer that uses less memory and CPU [#4475](https://github.com/GetStream/stream-chat-swift/pull/4475)
 
 ## StreamChatAI
 ### 🔄 Changed

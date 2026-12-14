@@ -187,15 +187,13 @@ jobs:
         name: test-coverage-${{ github.event.pull_request.number }}
         path: reports/sonarqube-generic-coverage.xml
 
-  # Optional: a Sonar failure (for example a license issue) must not fail
-  # the checks that depend on the LLC tests.
+  # Disabled until IOS-2326 replaces Sonar: SonarCloud can no longer read our PRs.
   sonar:
     name: Sonar Analysis
     runs-on: { group: github-public-amd64 }
     needs: test-llc-debug
     continue-on-error: true
-    # Secrets are not available to forks.
-    if: ${{ !cancelled() && needs.test-llc-debug.result == 'success' && github.event.pull_request.head.repo.full_name == github.repository }}
+    if: false
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:

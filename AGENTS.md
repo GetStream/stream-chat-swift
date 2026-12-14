@@ -10,6 +10,17 @@ This repo hosts Stream's iOS Chat SDK in Swift. It provides:
 
 Agents should prioritize backwards compatibility, API stability, and high test coverage when changing code. Avoid doing any source-breaking changes without adding deprecations.
 
+### Public repository
+
+This repository is public. Every commit, and every pull request, even a closed one, can be read by anyone, and removing content once it was pushed needs GitHub Support. Never add details of Stream's private backend or internal tooling, in code, docs, scripts, agent instructions or skills:
+- database names, schemas, tables and columns;
+- service names, ports, topology and internal hostnames;
+- names, paths and layout of private repositories, and their binaries and flags;
+- internal environment variables, feature flags, test profiles and credentials;
+- logs, configs or command output from those systems.
+
+The public API, as the SDK uses it, is fine. Tooling and agent skills that need backend internals, such as running the backend locally, belong in a private repository. If a change needs such details, stop and ask instead of committing them. The few references that already exist, such as the backend checkout the OpenAPI generator uses (see "OpenAPI code generation"), stay as they are: don't add detail to them.
+
 ### Tech & toolchain
 
 - Language: Swift 6.0 (strict concurrency enabled — `swift-tools-version:6.0`)
@@ -30,10 +41,9 @@ Agents should prioritize backwards compatibility, API stability, and high test c
 - **swift-docc-plugin** (exact 1.0.0) — for documentation generation
 - **StreamLogsUI** from [`stream-logs-ui-swift`](https://github.com/GetStream/stream-logs-ui-swift.git) — used only by StreamChatLogsUI
 - **Vendored libraries** (do not edit directly):
-  - `Sources/StreamChatUI/StreamSwiftyGif/` — vendored SwiftyGif
   - `Sources/StreamChatUI/StreamDifferenceKit/` — vendored DifferenceKit for collection diffing
   - `Sources/StreamChat/StreamStarscream/` — vendored Starscream for WebSocket
-  - Update these via `make update_swiftygif version=X.Y.Z` / `make update_differencekit version=X.Y.Z`
+  - Update these via `make update_differencekit version=X.Y.Z`
 
 ### Project layout (high level)
 
@@ -69,7 +79,6 @@ Sources/
     Resources/             # UIKit-specific resources
     Utils/                 # UIKit utilities
     VoiceRecording/        # Voice recording components
-    StreamSwiftyGif/       # Vendored — do not edit
     StreamDifferenceKit/   # Vendored — do not edit
   StreamChatCommonUI/      # Shared appearance, localization, formatters
     Appearance+*/          # Color palette, design tokens, fonts, images, formatters
@@ -296,6 +305,7 @@ Database conventions
 Security & credentials
 
 - Never commit API keys or customer data.
+- Never commit details of Stream's private backend or internal tooling (see "Public repository").
 - Example code must use obvious placeholders (e.g., `YOUR_STREAM_KEY`).
 - If you add scripts, ensure they fail closed on missing env vars.
 
