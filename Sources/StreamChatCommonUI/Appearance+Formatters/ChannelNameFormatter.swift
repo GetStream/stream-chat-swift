@@ -41,6 +41,6 @@ open class DefaultChannelNameFormatter: ChannelNameFormatter {
 
 private extension ScheduledMessageChannel {
     func defaultName(forCurrentUserId currentUserId: UserId?) -> String? {
-        defaultChannelName(name: name, isDirectMessageChannel: isDirectMessageChannel, members: members, currentUserId: currentUserId)
+        defaultChannelName(name: name, members: members, currentUserId: currentUserId)
     }
 }
