@@ -61,7 +61,7 @@ open class StreamAnimatedImageView: UIImageView {
         lastTargetPixelSize = targetPixelSize
         guard engine.load(data: data, targetPixelSize: lastTargetPixelSize) else {
             if fallbackImage == nil {
-                image = ImageDownsampler.decodePoster(data, targetPixelSize: lastTargetPixelSize)
+                image = ImageDownsampler.decodeFirstFrame(data, targetPixelSize: lastTargetPixelSize)
             }
             animatedImageData = nil
             nonAnimatableData = data

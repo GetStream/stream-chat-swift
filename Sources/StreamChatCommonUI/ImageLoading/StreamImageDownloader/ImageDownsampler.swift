@@ -51,16 +51,16 @@ enum ImageDownsampler {
         return .image(UIImage(cgImage: cgImage, scale: outputScale, orientation: .up))
     }
 
-    /// The poster's longest side when no target size is given. It covers the width of any iPhone
+    /// The first frame's longest side when no target size is given. It covers the width of any iPhone
     /// or iPad screen, while a full-size frame of a large GIF can take tens of megabytes.
-    static let posterMaximumPixelSize = 2048
+    static let firstFrameMaximumPixelSize = 2048
 
     /// Decodes the first frame now rather than when it is first drawn, so the caller picks the
-    /// thread that pays for it. The poster covers `targetPixelSize` when set, as with aspect fill,
-    /// and never exceeds `posterMaximumPixelSize`.
-    static func decodePoster(_ data: Data, targetPixelSize: CGSize?) -> UIImage? {
+    /// thread that pays for it. The frame covers `targetPixelSize` when set, as with aspect fill,
+    /// and never exceeds `firstFrameMaximumPixelSize`.
+    static func decodeFirstFrame(_ data: Data, targetPixelSize: CGSize?) -> UIImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        var maxPixelSize = posterMaximumPixelSize
+        var maxPixelSize = firstFrameMaximumPixelSize
         if let targetPixelSize, targetPixelSize != .zero,
            let coverPixelSize = self.maxPixelSize(source: source, targetPoints: targetPixelSize, scale: 1) {
             maxPixelSize = min(maxPixelSize, coverPixelSize)

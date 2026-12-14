@@ -246,10 +246,10 @@ public final class StreamImageDownloader: ImageDownloading, Sendable {
             return DownloadedImage(image: image)
         case .animated:
             // Animated data is passed through untouched. `StreamAnimatedImageView` renders it in the
-            // UI SDKs and shows the poster until its first frame.
+            // UI SDKs and shows this still first frame until playback starts.
             let targetPixelSize = resize.flatMap { $0 == .zero ? nil : CGSize(width: $0.width * scale, height: $0.height * scale) }
-            guard let poster = ImageDownsampler.decodePoster(data, targetPixelSize: targetPixelSize)?.cgImage else { return nil }
-            let image = UIImage(cgImage: poster, scale: targetPixelSize == nil ? 1 : scale, orientation: .up)
+            guard let firstFrame = ImageDownsampler.decodeFirstFrame(data, targetPixelSize: targetPixelSize)?.cgImage else { return nil }
+            let image = UIImage(cgImage: firstFrame, scale: targetPixelSize == nil ? 1 : scale, orientation: .up)
             return DownloadedImage(image: image, animatedImageData: data)
         case nil:
             return nil

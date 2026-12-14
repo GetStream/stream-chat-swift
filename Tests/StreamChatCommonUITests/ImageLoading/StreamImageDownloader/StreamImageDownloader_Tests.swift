@@ -194,15 +194,15 @@ final class StreamImageDownloader_Tests: XCTestCase {
         XCTAssertEqual(received.animatedImageData, gif)
     }
 
-    func test_downloadImage_withLargeGIF_decodesABoundedPoster() async throws {
+    func test_downloadImage_withLargeGIF_decodesABoundedFirstFrame() async throws {
         let url = URL(string: "https://example.com/large.gif")!
         StreamImageDownloaderURLProtocolMock.stub(
             url,
             data: GIFFixtures.gifData(frameDelays: [0.1, 0.1], size: CGSize(width: 3000, height: 1000))
         )
 
-        let poster = try await download(url: url, options: ImageDownloadingOptions())
-        let unresized = try XCTUnwrap(poster.image.cgImage)
+        let firstFrame = try await download(url: url, options: ImageDownloadingOptions())
+        let unresized = try XCTUnwrap(firstFrame.image.cgImage)
         let resized = try await download(url: url, options: ImageDownloadingOptions(resize: CGSize(width: 100, height: 100)))
 
         XCTAssertEqual(unresized.width, 2048)

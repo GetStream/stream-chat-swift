@@ -8,7 +8,7 @@ import UIKit
 open class ChatMessageGiphyView: _View, ComponentsProvider {
     public var content: ChatMessageGiphyAttachment? {
         didSet {
-            let isDifferentImage = !Self.isSameImage(oldValue?.previewURL, content?.previewURL)
+            let isDifferentImage = oldValue?.previewURL.withoutQuery != content?.previewURL.withoutQuery
             guard hasFailed || isDifferentImage else { return }
             updateContentIfNeeded()
         }
@@ -69,7 +69,8 @@ open class ChatMessageGiphyView: _View, ComponentsProvider {
             clearImage()
             return
         }
-        guard !Self.isSameImage(url, displayedURL) else { return }
+        // A re-signed CDN URL keeps the loaded GIF.
+        guard url.withoutQuery != displayedURL?.withoutQuery else { return }
 
         clearImage()
         loadingIndicator.isHidden = false
@@ -98,17 +99,5 @@ open class ChatMessageGiphyView: _View, ComponentsProvider {
         displayedURL = nil
         imageView.clearAnimatedImage()
         imageView.image = nil
-    }
-
-    /// Ignores the query, so a re-signed CDN URL keeps the loaded GIF.
-    private static func isSameImage(_ lhs: URL?, _ rhs: URL?) -> Bool {
-        withoutQuery(lhs) == withoutQuery(rhs)
-    }
-
-    private static func withoutQuery(_ url: URL?) -> URL? {
-        guard let url else { return nil }
-        var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        components?.query = nil
-        return components?.url ?? url
     }
 }
