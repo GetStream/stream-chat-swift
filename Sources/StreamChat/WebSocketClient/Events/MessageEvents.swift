@@ -333,3 +333,57 @@ extension MessageDeliveredEventDTO: EventDTO {
         )
     }
 }
+
+/// Triggered when a user marks a message, for example by playing it.
+///
+/// Only the author of the message and the user who marked it receive this event.
+public final class MessageMarkAddedEvent: ChannelSpecificEvent {
+    /// The identifier of the channel holding the marked message.
+    public let cid: ChannelId
+
+    /// The identifier of the marked message.
+    public let messageId: MessageId
+
+    /// The identifier of the parent message when the marked message is a thread reply.
+    public let parentMessageId: MessageId?
+
+    /// The mark that was added.
+    public let mark: MessageMark
+
+    /// The user who marked the message.
+    public let user: ChatUser?
+
+    /// The event timestamp.
+    public let createdAt: Date
+
+    init(
+        cid: ChannelId,
+        messageId: MessageId,
+        parentMessageId: MessageId?,
+        mark: MessageMark,
+        user: ChatUser?,
+        createdAt: Date
+    ) {
+        self.cid = cid
+        self.messageId = messageId
+        self.parentMessageId = parentMessageId
+        self.mark = mark
+        self.user = user
+        self.createdAt = createdAt
+    }
+}
+
+extension MessageMarkAddedEventDTO: EventDTO {
+    func toDomainEvent(session: DatabaseSession) -> Event? {
+        guard let cid else { return nil }
+
+        return MessageMarkAddedEvent(
+            cid: cid,
+            messageId: messageId,
+            parentMessageId: parentId,
+            mark: mark.asModel(),
+            user: user.flatMap { try? session.user(id: $0.id)?.asModel() },
+            createdAt: createdAt
+        )
+    }
+}

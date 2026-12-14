@@ -1881,7 +1881,44 @@ final class Chat_Tests: XCTestCase {
         XCTAssertEqual(messageId, env.messageUpdaterMock.translate_messageId)
         XCTAssertEqual(language, env.messageUpdaterMock.translate_language)
     }
-    
+
+    // MARK: - Message Marks
+
+    func test_sendMark_whenMessageUpdaterSucceeds_thenSendMarkSucceeds() async throws {
+        let messageId: MessageId = .unique
+        env.messageUpdaterMock.addMark_completion_result = .success(())
+        try await chat.sendMark(to: messageId, with: .played)
+        XCTAssertEqual(channelId, env.messageUpdaterMock.addMark_cid)
+        XCTAssertEqual(messageId, env.messageUpdaterMock.addMark_messageId)
+        XCTAssertEqual(.played, env.messageUpdaterMock.addMark_type)
+    }
+
+    func test_sendMark_whenMessageUpdaterFails_thenSendMarkFails() async throws {
+        env.messageUpdaterMock.addMark_completion_result = .failure(expectedTestError)
+        await XCTAssertAsyncFailure(try await chat.sendMark(to: .unique, with: .played), expectedTestError)
+    }
+
+    func test_loadMarks_whenMessageUpdaterSucceeds_thenLoadMarksSucceeds() async throws {
+        let messageId: MessageId = .unique
+        let page = MessageMarkPage(
+            marks: [MessageMark(type: .played, messageId: messageId, userId: .unique, createdAt: .unique)],
+            next: "next"
+        )
+        env.messageUpdaterMock.loadMarks_result = .success(page)
+        let result = try await chat.loadMarks(for: messageId, type: .played, limit: 50, next: "cursor")
+        XCTAssertEqual(page.marks, result.marks)
+        XCTAssertEqual(page.next, result.next)
+        XCTAssertEqual(messageId, env.messageUpdaterMock.loadMarks_messageId)
+        XCTAssertEqual(.played, env.messageUpdaterMock.loadMarks_type)
+        XCTAssertEqual(50, env.messageUpdaterMock.loadMarks_limit)
+        XCTAssertEqual("cursor", env.messageUpdaterMock.loadMarks_next)
+    }
+
+    func test_loadMarks_whenMessageUpdaterFails_thenLoadMarksFails() async throws {
+        env.messageUpdaterMock.loadMarks_result = .failure(expectedTestError)
+        await XCTAssertAsyncFailure(try await chat.loadMarks(for: .unique), expectedTestError)
+    }
+
     // MARK: - Muting or Hiding the Channel
     
     func test_mute_whenChannelUpdaterSucceeds_thenMuteActionSucceeds() async throws {

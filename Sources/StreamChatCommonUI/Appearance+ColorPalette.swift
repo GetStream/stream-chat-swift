@@ -258,6 +258,8 @@ public extension Appearance {
         public lazy var chatTextSystem: UIColor = textSecondary
         /// Text color for message timestamps.
         public lazy var chatTextTimestamp: UIColor = textTertiary
+        /// Text color for read and played states in the message status row.
+        public lazy var chatTextRead: UIColor = accentPrimary
         /// Text color for the typing indicator.
         public lazy var chatTextTypingIndicator: UIColor = chatTextIncoming
         /// Text color for usernames in chat.

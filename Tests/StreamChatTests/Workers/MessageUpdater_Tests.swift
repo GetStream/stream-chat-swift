@@ -3188,6 +3188,208 @@ final class MessageUpdater_Tests: XCTestCase {
         AssertAsync.willBeTrue(completionCalled)
     }
 
+    // MARK: - Marks
+
+    func test_addMark_makesCorrectAPICall() {
+        let messageId: MessageId = .unique
+
+        messageUpdater.addMark(.played, cid: .unique, messageId: messageId)
+
+        XCTAssertEqual(
+            apiClient.waitForRequest(),
+            AnyEndpoint(
+                .createMessageMark(
+                    id: messageId,
+                    createMessageMarkRequest: CreateMessageMarkRequest(type: "played")
+                )
+            )
+        )
+    }
+
+    func test_addMark_whenSuccess_savesOwnMark() throws {
+        let currentUserId: UserId = .unique
+        let cid: ChannelId = .unique
+        let messageId: MessageId = .unique
+        let markedAt = Date(timeIntervalSince1970: 100)
+        try database.createCurrentUser(id: currentUserId)
+        try database.createMessage(id: messageId, cid: cid)
+        try saveChannelAllowingMarks(cid: cid)
+
+        let error = try waitFor { done in
+            messageUpdater.addMark(.played, cid: cid, messageId: messageId, completion: done)
+            _ = apiClient.waitForRequest()
+            apiClient.test_simulateResponse(
+                Result<CreateMessageMarkResponse, Error>.success(
+                    CreateMessageMarkResponse(
+                        created: true,
+                        mark: MessageMarkResponse(createdAt: markedAt, messageId: messageId, type: "played", userId: currentUserId)
+                    )
+                )
+            )
+        }
+
+        XCTAssertNil(error)
+        let message = try XCTUnwrap(database.viewContext.message(id: messageId)?.asModel())
+        XCTAssertEqual(
+            message.currentUserMarks,
+            [MessageMark(type: .played, messageId: messageId, userId: currentUserId, createdAt: markedAt)]
+        )
+    }
+
+    func test_addMark_whenMessageIsSentByCurrentUser_sendsNothing() throws {
+        let currentUserId: UserId = .unique
+        let cid: ChannelId = .unique
+        let messageId: MessageId = .unique
+        try database.createCurrentUser(id: currentUserId)
+        try database.createMessage(id: messageId, authorId: currentUserId, cid: cid)
+        try saveChannelAllowingMarks(cid: cid)
+
+        try assertAddMarkSendsNothing(.played, cid: cid, messageId: messageId)
+    }
+
+    func test_addMark_whenMessageHasCurrentUserMarkOfType_sendsNothing() throws {
+        let currentUserId: UserId = .unique
+        let cid: ChannelId = .unique
+        let messageId: MessageId = .unique
+        try database.createCurrentUser(id: currentUserId)
+        try database.createMessage(id: messageId, cid: cid)
+        try saveChannelAllowingMarks(cid: cid)
+        try database.writeSynchronously { session in
+            session.message(id: messageId)?.addMark(
+                MessageMark(type: .played, messageId: messageId, userId: currentUserId, createdAt: .unique),
+                currentUserId: currentUserId
+            )
+        }
+
+        try assertAddMarkSendsNothing(.played, cid: cid, messageId: messageId)
+    }
+
+    func test_addMark_whenChannelTypeDoesNotListType_sendsNothing() throws {
+        let cid: ChannelId = .unique
+        try saveChannelAllowingMarks(cid: cid, markTypes: [.played])
+
+        try assertAddMarkSendsNothing("acme.viewed", cid: cid, messageId: .unique)
+    }
+
+    func test_addMark_whenUserLacksCapability_sendsNothing() throws {
+        let cid: ChannelId = .unique
+        try saveChannelAllowingMarks(cid: cid, ownCapabilities: [])
+
+        try assertAddMarkSendsNothing(.played, cid: cid, messageId: .unique)
+    }
+
+    func test_addMark_whenFailure_propagatesError() throws {
+        let messageId: MessageId = .unique
+        try database.createMessage(id: messageId)
+        let testError = TestError()
+
+        let error = try waitFor { done in
+            messageUpdater.addMark(.played, cid: .unique, messageId: messageId, completion: done)
+            _ = apiClient.waitForRequest()
+            apiClient.test_simulateResponse(Result<CreateMessageMarkResponse, Error>.failure(testError))
+        }
+
+        XCTAssertEqual(error as? TestError, testError)
+        XCTAssertEqual(try database.viewContext.message(id: messageId)?.asModel().currentUserMarks, [])
+    }
+
+    func test_loadMarks_makesCorrectAPICall() {
+        let messageId: MessageId = .unique
+
+        messageUpdater.loadMarks(messageId: messageId, type: .played, limit: 50, next: "cursor") { _ in }
+
+        XCTAssertEqual(
+            apiClient.request_endpoint,
+            AnyEndpoint(
+                .queryMessageMarks(
+                    id: messageId,
+                    queryMessageMarksRequest: QueryMessageMarksRequest(
+                        filter: QueryMessageMarksFilter(type: "played"),
+                        limit: 50,
+                        next: "cursor"
+                    )
+                )
+            )
+        )
+    }
+
+    func test_loadMarks_whenSuccess_returnsMarksWithUsers() throws {
+        let messageId: MessageId = .unique
+        let userId: UserId = .unique
+        let markedAt = Date(timeIntervalSince1970: 100)
+
+        let result = try waitFor { done in
+            messageUpdater.loadMarks(messageId: messageId, type: nil, limit: nil, next: nil, completion: done)
+            apiClient.test_simulateResponse(
+                Result<QueryMessageMarksResponse, Error>.success(
+                    QueryMessageMarksResponse(
+                        marks: [
+                            MessageMarkWithUserResponse(
+                                createdAt: markedAt,
+                                messageId: messageId,
+                                type: "played",
+                                user: .dummy(userId: userId),
+                                userId: userId
+                            )
+                        ],
+                        next: "next"
+                    )
+                )
+            )
+        }
+
+        let page = try result.get()
+        XCTAssertEqual(page.next, "next")
+        XCTAssertEqual(page.marks.map(\.type), [.played])
+        XCTAssertEqual(page.marks.map(\.messageId), [messageId])
+        XCTAssertEqual(page.marks.map(\.userId), [userId])
+        XCTAssertEqual(page.marks.map(\.createdAt), [markedAt])
+        XCTAssertEqual(page.marks.map(\.user?.id), [userId])
+    }
+
+    func test_loadMarks_whenFailure_propagatesError() throws {
+        let testError = TestError()
+
+        let result = try waitFor { done in
+            messageUpdater.loadMarks(messageId: .unique, type: nil, limit: nil, next: nil, completion: done)
+            apiClient.test_simulateResponse(Result<QueryMessageMarksResponse, Error>.failure(testError))
+        }
+
+        XCTAssertEqual(result.error as? TestError, testError)
+    }
+
+    private func saveChannelAllowingMarks(
+        cid: ChannelId,
+        markTypes: [MessageMarkType] = [.played],
+        ownCapabilities: [String] = [ChannelCapability.sendMessageMark.rawValue]
+    ) throws {
+        try database.writeSynchronously { session in
+            try session.saveChannel(
+                payload: self.dummyPayload(
+                    with: cid,
+                    numberOfMessages: 0,
+                    channelConfig: ChannelConfig(markTypes: markTypes),
+                    ownCapabilities: ownCapabilities
+                )
+            )
+        }
+    }
+
+    private func assertAddMarkSendsNothing(
+        _ type: MessageMarkType,
+        cid: ChannelId,
+        messageId: MessageId,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        let error = try waitFor { done in
+            messageUpdater.addMark(type, cid: cid, messageId: messageId, completion: done)
+        }
+
+        XCTAssertNil(error, file: file, line: line)
+        XCTAssertNil(apiClient.request_endpoint, file: file, line: line)
+    }
+
     // MARK: - Mark read
 
     func test_markThreadRead_whenSuccess() throws {
