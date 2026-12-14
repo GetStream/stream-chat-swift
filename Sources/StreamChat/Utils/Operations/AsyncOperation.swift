@@ -12,20 +12,28 @@ class AsyncOperation: BaseOperation, @unchecked Sendable {
 
     private let maxRetries: Int
     private(set) var executionBlock: (AsyncOperation, @escaping @Sendable (_ output: Output) -> Void) -> Void
+    private let onCancelled: ((AsyncOperation) -> Void)?
     private var executedRetries = 0
+    @Atomic var isFlushed = false
 
     var canRetry: Bool {
         executedRetries < maxRetries && !isCancelled && !isFinished
     }
 
-    init(maxRetries: Int = 0, executionBlock: @escaping (AsyncOperation, @escaping @Sendable (_ output: Output) -> Void) -> Void) {
+    init(
+        maxRetries: Int = 0,
+        onCancelled: ((AsyncOperation) -> Void)? = nil,
+        executionBlock: @escaping (AsyncOperation, @escaping @Sendable (_ output: Output) -> Void) -> Void
+    ) {
         self.maxRetries = maxRetries
+        self.onCancelled = onCancelled
         self.executionBlock = executionBlock
         super.init()
     }
 
     override func start() {
         if isCancelled {
+            onCancelled?(self)
             isFinished = true
             return
         }
@@ -43,6 +51,9 @@ class AsyncOperation: BaseOperation, @unchecked Sendable {
     private func handleResult(_ output: Output) {
         let shouldRetry = output == .retry && canRetry
         guard shouldRetry else {
+            if output == .retry, isCancelled {
+                onCancelled?(self)
+            }
             isExecuting = false
             isFinished = true
             return

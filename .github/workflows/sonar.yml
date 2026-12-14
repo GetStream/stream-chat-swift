@@ -1,9 +1,8 @@
 name: Sonar
 
+# Disabled until IOS-2326 replaces Sonar: SonarCloud can no longer read our PRs.
 on:
-  push:
-    branches:
-      - develop
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

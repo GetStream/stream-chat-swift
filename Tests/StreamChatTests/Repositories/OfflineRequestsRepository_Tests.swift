@@ -2,6 +2,7 @@
 // Copyright © 2026 Stream.io Inc. All rights reserved.
 //
 
+import CoreData
 @testable import StreamChat
 @testable import StreamChatTestTools
 import XCTest
@@ -427,6 +428,51 @@ final class OfflineRequestsRepository_Tests: XCTestCase {
         }
         waitForExpectations(timeout: defaultTimeout, handler: nil)
         XCTAssertCall("write(_:completion:)", on: database, times: 1)
+    }
+
+    func test_queueOfflineRequest_whenThereIsCurrentUser_queuesRequest() throws {
+        try database.createCurrentUser()
+        let endpoint = DataEndpoint(
+            path: .sendMessage(type: ChannelType.messaging.rawValue, id: .unique),
+            method: .post,
+            queryItems: nil,
+            requiresConnectionId: true,
+            requiresToken: true,
+            body: nil
+        )
+
+        let expectation = self.expectation(description: "Queuing completes")
+        repository.queueOfflineRequest(endpoint: endpoint) {
+            expectation.fulfill()
+        }
+        wait(for: [expectation], timeout: defaultTimeout)
+
+        let queuedRequestCount = try database.readSynchronously { session in
+            QueuedRequestDTO.loadAllPendingRequests(context: session as! NSManagedObjectContext).count
+        }
+        XCTAssertEqual(queuedRequestCount, 1)
+    }
+
+    func test_queueOfflineRequest_whenThereIsNoCurrentUser_doesNotQueueRequest() throws {
+        let endpoint = DataEndpoint(
+            path: .sendMessage(type: ChannelType.messaging.rawValue, id: .unique),
+            method: .post,
+            queryItems: nil,
+            requiresConnectionId: true,
+            requiresToken: true,
+            body: nil
+        )
+
+        let expectation = self.expectation(description: "Queuing completes")
+        repository.queueOfflineRequest(endpoint: endpoint) {
+            expectation.fulfill()
+        }
+        wait(for: [expectation], timeout: defaultTimeout)
+
+        let queuedRequestCount = try database.readSynchronously { session in
+            QueuedRequestDTO.loadAllPendingRequests(context: session as! NSManagedObjectContext).count
+        }
+        XCTAssertEqual(queuedRequestCount, 0)
     }
     
     func test_queueOfflineRequestsMultipleTimesThenDuplicateSendMessageRequestsAreCoalesced() throws {
