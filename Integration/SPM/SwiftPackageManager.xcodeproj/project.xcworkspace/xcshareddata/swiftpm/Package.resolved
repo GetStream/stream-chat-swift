@@ -1,13 +1,22 @@
 {
-  "originHash" : "98c0dab12e4e5f1ed38c5d4211def18d7345427ac9d3bf0da3efbd031530a056",
+  "originHash" : "d8e050db238020df3bd1c98fcb271efee903fbe4b42f3269a2a1f68db5ee05b1",
   "pins" : [
     {
       "identity" : "stream-core-swift",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/GetStream/stream-core-swift",
+      "location" : "https://github.com/GetStream/stream-core-swift.git",
       "state" : {
-        "revision" : "64c7c5f6beec70dd155e391143ac2f5c84b05e25",
-        "version" : "0.5.0"
+        "branch" : "fix/websocket-stuck-disconnecting",
+        "revision" : "c04f426db2bae2a009692df572cfb8f03b426281"
+      }
+    },
+    {
+      "identity" : "stream-logs-ui-swift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/GetStream/stream-logs-ui-swift.git",
+      "state" : {
+        "revision" : "460c1fd7a3b5825cdb561f109bfcc27a688afba6",
+        "version" : "0.3.0"
       }
     },
     {
