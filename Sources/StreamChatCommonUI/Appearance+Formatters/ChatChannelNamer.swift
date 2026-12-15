@@ -9,19 +9,16 @@ import StreamChat
 ///
 /// The priority order is:
 /// - Assigned name of the channel, if not empty
-/// - If the channel is direct message (implicit cid):
-///   - Name generated from cached members of the channel
-/// - Channel's id
+/// - Name generated from cached members of the channel
 ///
 /// Examples:
 /// - If channel has some name, ie. `Channel 1`, this returns `Channel 1`
-/// - If channel has no name and is not direct message, this returns channel ID of the channel
-/// - If channel is direct message, has no name and has members where there just 2,
-/// returns name of the members in alphabetic order: `Leia, Luke`
-/// - If channel is direct message, has no name and has members where there are more than 2,
-/// returns name of the members in alphabetic order with how many members left: `Leia, Luke and 5 others`
-///  - If channel is direct message, has no name and no members, this returns `nil`
-///  - If channel is direct message, has no name and only one member, shows the one member name
+/// - If channel has no name and has 2 other members,
+/// returns name of the members in alphabetic order: `Leia and Luke`
+/// - If channel has no name and has more than 2 other members,
+/// returns name of the members in alphabetic order with how many members left: `Leia, Luke and 5 more`
+///  - If channel has no name and only the current user as a member, shows the current user's name
+///  - If channel has no name and no members, this returns `nil`
 ///
 /// - Parameters:
 ///   - maxMemberNames: Maximum number of visible members in Channel defaults to `2`
@@ -35,7 +32,6 @@ public func DefaultChatChannelNamer(
     { channel, currentUserId in
         defaultChannelName(
             name: channel.name,
-            isDirectMessageChannel: channel.isDirectMessageChannel,
             members: channel.lastActiveMembers,
             currentUserId: currentUserId,
             maxMemberNames: maxMemberNames,
@@ -46,18 +42,16 @@ public func DefaultChatChannelNamer(
 
 func defaultChannelName(
     name: String?,
-    isDirectMessageChannel: Bool,
     members: [ChatChannelMember],
     currentUserId: UserId?,
     maxMemberNames: Int = 2,
     separator: String = ","
 ) -> String? {
-    if let channelName = name, !channelName.isEmpty {
+    if let channelName = name, !channelName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
         // If there's an assigned name and it's not empty, we use it
         return channelName
-    } else if isDirectMessageChannel {
-        // If this is a channel generated as DM
-        // we generate the name from users
+    } else {
+        // Otherwise we generate the name from members
         let memberNames = members.filter { $0.id != currentUserId }.compactMap(\.name).sorted()
         let prefixedMemberNames = memberNames.prefix(maxMemberNames)
         let channelName: String
@@ -86,10 +80,6 @@ func defaultChannelName(
             }
         }
         return channelName
-    } else {
-        // We don't have a valid name assigned, and this is not a DM channel
-        // makes sense to return `nil` because `channelId` could be confusing for our users.
-        return nil
     }
 }
 
