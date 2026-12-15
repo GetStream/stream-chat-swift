@@ -16,6 +16,7 @@ extension SearchResultMessage {
         channel: ChannelDetailPayload? = nil,
         createdAt: Date = .unique,
         updatedAt: Date = .unique,
+        ownReactions: [MessageReactionPayload] = [],
         extraData: [String: RawJSON] = [:]
     ) -> SearchResultMessage {
         SearchResultMessage(
@@ -30,7 +31,7 @@ extension SearchResultMessage {
             mentionedChannel: false,
             mentionedHere: false,
             mentionedUsers: [],
-            ownReactions: [],
+            ownReactions: ownReactions,
             pinned: false,
             reactionCounts: [:],
             reactionScores: [:],

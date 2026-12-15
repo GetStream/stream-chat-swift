@@ -5104,6 +5104,185 @@ final class MessageDTO_Tests: XCTestCase {
             XCTAssertFalse(earlier.addingTimeInterval(0.000_000_238).isLaterAtServerPrecision(than: earlier), "\(microseconds)")
         }
     }
+
+    // MARK: - Marks
+
+    func test_saveMessage_withOwnReactionsSync_savesMarks() throws {
+        let cid: ChannelId = .unique
+        let messageId: MessageId = .unique
+        let currentUserId: UserId = .unique
+        let playedAt = Date(timeIntervalSince1970: 100)
+        let payload: MessagePayload = .dummy(
+            messageId: messageId,
+            cid: cid,
+            markGroups: ["played": MarkGroupResponse(count: 3, latestBy: [MessageMarkerResponse(createdAt: playedAt, userId: "u1")])],
+            ownMarks: [OwnMarkResponse(createdAt: playedAt, type: "played")]
+        )
+        try database.createCurrentUser(id: currentUserId)
+
+        try saveMessage(payload, cid: cid, syncOwnReactions: true)
+
+        let message = try XCTUnwrap(database.viewContext.message(id: messageId)?.asModel())
+        XCTAssertEqual(
+            message.markGroups,
+            [
+                .played: MessageMarkGroup(
+                    count: 3,
+                    latestMarks: [MessageMark(type: .played, messageId: messageId, userId: "u1", createdAt: playedAt)]
+                )
+            ]
+        )
+        XCTAssertEqual(
+            message.currentUserMarks,
+            [MessageMark(type: .played, messageId: messageId, userId: currentUserId, createdAt: playedAt)]
+        )
+    }
+
+    func test_saveMessage_withoutOwnReactionsSync_keepsMarks() throws {
+        let cid: ChannelId = .unique
+        let messageId: MessageId = .unique
+        try database.createCurrentUser()
+        try saveMessage(markedPayload(messageId: messageId, cid: cid), cid: cid, syncOwnReactions: true)
+
+        try saveMessage(.dummy(messageId: messageId, cid: cid), cid: cid, syncOwnReactions: false)
+
+        let message = try XCTUnwrap(database.viewContext.message(id: messageId)?.asModel())
+        XCTAssertEqual(message.markGroups[.played]?.count, 1)
+        XCTAssertEqual(message.currentUserMarks.map(\.type), [.played])
+    }
+
+    func test_saveMessage_withoutOwnReactionsSync_whenMessageIsDeleted_removesMarks() throws {
+        let cid: ChannelId = .unique
+        let messageId: MessageId = .unique
+        try database.createCurrentUser()
+        try saveMessage(markedPayload(messageId: messageId, cid: cid), cid: cid, syncOwnReactions: true)
+
+        try saveMessage(.dummy(messageId: messageId, deletedAt: .unique, cid: cid), cid: cid, syncOwnReactions: false)
+
+        let message = try XCTUnwrap(database.viewContext.message(id: messageId)?.asModel())
+        XCTAssertEqual(message.markGroups, [:])
+        XCTAssertEqual(message.currentUserMarks, [])
+    }
+
+    func test_saveSearchResultMessage_keepsMarksAndSyncsOwnReactions() throws {
+        let cid: ChannelId = .unique
+        let messageId: MessageId = .unique
+        let currentUserId: UserId = .unique
+        try database.createCurrentUser(id: currentUserId)
+        try saveMessage(markedPayload(messageId: messageId, cid: cid), cid: cid, syncOwnReactions: true)
+
+        let ownReaction = MessageReactionPayload.dummy(
+            type: "like",
+            messageId: messageId,
+            user: .dummy(userId: currentUserId)
+        )
+        let searchResult = SearchResultMessage.dummy(
+            messageId: messageId,
+            cid: cid,
+            ownReactions: [ownReaction]
+        )
+        try database.writeSynchronously { session in
+            try session.saveMessage(
+                payload: searchResult,
+                for: MessageSearchQuery(channelFilter: .containMembers(userIds: [currentUserId]), messageFilter: .autocomplete(.text, text: "")),
+                cache: nil
+            )
+        }
+
+        let message = try XCTUnwrap(database.readSynchronously { try $0.message(id: messageId)?.asModel() })
+        XCTAssertEqual(message.markGroups[.played]?.count, 1)
+        XCTAssertEqual(message.currentUserMarks.map(\.type), [.played])
+        XCTAssertEqual(message.currentUserReactions.map(\.type), ["like"])
+    }
+
+    func test_addMark_whenMessageIsSentByCurrentUser_addsEachUserOnce() throws {
+        let cid: ChannelId = .unique
+        let messageId: MessageId = .unique
+        let currentUserId: UserId = .unique
+        try database.createCurrentUser(id: currentUserId)
+        try saveMessage(.dummy(messageId: messageId, authorUserId: currentUserId, cid: cid), cid: cid, syncOwnReactions: true)
+        let first = MessageMark(type: .played, messageId: messageId, userId: "u1", createdAt: Date(timeIntervalSince1970: 1))
+        let second = MessageMark(type: .played, messageId: messageId, userId: "u2", createdAt: Date(timeIntervalSince1970: 2))
+
+        try database.writeSynchronously { session in
+            let dto = try XCTUnwrap(session.message(id: messageId))
+            dto.addMark(first, currentUserId: currentUserId)
+            dto.addMark(second, currentUserId: currentUserId)
+            dto.addMark(first, currentUserId: currentUserId)
+        }
+
+        let message = try XCTUnwrap(database.viewContext.message(id: messageId)?.asModel())
+        XCTAssertEqual(message.markGroups, [.played: MessageMarkGroup(count: 2, latestMarks: [second, first])])
+        XCTAssertEqual(message.currentUserMarks, [])
+    }
+
+    func test_addMark_whenMessageIsSentByCurrentUser_keepsTheLatestMarksWithinTheLimit() throws {
+        let cid: ChannelId = .unique
+        let messageId: MessageId = .unique
+        let currentUserId: UserId = .unique
+        let limit = MessageMarkGroup.latestMarksLimit
+        try database.createCurrentUser(id: currentUserId)
+        try saveMessage(.dummy(messageId: messageId, authorUserId: currentUserId, cid: cid), cid: cid, syncOwnReactions: true)
+
+        try database.writeSynchronously { session in
+            let dto = try XCTUnwrap(session.message(id: messageId))
+            for index in 0...limit {
+                let mark = MessageMark(
+                    type: .played,
+                    messageId: messageId,
+                    userId: "u\(index)",
+                    createdAt: Date(timeIntervalSince1970: TimeInterval(index))
+                )
+                dto.addMark(mark, currentUserId: currentUserId)
+            }
+        }
+
+        let group = try XCTUnwrap(database.viewContext.message(id: messageId)?.asModel().markGroups[.played])
+        XCTAssertEqual(group.count, limit + 1)
+        XCTAssertEqual(group.latestMarks.count, limit)
+        XCTAssertEqual(group.latestMarks.first?.userId, "u\(limit)")
+        XCTAssertEqual(group.latestMarks.last?.userId, "u1")
+    }
+
+    func test_addMark_whenMarkIsByCurrentUser_addsEachTypeOnce() throws {
+        let cid: ChannelId = .unique
+        let messageId: MessageId = .unique
+        let currentUserId: UserId = .unique
+        try database.createCurrentUser(id: currentUserId)
+        try saveMessage(.dummy(messageId: messageId, cid: cid), cid: cid, syncOwnReactions: true)
+        let mark = MessageMark(type: .played, messageId: messageId, userId: currentUserId, createdAt: Date(timeIntervalSince1970: 1))
+        let repeated = MessageMark(type: .played, messageId: messageId, userId: currentUserId, createdAt: Date(timeIntervalSince1970: 2))
+
+        try database.writeSynchronously { session in
+            let dto = try XCTUnwrap(session.message(id: messageId))
+            dto.addMark(mark, currentUserId: currentUserId)
+            dto.addMark(repeated, currentUserId: currentUserId)
+        }
+
+        let message = try XCTUnwrap(database.viewContext.message(id: messageId)?.asModel())
+        XCTAssertEqual(message.currentUserMarks, [mark])
+        XCTAssertEqual(message.markGroups, [:])
+    }
+
+    func test_addMark_whenNeitherAuthorNorMarkerIsCurrentUser_addsNothing() throws {
+        let cid: ChannelId = .unique
+        let messageId: MessageId = .unique
+        let currentUserId: UserId = .unique
+        try database.createCurrentUser(id: currentUserId)
+        try saveMessage(.dummy(messageId: messageId, cid: cid), cid: cid, syncOwnReactions: true)
+
+        try database.writeSynchronously { session in
+            let dto = try XCTUnwrap(session.message(id: messageId))
+            dto.addMark(
+                MessageMark(type: .played, messageId: messageId, userId: "u1", createdAt: .unique),
+                currentUserId: currentUserId
+            )
+        }
+
+        let message = try XCTUnwrap(database.viewContext.message(id: messageId)?.asModel())
+        XCTAssertEqual(message.currentUserMarks, [])
+        XCTAssertEqual(message.markGroups, [:])
+    }
 }
 
 private extension MessageDTO_Tests {
@@ -5134,5 +5313,21 @@ private extension MessageDTO_Tests {
         }
 
         return try XCTUnwrap(database.viewContext.message(id: messageId))
+    }
+
+    func markedPayload(messageId: MessageId, cid: ChannelId) -> MessagePayload {
+        .dummy(
+            messageId: messageId,
+            cid: cid,
+            markGroups: ["played": MarkGroupResponse(count: 1, latestBy: [MessageMarkerResponse(createdAt: .unique, userId: "u1")])],
+            ownMarks: [OwnMarkResponse(createdAt: .unique, type: "played")]
+        )
+    }
+
+    func saveMessage(_ payload: MessagePayload, cid: ChannelId, syncOwnReactions: Bool) throws {
+        try database.writeSynchronously { session in
+            let channel = try session.saveChannel(payload: .dummy(channel: .dummy(cid: cid)))
+            try session.saveMessage(payload: payload, channelDTO: channel, syncOwnReactions: syncOwnReactions, cache: nil)
+        }
     }
 }

@@ -28,18 +28,6 @@ let package = Package(
             targets: ["StreamChatLogsUI"]
         ),
         .library(
-            name: "StreamChatAI",
-            targets: ["StreamChatAI"]
-        ),
-        .library(
-            name: "StreamChatA2UI",
-            targets: ["StreamChatA2UI"]
-        ),
-        .library(
-            name: "StreamChatOpenUI",
-            targets: ["StreamChatOpenUI"]
-        ),
-        .library(
             name: "StreamChatTestTools",
             targets: ["StreamChatTestTools"]
         ),
@@ -71,31 +59,6 @@ let package = Package(
             name: "StreamChatCommonUI",
             dependencies: ["StreamChat"],
             exclude: ["Info.plist", "Generated/L10n_template.stencil"],
-            resources: [.process("Resources")]
-        ),
-        .target(
-            name: "StreamChatAI",
-            dependencies: [
-                .product(name: "StreamCore", package: "stream-core-swift"),
-                .product(name: "StreamCoreUI", package: "stream-core-swift"),
-                "StreamChatAICMark"
-            ],
-            exclude: ["Info.plist"],
-            resources: [.process("Resources")]
-        ),
-        // cmark-gfm from swift-markdown-ui, which StreamChatAI embeds
-        .target(name: "StreamChatAICMark"),
-        // The A2UI renderer, and the AIUIRenderer that shows it in StreamChatAI's generated UI
-        .target(
-            name: "StreamChatA2UI",
-            dependencies: ["StreamChatAI"],
-            exclude: ["Info.plist"]
-        ),
-        // The OpenUI Lang renderer, and the renderer of StreamChatAI's generated UI built on it
-        .target(
-            name: "StreamChatOpenUI",
-            dependencies: ["StreamChatAI"],
-            exclude: ["Info.plist"],
             resources: [.process("Resources")]
         ),
         .target(

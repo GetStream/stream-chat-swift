@@ -13,9 +13,9 @@ enum SpringBoard {
     }
 
     static var notificationBanner: XCUIElement {
-        app.otherElements["Notification"]
-            .descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS[c] ', now,'"))
+        // iOS 26.5 exposes the banner as a BannerNotification element, not inside otherElements["Notification"].
+        app.descendants(matching: .any)
+            .matching(identifier: "NotificationShortLookView")
             .firstMatch
     }
 

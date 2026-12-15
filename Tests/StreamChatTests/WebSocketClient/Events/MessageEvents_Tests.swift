@@ -245,4 +245,47 @@ final class MessageEvents_Tests: XCTestCase {
         let domainEvent = event?.toDomainEvent(session: session)
         XCTAssertEqual(domainEvent is MessageDeliveredEvent, true)
     }
+
+    func test_markAdded_toDomainEvent() throws {
+        let json = Data("""
+        {
+            "type": "message.mark_added",
+            "cid": "messaging:general",
+            "channel_id": "general",
+            "channel_type": "messaging",
+            "message_id": "\(messageId)",
+            "created_at": "2026-12-04T10:00:00.000Z",
+            "mark": {
+                "type": "played",
+                "message_id": "\(messageId)",
+                "user_id": "listener",
+                "created_at": "2026-12-04T10:00:00.000Z"
+            },
+            "user": {
+                "id": "listener",
+                "banned": false,
+                "language": "",
+                "online": true,
+                "role": "user",
+                "teams": [],
+                "custom": {},
+                "created_at": "2026-01-01T00:00:00.000Z",
+                "updated_at": "2026-01-01T00:00:00.000Z"
+            }
+        }
+        """.utf8)
+        let dto = try XCTUnwrap(try eventDecoder.decode(from: json) as? MessageMarkAddedEventDTO)
+        let session = DatabaseContainer_Spy(kind: .inMemory).viewContext
+        _ = try session.saveUser(payload: UserPayload.dummy(userId: "listener"))
+
+        let event = try XCTUnwrap(dto.toDomainEvent(session: session) as? MessageMarkAddedEvent)
+
+        XCTAssertEqual(event.cid, ChannelId(type: .messaging, id: "general"))
+        XCTAssertEqual(event.messageId, messageId)
+        XCTAssertNil(event.parentMessageId)
+        XCTAssertEqual(event.mark.type, .played)
+        XCTAssertEqual(event.mark.userId, "listener")
+        XCTAssertEqual(event.user?.id, "listener")
+        XCTAssertEqual(event.createdAt, dto.createdAt)
+    }
 }

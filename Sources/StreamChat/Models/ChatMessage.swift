@@ -170,6 +170,16 @@ public final class ChatMessage: Identifiable, @unchecked Sendable {
 
     public var currentUserReactionsCount: Int { currentUserReactions.count }
 
+    /// The marks other users put on this message, grouped by type, such as who played it.
+    ///
+    /// - Note: Only messages authored by the current user have mark groups.
+    public let markGroups: [MessageMarkType: MessageMarkGroup]
+
+    /// The marks the current user put on this message, such as playing it.
+    ///
+    /// - Note: Only messages authored by other users have them.
+    public let currentUserMarks: [MessageMark]
+
     /// `true` if the author of the message is the currently logged-in user.
     public let isSentByCurrentUser: Bool
 
@@ -269,7 +279,9 @@ public final class ChatMessage: Identifiable, @unchecked Sendable {
         draftReply: DraftMessage?,
         reminder: MessageReminderInfo?,
         sharedLocation: SharedLocation?,
-        member: MemberInfo? = nil
+        member: MemberInfo? = nil,
+        markGroups: [MessageMarkType: MessageMarkGroup] = [:],
+        currentUserMarks: [MessageMark] = []
     ) {
         self.id = id
         self.cid = cid
@@ -320,6 +332,8 @@ public final class ChatMessage: Identifiable, @unchecked Sendable {
         self.sharedLocation = sharedLocation
         self.reminder = reminder
         self.member = member
+        self.markGroups = markGroups
+        self.currentUserMarks = currentUserMarks
     }
 
     /// Returns a new `ChatMessage` with the provided data changed.
@@ -405,7 +419,9 @@ public final class ChatMessage: Identifiable, @unchecked Sendable {
             draftReply: draftReply,
             reminder: reminder,
             sharedLocation: sharedLocation,
-            member: newMember
+            member: newMember,
+            markGroups: markGroups,
+            currentUserMarks: currentUserMarks
         )
     }
 
@@ -526,7 +542,9 @@ public final class ChatMessage: Identifiable, @unchecked Sendable {
             draftReply: draftReply,
             reminder: reminder,
             sharedLocation: sharedLocation,
-            member: member
+            member: member,
+            markGroups: markGroups,
+            currentUserMarks: currentUserMarks
         )
     }
 }
@@ -719,6 +737,8 @@ extension ChatMessage: Hashable {
         guard mentionedRoles == other.mentionedRoles else { return false }
         guard member == other.member else { return false }
         guard mentionedChannelMembers == other.mentionedChannelMembers else { return false }
+        guard markGroups == other.markGroups else { return false }
+        guard currentUserMarks == other.currentUserMarks else { return false }
         return true
     }
 

@@ -49,6 +49,9 @@ class MessageDTO: NSManagedObject {
     @NSManaged var latestReactions: [ReactionString]
     @NSManaged var ownReactions: [ReactionString]
 
+    @NSManaged var markGroupsData: Data?
+    @NSManaged var ownMarksData: Data?
+
     @NSManaged var translations: [String: String]?
     @NSManaged var originalLanguage: String?
     
@@ -984,6 +987,7 @@ extension NSManagedObjectContext: MessageDatabaseSession {
             payload: payload,
             channel: channelDTO,
             syncOwnReactions: syncOwnReactions,
+            syncMessageMarks: syncOwnReactions,
             skipDraftUpdate: skipDraftUpdate,
             cache: cache
         )
@@ -993,13 +997,21 @@ extension NSManagedObjectContext: MessageDatabaseSession {
     /// saving the messages of the channel later completes it.
     func saveQuotedScheduledMessage(payload: MessageResponse) throws -> MessageDTO {
         let channel = ChannelDTO.load(cid: try ChannelId(cid: payload.cid), context: self)
-        return try saveMessage(payload: payload, channel: channel, syncOwnReactions: false, skipDraftUpdate: true, cache: nil)
+        return try saveMessage(
+            payload: payload,
+            channel: channel,
+            syncOwnReactions: false,
+            syncMessageMarks: false,
+            skipDraftUpdate: true,
+            cache: nil
+        )
     }
 
     private func saveMessage(
         payload: MessageResponse,
         channel channelDTO: ChannelDTO?,
         syncOwnReactions: Bool,
+        syncMessageMarks: Bool,
         skipDraftUpdate: Bool,
         cache: PreWarmedCache?
     ) throws -> MessageDTO {
@@ -1086,6 +1098,7 @@ extension NSManagedObjectContext: MessageDatabaseSession {
                 payload: quotedMessage,
                 channel: channelDTO,
                 syncOwnReactions: false,
+                syncMessageMarks: false,
                 skipDraftUpdate: false,
                 cache: cache
             )
@@ -1169,6 +1182,16 @@ extension NSManagedObjectContext: MessageDatabaseSession {
                 .map(\.id)
         }
 
+        if syncMessageMarks {
+            // Events leave out marks since they depend on who views the message, and search results do not enrich them.
+            dto.updateMarkGroups((payload.markGroups ?? [:]).compactMapValues { $0 })
+            dto.updateOwnMarks(payload.ownMarks ?? [])
+        } else if payload.deletedAt != nil {
+            // A deleted message carries no marks, and the events that delete it leave them out.
+            dto.updateMarkGroups([:])
+            dto.updateOwnMarks([])
+        }
+
         let attachments: Set<AttachmentDTO> = try Set(
             payload.attachments.enumerated().map { index, attachment in
                 let id = AttachmentId(cid: cid, messageId: payload.id, index: index)
@@ -1243,6 +1266,22 @@ extension NSManagedObjectContext: MessageDatabaseSession {
         skipDraftUpdate: Bool = false,
         cache: PreWarmedCache?
     ) throws -> MessageDTO {
+        try saveMessage(
+            payload: payload,
+            syncOwnReactions: syncOwnReactions,
+            syncMessageMarks: syncOwnReactions,
+            skipDraftUpdate: skipDraftUpdate,
+            cache: cache
+        )
+    }
+
+    private func saveMessage(
+        payload: MessageResponse,
+        syncOwnReactions: Bool,
+        syncMessageMarks: Bool,
+        skipDraftUpdate: Bool,
+        cache: PreWarmedCache?
+    ) throws -> MessageDTO {
         let cid = try ChannelId(cid: payload.cid)
 
         guard let channel = ChannelDTO.load(cid: cid, context: self) else {
@@ -1253,8 +1292,9 @@ extension NSManagedObjectContext: MessageDatabaseSession {
 
         return try saveMessage(
             payload: payload,
-            channelDTO: channel,
+            channel: channel,
             syncOwnReactions: syncOwnReactions,
+            syncMessageMarks: syncMessageMarks,
             skipDraftUpdate: skipDraftUpdate,
             cache: cache
         )
@@ -1370,7 +1410,13 @@ extension NSManagedObjectContext: MessageDatabaseSession {
         if let channel = payload.channel {
             _ = try saveChannel(payload: channel, query: nil, cache: cache)
         }
-        let messageDTO = try saveMessage(payload: payload.asMessageResponse(), cache: cache)
+        let messageDTO = try saveMessage(
+            payload: payload.asMessageResponse(),
+            syncOwnReactions: true,
+            syncMessageMarks: false,
+            skipDraftUpdate: false,
+            cache: cache
+        )
         messageDTO.searches.insert(saveQuery(query: query))
         return messageDTO
     }
@@ -1841,6 +1887,13 @@ private extension ChatMessage {
         let translations = dto.translations?.mapKeys { TranslationLanguage(languageCode: $0) }
         let originalLanguage = dto.originalLanguage.map { TranslationLanguage(languageCode: $0) }
         let moderationDetails = dto.moderationDetails.map { MessageModerationDetails(fromDTO: $0) }
+        let markGroups = dto.decodedMarkGroups().reduce(into: [MessageMarkType: MessageMarkGroup]()) { groups, group in
+            let type = MessageMarkType(rawValue: group.key)
+            groups[type] = group.value.asModel(type: type, messageId: dto.id)
+        }
+        let currentUserMarks = dto.decodedOwnMarks().compactMap { mark in
+            context.currentUser.map { mark.asModel(messageId: dto.id, userId: $0.user.id) }
+        }
         let textUpdatedAt = dto.textUpdatedAt?.bridgeDate
         let chatClientConfig = context.chatClientConfig
 
@@ -2000,7 +2053,9 @@ private extension ChatMessage {
                 updatedAt: $0.updatedAt.bridgeDate
             ) },
             sharedLocation: location,
-            member: member
+            member: member,
+            markGroups: markGroups,
+            currentUserMarks: currentUserMarks
         )
 
         if let transformer = chatClientConfig?.modelsTransformer {
@@ -2011,6 +2066,77 @@ private extension ChatMessage {
     }
 
     // swiftlint:enable function_body_length
+}
+
+extension MessageDTO {
+    func updateMarkGroups(_ markGroups: [String: MarkGroupResponse]) {
+        guard !markGroups.isEmpty else {
+            if markGroupsData != nil { markGroupsData = nil }
+            return
+        }
+        do {
+            markGroupsData = try JSONEncoder.default.encode(markGroups)
+        } catch {
+            log.error("Failed to encode the mark groups of the message with id: <\(id)>. Error: \(error)")
+            markGroupsData = nil
+        }
+    }
+
+    func decodedMarkGroups() -> [String: MarkGroupResponse] {
+        guard let markGroupsData else { return [:] }
+        do {
+            return try JSONDecoder.default.decode([String: MarkGroupResponse].self, from: markGroupsData)
+        } catch {
+            log.error("Failed to decode the mark groups of the message with id: <\(id)>. Error: \(error)")
+            return [:]
+        }
+    }
+
+    func updateOwnMarks(_ ownMarks: [OwnMarkResponse]) {
+        guard !ownMarks.isEmpty else {
+            if ownMarksData != nil { ownMarksData = nil }
+            return
+        }
+        do {
+            ownMarksData = try JSONEncoder.default.encode(ownMarks)
+        } catch {
+            log.error("Failed to encode the own marks of the message with id: <\(id)>. Error: \(error)")
+            ownMarksData = nil
+        }
+    }
+
+    func decodedOwnMarks() -> [OwnMarkResponse] {
+        guard let ownMarksData else { return [] }
+        do {
+            return try JSONDecoder.default.decode([OwnMarkResponse].self, from: ownMarksData)
+        } catch {
+            log.error("Failed to decode the own marks of the message with id: <\(id)>. Error: \(error)")
+            return []
+        }
+    }
+
+    // Adds the mark as the current user sees it: to the mark groups when the current user wrote the message,
+    // or to the own marks when the current user made the mark. Every device of both users receives the same
+    // mark, so a mark the message already holds changes nothing.
+    func addMark(_ mark: MessageMark, currentUserId: UserId) {
+        if user.id == currentUserId {
+            var groups = decodedMarkGroups()
+            let group = groups[mark.type.rawValue]
+            let latestBy = group?.latestBy ?? []
+            guard !latestBy.contains(where: { $0.userId == mark.userId }) else { return }
+            let marker = MessageMarkerResponse(createdAt: mark.createdAt, userId: mark.userId)
+            groups[mark.type.rawValue] = MarkGroupResponse(
+                count: (group?.count ?? 0) + 1,
+                latestBy: Array(([marker] + latestBy).prefix(MessageMarkGroup.latestMarksLimit))
+            )
+            updateMarkGroups(groups)
+        } else if mark.userId == currentUserId {
+            var marks = decodedOwnMarks()
+            guard !marks.contains(where: { $0.type == mark.type.rawValue }) else { return }
+            marks.append(OwnMarkResponse(createdAt: mark.createdAt, type: mark.type.rawValue))
+            updateOwnMarks(marks)
+        }
+    }
 }
 
 extension ClientError {

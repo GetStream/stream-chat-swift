@@ -71,7 +71,9 @@ extension MessagePayload {
         location: SharedLocation? = nil,
         member: MemberInfoPayload? = nil,
         deletedForMe: Bool? = nil,
-        campaignId: String? = nil
+        campaignId: String? = nil,
+        markGroups: [String: MarkGroupResponse?]? = nil,
+        ownMarks: [OwnMarkResponse]? = nil
     ) {
         var custom = extraData
         if let campaignId {
@@ -94,6 +96,7 @@ extension MessagePayload {
             i18n: i18n.isEmpty ? nil : i18n,
             id: id,
             latestReactions: latestReactions,
+            markGroups: markGroups,
             member: member,
             mentionedChannel: mentionedChannel,
             mentionedChannelMembers: mentionedChannelMembers,
@@ -103,6 +106,7 @@ extension MessagePayload {
             mentionedUsers: mentionedUsers,
             messageTextUpdatedAt: messageTextUpdatedAt,
             moderation: moderation,
+            ownMarks: ownMarks,
             ownReactions: ownReactions,
             parentId: parentId,
             pinExpires: pinExpires,
@@ -181,7 +185,9 @@ extension MessagePayload {
         sharedLocation: SharedLocation? = nil,
         member: MemberInfoPayload? = nil,
         deletedForMe: Bool? = nil,
-        campaignId: String? = nil
+        campaignId: String? = nil,
+        markGroups: [String: MarkGroupResponse?]? = nil,
+        ownMarks: [OwnMarkResponse]? = nil
     ) -> MessagePayload {
         .init(
             id: messageId,
@@ -230,7 +236,9 @@ extension MessagePayload {
             location: sharedLocation,
             member: member,
             deletedForMe: deletedForMe,
-            campaignId: campaignId
+            campaignId: campaignId,
+            markGroups: markGroups,
+            ownMarks: ownMarks
         )
     }
 
