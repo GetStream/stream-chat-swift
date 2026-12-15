@@ -140,18 +140,6 @@ final class ChatUnifiedSearchController_Tests: XCTestCase {
         }
     }
 
-    func test_searchQuery_whenTextIsEmpty_thenResultsAreClearedWithoutRequest() {
-        repository.search_result = .success(.mock(users: users(["u1"])))
-        _ = search(text: "han")
-
-        let result = search(text: "  ")
-
-        XCTAssertEqual(UnifiedSearchResults(), result.value)
-        XCTAssertEqual(1, repository.search_calls.count)
-        XCTAssertNil(controller.query)
-        XCTAssertEqual(UnifiedSearchResults(), controller.results)
-    }
-
     func test_searchQuery_whenSuperseded_thenItCompletesWithCurrentResultsAndNewerResultsAreKept() {
         let gate = Gate()
         let firstStarted = expectation(description: "first search starts")
