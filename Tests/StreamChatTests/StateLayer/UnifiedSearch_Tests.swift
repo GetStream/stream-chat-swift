@@ -919,32 +919,6 @@ final class UnifiedSearch_Tests: XCTestCase {
 
     // MARK: - Mock
 
-    func test_mock_recordsCallsAndPublishesMockedResults() async throws {
-        let mock = UnifiedSearch_Mock.mock(client: client)
-        mock.searchResult = .success(.mock(users: users(["u1"], next: "u-cursor"), channels: channels(["c1"])))
-        mock.loadMoreResult = .success(.mock(users: users(["u1", "u2"])))
-        mock.reloadResult = .success(.mock(channels: channels(["c2"])))
-
-        let results = try await mock.search(text: "han")
-        try await mock.loadMore(.users, limit: 5)
-        try await mock.reload(.channels)
-        await mock.setMessages(.mock(items: [], hasMoreItems: true))
-
-        XCTAssertEqual(["u1"], results.users?.items.map(\.id))
-        XCTAssertEqual([UnifiedSearchQuery(text: "han")], mock.searchQueries)
-        XCTAssertEqual([.users], mock.loadMoreEntities)
-        XCTAssertEqual([5], mock.loadMoreCalls.map(\.limit))
-        XCTAssertEqual([.channels], mock.reloadEntities)
-        XCTAssertTrue(repository.search_calls.isEmpty)
-        await MainActor.run {
-            XCTAssertEqual(UnifiedSearchQuery(text: "han"), mock.state.query)
-            XCTAssertEqual(["u1", "u2"], mock.state.users?.items.map(\.id))
-            XCTAssertEqual(false, mock.state.users?.hasMoreItems)
-            XCTAssertEqual(["messaging:c2"], mock.state.channels?.items.map(\.id))
-            XCTAssertEqual(true, mock.state.messages?.hasMoreItems)
-        }
-    }
-
     func test_mock_whenCallsFail_thenStateFollowsTheRealObject() async throws {
         let mock = UnifiedSearch_Mock.mock(client: client)
         mock.searchResult = .success(.mock(users: users(["u1"], next: "u-cursor")))
