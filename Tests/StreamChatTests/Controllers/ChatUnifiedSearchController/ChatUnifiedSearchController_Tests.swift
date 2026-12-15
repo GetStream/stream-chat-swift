@@ -154,8 +154,10 @@ final class ChatUnifiedSearchController_Tests: XCTestCase {
 
     func test_searchQuery_whenSuperseded_thenItCompletesWithCurrentResultsAndNewerResultsAreKept() {
         let gate = Gate()
+        let firstStarted = expectation(description: "first search starts")
         repository.search_handler = { call in
             if call.query.text == "han" {
+                firstStarted.fulfill()
                 await gate.wait()
                 return .mock(users: users(["stale"]))
             }
@@ -168,7 +170,7 @@ final class ChatUnifiedSearchController_Tests: XCTestCase {
             firstResult = result
             firstCompleted.fulfill()
         }
-        AssertAsync.willBeEqual(repository.search_calls.count, 1)
+        wait(for: [firstStarted], timeout: defaultTimeout)
 
         let secondResult = search(text: "leia")
         Task { await gate.open() }
@@ -400,7 +402,9 @@ final class ChatUnifiedSearchController_Tests: XCTestCase {
 
     @MainActor func test_clearResults_whenSearchIsInFlight_thenItsResultsAreDiscarded() {
         let gate = Gate()
+        let started = expectation(description: "search starts")
         repository.search_handler = { _ in
+            started.fulfill()
             await gate.wait()
             return .mock(users: users(["u1"]))
         }
@@ -410,7 +414,7 @@ final class ChatUnifiedSearchController_Tests: XCTestCase {
             result = $0
             completed.fulfill()
         }
-        AssertAsync.willBeEqual(repository.search_calls.count, 1)
+        wait(for: [started], timeout: defaultTimeout)
 
         controller.clearResults()
         Task { await gate.open() }
