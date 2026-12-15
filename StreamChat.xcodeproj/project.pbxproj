@@ -4686,7 +4686,7 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/GetStream/stream-core-swift";
 			requirement = {
-				branch = "add/firebase-installation-id";
+				branch = develop;
 				kind = branch;
 			};
 		};
