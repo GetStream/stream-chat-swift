@@ -149,16 +149,8 @@ public class ChatUnifiedSearchController: DataController, DelegateCallable, Data
         limit: Int? = nil,
         completion: (@MainActor (Result<UnifiedSearchResults, Error>) -> Void)? = nil
     ) {
-        let unifiedSearch = self.unifiedSearch
-        Task { @MainActor [weak self] in
-            do {
-                let page = try await unifiedSearch.loadMore(entity, limit: limit)
-                self?.syncWithSearchState()
-                self?.callback { completion?(.success(page)) }
-            } catch {
-                self?.syncWithSearchState()
-                self?.callback { completion?(.failure(error)) }
-            }
+        perform(completion: completion) { unifiedSearch in
+            try await unifiedSearch.loadMore(entity, limit: limit)
         }
     }
 
@@ -175,16 +167,8 @@ public class ChatUnifiedSearchController: DataController, DelegateCallable, Data
         _ entity: UnifiedSearchEntity,
         completion: (@MainActor (Result<UnifiedSearchResults, Error>) -> Void)? = nil
     ) {
-        let unifiedSearch = self.unifiedSearch
-        Task { @MainActor [weak self] in
-            do {
-                let results = try await unifiedSearch.reload(entity)
-                self?.syncWithSearchState()
-                self?.callback { completion?(.success(results)) }
-            } catch {
-                self?.syncWithSearchState()
-                self?.callback { completion?(.failure(error)) }
-            }
+        perform(completion: completion) { unifiedSearch in
+            try await unifiedSearch.reload(entity)
         }
     }
 
@@ -195,6 +179,23 @@ public class ChatUnifiedSearchController: DataController, DelegateCallable, Data
     }
 
     // MARK: - Private
+
+    private func perform(
+        completion: (@MainActor (Result<UnifiedSearchResults, Error>) -> Void)?,
+        operation: @escaping @Sendable (UnifiedSearch) async throws -> UnifiedSearchResults
+    ) {
+        let unifiedSearch = self.unifiedSearch
+        Task { @MainActor [weak self] in
+            do {
+                let results = try await operation(unifiedSearch)
+                self?.syncWithSearchState()
+                self?.callback { completion?(.success(results)) }
+            } catch {
+                self?.syncWithSearchState()
+                self?.callback { completion?(.failure(error)) }
+            }
+        }
+    }
 
     @MainActor private func startSearch(
         query: UnifiedSearchQuery,
