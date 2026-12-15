@@ -71,8 +71,7 @@ actor AsyncSearchDebouncer {
     func perform<Success: Sendable>(
         operation: @escaping @Sendable () async throws -> Success
     ) async throws -> Success? {
-        try Task.checkCancellation()
-        return try await awaitingValue(of: start(after: 0, operation: operation))
+        try await awaitingValue(of: start(after: 0, operation: operation))
     }
 
     /// Cancels pending debounced work and in-flight search tasks.
