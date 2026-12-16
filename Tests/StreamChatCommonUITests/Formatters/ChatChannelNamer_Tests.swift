@@ -129,70 +129,55 @@ final class ChatChannelNamer_Tests: XCTestCase {
         XCTAssertEqual(nameForChannel, "Darth Maul, Darth Vader and 1 more")
     }
 
-    func test_defaultChannelNamer_whenChannelHasNoName_AndNotDM_returnsNil() {
-        // Create channel ID, channel and currentUserId
-        let channelID: String = .unique
-
+    func test_defaultChannelNamer_groupChannel_whenChannelHasNoName_showsMembersAndNMore() {
         let channel = ChatChannel.mock(
-            cid: ChannelId(type: .gaming, id: channelID),
+            cid: .unique,
+            name: nil,
+            lastActiveMembers: defaultMembers
+        )
+
+        let namer = DefaultChatChannelNamer()
+        let nameForChannel = namer(channel, .unique)
+
+        XCTAssertEqual(nameForChannel, "Darth Maul, Darth Vader and 1 more")
+    }
+
+    func test_defaultChannelNamer_groupChannel_whenChannelHasEmptyName_showsMembers() {
+        let channel = ChatChannel.mock(
+            cid: .unique,
+            name: "",
+            lastActiveMembers: Array(defaultMembers.prefix(2))
+        )
+
+        let namer = DefaultChatChannelNamer()
+        let nameForChannel = namer(channel, .unique)
+
+        XCTAssertEqual(nameForChannel, "Darth Maul and Darth Vader")
+    }
+
+    func test_defaultChannelNamer_groupChannel_whenChannelNameIsWhitespaceOnly_showsMembers() {
+        let channel = ChatChannel.mock(
+            cid: .unique,
+            name: " \n\t ",
+            lastActiveMembers: Array(defaultMembers.prefix(2))
+        )
+
+        let namer = DefaultChatChannelNamer()
+        let nameForChannel = namer(channel, .unique)
+
+        XCTAssertEqual(nameForChannel, "Darth Maul and Darth Vader")
+    }
+
+    func test_defaultChannelNamer_groupChannel_whenChannelHasNoNameAndNoMembers_returnsNil() {
+        let channel = ChatChannel.mock(
+            cid: .unique,
             name: nil
         )
 
-        let currentUserId: String = .unique
-
         let namer = DefaultChatChannelNamer()
-        let nameForChannel = namer(channel, currentUserId)
+        let nameForChannel = namer(channel, .unique)
 
-        XCTAssertEqual(nameForChannel, nil)
-    }
-
-    func test_defaultChannelNamer_whenChannelHasNoName_AndNotDM_andExactly2Members_showsOtherMemberName() {
-        let currentUser: ChatChannelMember = .mock(id: .unique, name: "Luke Skywalker")
-        let channel = ChatChannel.mock(
-            cid: ChannelId(type: .messaging, id: .unique),
-            name: nil,
-            lastActiveMembers: [currentUser, defaultMembers[0]],
-            memberCount: 2
-        )
-
-        XCTAssertEqual(DefaultChatChannelNamer()(channel, currentUser.id), "Darth Vader")
-    }
-
-    func test_defaultChannelNamer_whenChannelHasNoName_AndNotDM_andExactly2Members_whenOtherMemberHasNoName_showsOtherMemberId() {
-        let currentUser: ChatChannelMember = .mock(id: .unique, name: "Luke Skywalker")
-        let otherMember: ChatChannelMember = .mock(id: "darth-vader", name: nil)
-        let channel = ChatChannel.mock(
-            cid: ChannelId(type: .messaging, id: .unique),
-            name: "",
-            lastActiveMembers: [currentUser, otherMember],
-            memberCount: 2
-        )
-
-        XCTAssertEqual(DefaultChatChannelNamer()(channel, currentUser.id), "darth-vader")
-    }
-
-    func test_defaultChannelNamer_whenChannelHasNoName_AndNotDM_andExactly2Members_whenOtherMemberIsNotLoaded_returnsNil() {
-        let currentUser: ChatChannelMember = .mock(id: .unique, name: "Luke Skywalker")
-        let channel = ChatChannel.mock(
-            cid: ChannelId(type: .messaging, id: .unique),
-            name: nil,
-            lastActiveMembers: [currentUser],
-            memberCount: 2
-        )
-
-        XCTAssertNil(DefaultChatChannelNamer()(channel, currentUser.id))
-    }
-
-    func test_defaultChannelNamer_whenChannelHasNoName_AndNotDM_andMoreThan2Members_returnsNil() {
-        let currentUser: ChatChannelMember = .mock(id: .unique, name: "Luke Skywalker")
-        let channel = ChatChannel.mock(
-            cid: ChannelId(type: .messaging, id: .unique),
-            name: nil,
-            lastActiveMembers: [currentUser] + defaultMembers,
-            memberCount: 4
-        )
-
-        XCTAssertNil(DefaultChatChannelNamer()(channel, currentUser.id))
+        XCTAssertNil(nameForChannel)
     }
 
     func test_defaultChannelNamer_withModifiedParameters_customSeparator() {
@@ -274,20 +259,13 @@ final class ChatChannelNamer_Tests: XCTestCase {
         XCTAssertEqual(name(members: defaultMembers), "Darth Maul, Darth Vader and 1 more")
     }
 
-    @MainActor func test_defaultChannelNameFormatter_scheduledMessageChannel_whenChannelHasNoName_andNotDM_returnsNil() {
+    @MainActor func test_defaultChannelNameFormatter_scheduledMessageChannel_groupChannel_whenChannelHasNoName_showsMembers() {
         let channel = ScheduledMessage.mock(channelMembers: defaultMembers).channel
 
-        XCTAssertNil(DefaultChannelNameFormatter().format(channel: channel, forCurrentUserId: .unique))
-    }
-
-    @MainActor func test_defaultChannelNameFormatter_scheduledMessageChannel_whenChannelHasNoName_andNotDM_andExactly2Members_showsOtherMemberName() {
-        let currentUser: ChatChannelMember = .mock(id: .unique, name: "Luke Skywalker")
-        let channel = ScheduledMessage.mock(
-            channelMemberCount: 2,
-            channelMembers: [currentUser, defaultMembers[0]]
-        ).channel
-
-        XCTAssertEqual(DefaultChannelNameFormatter().format(channel: channel, forCurrentUserId: currentUser.id), "Darth Vader")
+        XCTAssertEqual(
+            DefaultChannelNameFormatter().format(channel: channel, forCurrentUserId: .unique),
+            "Darth Maul, Darth Vader and 1 more"
+        )
     }
 
     @MainActor func test_customChannelNameFormatter_scheduledMessageChannel_usesDefaultName() {

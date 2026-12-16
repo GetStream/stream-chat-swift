@@ -31,8 +31,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Add the scheduled message icons to `Appearance.Images`, and `accentPrimarySubtle` and `backgroundUtilityErrorSubtle` to `Appearance.ColorPalette` [#4464](https://github.com/GetStream/stream-chat-swift/pull/4464)
 - Add `ColorPalette.chatTextRead` [#4456](https://github.com/GetStream/stream-chat-swift/pull/4456)
 - Add `accentWarning`, `backgroundUtilityWarningSubtle` and `borderUtilityActive` to `Appearance.ColorPalette`, and the `notificationError` and `notificationWarning` icons [#4485](https://github.com/GetStream/stream-chat-swift/pull/4485)
+- Add `StreamAnimatedImageView` and `StreamAnimatedImage` for playing GIFs [#4475](https://github.com/GetStream/stream-chat-swift/pull/4475)
 ### 🐞 Fixed
-- Fix an unnamed channel of two members showing no name, it is now named after the other member [#4485](https://github.com/GetStream/stream-chat-swift/pull/4485)
+- Show member names as the title of group channels without a name [#4483](https://github.com/GetStream/stream-chat-swift/pull/4483)
+
+## StreamChatUI
+### 🐞 Fixed
+- Fix a reused giphy cell showing the previous message's GIF [#4475](https://github.com/GetStream/stream-chat-swift/pull/4475)
+### 🔄 Changed
+- Replace SwiftyGif with a Stream GIF renderer that uses less memory and CPU [#4475](https://github.com/GetStream/stream-chat-swift/pull/4475)
 
 ## StreamChatAI
 ### 🔄 Changed

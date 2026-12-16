@@ -29,7 +29,7 @@ The public API, as the SDK uses it, is fine. Tooling and agent skills that need 
 - Xcode: 16.x or newer (Apple Silicon supported)
 - Platforms / deployment targets: iOS 13+, macOS 11+, tvOS 15+ (StreamChat only) (see `Package.swift`; do not lower targets without approval)
 - CI: GitHub Actions + Fastlane (see `.github/workflows/smoke-checks.yml`)
-- Linting: SwiftLint (v0.59.1) — config in `.swiftlint.yml`
+- Linting: SwiftLint (v0.65.1) — config in `.swiftlint.yml`
 - Formatting: SwiftFormat (v0.58.2) — config in `.swiftformat`
 - Code generation: SwiftGen (v6.5.1) — generates `L10n.swift` for localization strings
 - Git hooks: lefthook (`lefthook.yml`) — runs SwiftLint fix + SwiftFormat on pre-commit, SwiftLint strict on pre-push
@@ -41,10 +41,9 @@ The public API, as the SDK uses it, is fine. Tooling and agent skills that need 
 - **swift-docc-plugin** (exact 1.0.0) — for documentation generation
 - **StreamLogsUI** from [`stream-logs-ui-swift`](https://github.com/GetStream/stream-logs-ui-swift.git) — used only by StreamChatLogsUI
 - **Vendored libraries** (do not edit directly):
-  - `Sources/StreamChatUI/StreamSwiftyGif/` — vendored SwiftyGif
   - `Sources/StreamChatUI/StreamDifferenceKit/` — vendored DifferenceKit for collection diffing
   - `Sources/StreamChat/StreamStarscream/` — vendored Starscream for WebSocket
-  - Update these via `make update_swiftygif version=X.Y.Z` / `make update_differencekit version=X.Y.Z`
+  - Update these via `make update_differencekit version=X.Y.Z`
 
 ### Project layout (high level)
 
@@ -80,7 +79,6 @@ Sources/
     Resources/             # UIKit-specific resources
     Utils/                 # UIKit utilities
     VoiceRecording/        # Voice recording components
-    StreamSwiftyGif/       # Vendored — do not edit
     StreamDifferenceKit/   # Vendored — do not edit
   StreamChatCommonUI/      # Shared appearance, localization, formatters
     Appearance+*/          # Color palette, design tokens, fonts, images, formatters
