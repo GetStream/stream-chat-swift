@@ -42,6 +42,9 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
     private let channelCreationLock = NSRecursiveLock()
     private var isCreatingChannelOnBackend = false
     private var pendingChannelCreationCompletions: [@MainActor (Error?) -> Void] = []
+    private var isSyncingChannelForPendingMessages = false
+    private var pendingChannelSyncCompletions: [@MainActor (Error?) -> Void] = []
+    private let pendingUnstoredMessages = AllocatedUnfairLock<[PendingUnstoredMessage]>([])
 
     /// The identifier of a channel this controller observes.
     /// Will be `nil` when we want to create direct message channel and `id`
@@ -72,7 +75,87 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
         if state == .initialized {
             setLocalStateBasedOnError(startDatabaseObservers())
         }
-        return messagesObserver?.items ?? []
+        return mergedMessages(stored: messagesObserver?.items ?? [])
+    }
+
+    /// A placeholder channel derived from `channelQuery`, used for rendering pending messages before the channel
+    /// exists locally. Returns `channel` when already loaded.
+    public var placeholderChannel: ChatChannel {
+        if let channel {
+            return channel
+        }
+        let custom = channelQuery.channelInput?.custom
+        return ChatChannel(
+            cid: cid ?? ChannelId(type: channelQuery.type, id: ""),
+            name: custom?["name"]?.stringValue,
+            imageURL: custom?["image"]?.stringValue.flatMap(URL.init(string:)),
+            isHidden: false,
+            lastActiveMembers: [],
+            lastActiveWatchers: [],
+            team: channelQuery.team,
+            unreadCount: .noUnread,
+            memberCount: max(channelQuery.memberIds.count, 2),
+            extraData: [:],
+            latestMessages: [],
+            lastMessageFromCurrentUser: nil,
+            pinnedMessages: [],
+            pendingMessages: [],
+            muteDetails: nil,
+            draftMessage: nil,
+            activeLiveLocations: [],
+            pushPreference: nil
+        )
+    }
+
+    /// Returns whether there are in-memory pending messages waiting for the channel to be created or stored locally
+    /// that failed to send.
+    public var hasFailedPendingMessages: Bool {
+        pendingUnstoredMessages.withLock { pending in
+            pending.contains { $0.message.localState == .sendingFailed }
+        }
+    }
+
+    /// Returns whether `id` belongs to an in-memory pending message waiting for the channel to be created or stored locally.
+    public func hasPendingMessage(id: MessageId) -> Bool {
+        pendingUnstoredMessages.withLock { pending in
+            pending.contains { $0.id == id }
+        }
+    }
+
+    /// Retries sending a failed in-memory pending message by creating or synchronizing the channel first.
+    public func resendPendingMessage(
+        id: MessageId,
+        completion: (@MainActor (Result<MessageId, Error>) -> Void)? = nil
+    ) {
+        guard let updated = updatePendingMessageState(id: id, state: .pendingSend) else {
+            callback {
+                completion?(.failure(ClientError.MessageDoesNotExist(messageId: id)))
+            }
+            return
+        }
+        notifyPendingMessageChange(.update(updated, index: IndexPath(row: 0, section: 0)))
+        deliverPendingMessage(id: id, completion: completion)
+    }
+
+    /// Removes an in-memory pending message that has not been persisted locally yet.
+    public func deletePendingMessage(id: MessageId) {
+        let removed: ChatMessage? = pendingUnstoredMessages.withLock { pending in
+            guard let index = pending.firstIndex(where: { $0.id == id }) else { return nil }
+            return pending.remove(at: index).message
+        }
+        if let removed {
+            notifyPendingMessageChange(.remove(removed, index: IndexPath(row: 0, section: 0)))
+        }
+    }
+
+    /// Retries all failed in-memory pending messages in the order they were sent.
+    public func retryFailedPendingMessages() {
+        let failedIds: [MessageId] = pendingUnstoredMessages.withLock { pending in
+            pending.filter { $0.message.localState == .sendingFailed }.map(\.id)
+        }
+        for id in failedIds {
+            resendPendingMessage(id: id)
+        }
     }
 
     /// Describes the ordering the messages are presented.
@@ -2198,39 +2281,28 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
                 }
                 return
             }
-            createChannelForFirstMessage { [weak self] error in
-                guard let self else { return }
-                if let error {
-                    completion?(.failure(error))
-                    return
-                }
-                guard self.isChannelAlreadyCreated, self.cid != nil else {
-                    self.channelModificationFailed { error in
-                        completion?(.failure(error ?? ClientError.Unknown()))
-                    }
-                    return
-                }
-                self.createNewMessage(
-                    messageId: messageId,
-                    text: text,
-                    pinning: pinning,
-                    isSilent: isSilent,
-                    attachments: attachments,
-                    mentionedUserIds: mentionedUserIds,
-                    mentionedHere: mentionedHere,
-                    mentionedChannel: mentionedChannel,
-                    mentionedGroupIds: mentionedGroupIds,
-                    mentionedRoles: mentionedRoles,
-                    quotedMessageId: quotedMessageId,
-                    skipPush: skipPush,
-                    skipEnrichUrl: skipEnrichUrl,
-                    restrictedVisibility: restrictedVisibility,
-                    location: location,
-                    extraData: extraData,
-                    poll: poll,
-                    completion: completion
-                )
-            }
+            let pending = makePendingUnstoredMessage(
+                messageId: messageId,
+                cid: nil,
+                text: text,
+                pinning: pinning,
+                isSilent: isSilent,
+                attachments: attachments,
+                mentionedUserIds: mentionedUserIds,
+                mentionedHere: mentionedHere,
+                mentionedChannel: mentionedChannel,
+                mentionedGroupIds: mentionedGroupIds,
+                mentionedRoles: mentionedRoles,
+                quotedMessageId: quotedMessageId,
+                skipPush: skipPush,
+                skipEnrichUrl: skipEnrichUrl,
+                restrictedVisibility: restrictedVisibility,
+                location: location,
+                extraData: extraData,
+                poll: poll
+            )
+            appendPendingMessage(pending)
+            deliverPendingMessage(id: pending.id, completion: completion)
             return
         }
 
@@ -2259,6 +2331,31 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
             location: location,
             extraData: extraData
         ) { result in
+            if case let .failure(error) = result, error is ClientError.ChannelDoesNotExist {
+                let pending = self.makePendingUnstoredMessage(
+                    messageId: messageId,
+                    cid: cid,
+                    text: text,
+                    pinning: pinning,
+                    isSilent: isSilent,
+                    attachments: attachments,
+                    mentionedUserIds: mentionedUserIds,
+                    mentionedHere: mentionedHere,
+                    mentionedChannel: mentionedChannel,
+                    mentionedGroupIds: mentionedGroupIds,
+                    mentionedRoles: mentionedRoles,
+                    quotedMessageId: quotedMessageId,
+                    skipPush: skipPush,
+                    skipEnrichUrl: skipEnrichUrl,
+                    restrictedVisibility: restrictedVisibility,
+                    location: location,
+                    extraData: extraData,
+                    poll: poll
+                )
+                self.appendPendingMessage(pending)
+                self.deliverPendingMessage(id: pending.id, completion: completion)
+                return
+            }
             if let newMessage = try? result.get() {
                 self.client.eventNotificationCenter.process(
                     NewMessagePendingEvent(
@@ -2317,6 +2414,27 @@ public enum MessageOrdering: Sendable {
 // MARK: - Helpers
 
 private extension ChatChannelController {
+    struct PendingUnstoredMessage: @unchecked Sendable {
+        let id: MessageId
+        let text: String
+        let pinning: MessagePinning?
+        let isSilent: Bool
+        let attachments: [AnyAttachmentPayload]
+        let mentionedUserIds: [UserId]
+        let mentionedHere: Bool
+        let mentionedChannel: Bool
+        let mentionedGroupIds: [String]
+        let mentionedRoles: [String]
+        let quotedMessageId: MessageId?
+        let skipPush: Bool
+        let skipEnrichUrl: Bool
+        let restrictedVisibility: [UserId]
+        let location: NewLocationInfo?
+        let extraData: [String: RawJSON]
+        let poll: PollPayload?
+        var message: ChatMessage
+    }
+
     private enum ChannelCreationAction {
         case alreadyCreated
         case queued
@@ -2434,6 +2552,328 @@ private extension ChatChannelController {
                 for pendingCompletion in completions {
                     pendingCompletion(error)
                 }
+            }
+        }
+    }
+
+    private var isClientOffline: Bool {
+        switch client.connectionStatus {
+        case .disconnected, .connecting, .disconnecting:
+            return true
+        case .connected, .initialized:
+            return false
+        @unknown default:
+            return false
+        }
+    }
+
+    private func mergedMessages(stored: [ChatMessage]) -> [ChatMessage] {
+        let pending = pendingUnstoredMessages.withLock { $0 }
+        guard !pending.isEmpty else { return stored }
+        let storedIds = Set(stored.map(\.id))
+        let unstored = pending.filter { !storedIds.contains($0.id) }.map(\.message)
+        guard !unstored.isEmpty else { return stored }
+        switch messageOrdering {
+        case .bottomToTop:
+            return unstored.reversed() + stored
+        case .topToBottom:
+            return stored + unstored
+        }
+    }
+
+    private func prunePersistedPendingMessages(storedIds: Set<MessageId>) {
+        guard !storedIds.isEmpty else { return }
+        pendingUnstoredMessages.withLock { pending in
+            pending.removeAll { storedIds.contains($0.id) }
+        }
+    }
+
+    private func makePendingUnstoredMessage(
+        messageId: MessageId?,
+        cid: ChannelId?,
+        text: String,
+        pinning: MessagePinning?,
+        isSilent: Bool,
+        attachments: [AnyAttachmentPayload],
+        mentionedUserIds: [UserId],
+        mentionedHere: Bool,
+        mentionedChannel: Bool,
+        mentionedGroupIds: [String],
+        mentionedRoles: [String],
+        quotedMessageId: MessageId?,
+        skipPush: Bool,
+        skipEnrichUrl: Bool,
+        restrictedVisibility: [UserId],
+        location: NewLocationInfo?,
+        extraData: [String: RawJSON],
+        poll: PollPayload?
+    ) -> PendingUnstoredMessage {
+        let id = messageId ?? .newUniqueId
+        let lastPendingDate = pendingUnstoredMessages.withLock { $0.last?.message.createdAt }
+        let now = max(Date(), (lastPendingDate ?? .distantPast).addingTimeInterval(0.001))
+        let author: ChatUser = {
+            if let currentUserId = client.currentUserId, let user = dataStore.user(id: currentUserId) {
+                return user
+            }
+            return ChatUser(
+                id: client.currentUserId ?? "",
+                name: nil,
+                imageURL: nil,
+                isOnline: false,
+                isBanned: false,
+                isFlaggedByCurrentUser: false,
+                userRole: .user,
+                teamsRole: nil,
+                createdAt: now,
+                updatedAt: now,
+                deactivatedAt: nil,
+                lastActiveAt: nil,
+                teams: [],
+                language: nil,
+                avgResponseTime: nil,
+                extraData: [:]
+            )
+        }()
+        let mentionedUsers = Set(mentionedUserIds.compactMap { dataStore.user(id: $0) })
+        let quotedMessage = quotedMessageId.flatMap { dataStore.message(id: $0) }
+        let attachmentCid = cid ?? ChannelId(type: channelQuery.type, id: "")
+        let localAttachments: [AnyChatMessageAttachment] = attachments.enumerated().compactMap { index, payload in
+            guard let data = try? JSONEncoder.stream.encode(payload.payload.asAnyEncodable) else {
+                return nil
+            }
+            let uploadingState: AttachmentUploadingState? = payload.localFileURL.flatMap { url in
+                (try? AttachmentFile(url: url)).map {
+                    AttachmentUploadingState(localFileURL: url, state: .pendingUpload, file: $0)
+                }
+            }
+            return AnyChatMessageAttachment(
+                id: AttachmentId(cid: attachmentCid, messageId: id, index: index),
+                type: payload.type,
+                payload: data,
+                downloadingState: nil,
+                uploadingState: uploadingState
+            )
+        }
+        let message = ChatMessage(
+            id: id,
+            cid: cid,
+            text: text,
+            type: .regular,
+            command: nil,
+            createdAt: now,
+            locallyCreatedAt: now,
+            updatedAt: now,
+            deletedAt: nil,
+            arguments: nil,
+            parentMessageId: nil,
+            showReplyInChannel: false,
+            replyCount: 0,
+            extraData: extraData,
+            quotedMessage: quotedMessage,
+            isBounced: false,
+            isSilent: isSilent,
+            isShadowed: false,
+            deletedForMe: false,
+            reactionScores: [:],
+            reactionCounts: [:],
+            reactionGroups: [:],
+            author: author,
+            mentionedUsers: mentionedUsers,
+            mentionedHere: mentionedHere,
+            mentionedChannel: mentionedChannel,
+            mentionedRoles: mentionedRoles,
+            threadParticipants: [],
+            attachments: localAttachments,
+            latestReplies: [],
+            localState: .pendingSend,
+            isFlaggedByCurrentUser: false,
+            latestReactions: [],
+            currentUserReactions: [],
+            isSentByCurrentUser: true,
+            pinDetails: nil,
+            translations: nil,
+            originalLanguage: nil,
+            moderationDetails: nil,
+            readBy: [],
+            poll: nil,
+            textUpdatedAt: nil,
+            draftReply: nil,
+            reminder: nil,
+            sharedLocation: nil
+        )
+        return PendingUnstoredMessage(
+            id: id,
+            text: text,
+            pinning: pinning,
+            isSilent: isSilent,
+            attachments: attachments,
+            mentionedUserIds: mentionedUserIds,
+            mentionedHere: mentionedHere,
+            mentionedChannel: mentionedChannel,
+            mentionedGroupIds: mentionedGroupIds,
+            mentionedRoles: mentionedRoles,
+            quotedMessageId: quotedMessageId,
+            skipPush: skipPush,
+            skipEnrichUrl: skipEnrichUrl,
+            restrictedVisibility: restrictedVisibility,
+            location: location,
+            extraData: extraData,
+            poll: poll,
+            message: message
+        )
+    }
+
+    private func appendPendingMessage(_ pending: PendingUnstoredMessage) {
+        pendingUnstoredMessages.withLock { $0.append(pending) }
+        notifyPendingMessageChange(.insert(pending.message, index: IndexPath(row: 0, section: 0)))
+    }
+
+    private func updatePendingMessageState(id: MessageId, state: LocalMessageState) -> ChatMessage? {
+        pendingUnstoredMessages.withLock { pending in
+            guard let index = pending.firstIndex(where: { $0.id == id }) else { return nil }
+            pending[index].message = pending[index].message.changing(state: state)
+            return pending[index].message
+        }
+    }
+
+    private func markPendingMessageFailed(id: MessageId) {
+        guard let failed = updatePendingMessageState(id: id, state: .sendingFailed) else { return }
+        notifyPendingMessageChange(.update(failed, index: IndexPath(row: 0, section: 0)))
+    }
+
+    private func notifyPendingMessageChange(_ change: ListChange<ChatMessage>) {
+        delegateCallback { [weak self] in
+            guard let self else { return }
+            $0.channelController(self, didUpdateMessages: [change])
+        }
+    }
+
+    private func deliverPendingMessage(
+        id: MessageId,
+        completion: (@MainActor (Result<MessageId, Error>) -> Void)?
+    ) {
+        if isClientOffline {
+            markPendingMessageFailed(id: id)
+            callback {
+                completion?(.failure(ClientError.ConnectionError()))
+            }
+            return
+        }
+
+        let ensureChannelReady: (@escaping @MainActor (Error?) -> Void) -> Void = { [weak self] done in
+            guard let self else { return }
+            if !self.isChannelAlreadyCreated {
+                self.createChannelForFirstMessage(done)
+            } else {
+                self.synchronizeChannelForPendingMessage(done)
+            }
+        }
+
+        ensureChannelReady { [weak self] error in
+            guard let self else { return }
+            if let error {
+                self.markPendingMessageFailed(id: id)
+                completion?(.failure(error))
+                return
+            }
+            guard self.isChannelAlreadyCreated, let cid = self.cid else {
+                let notCreatedError = ClientError.ChannelNotCreatedYet()
+                self.markPendingMessageFailed(id: id)
+                completion?(.failure(notCreatedError))
+                return
+            }
+            self.persistPendingMessage(id: id, cid: cid, completion: completion)
+        }
+    }
+
+    private func synchronizeChannelForPendingMessage(_ completion: @escaping @MainActor (Error?) -> Void) {
+        let action: ChannelCreationAction = channelCreationLock.withLock {
+            if channel != nil {
+                return .alreadyCreated
+            }
+            pendingChannelSyncCompletions.append(completion)
+            if isSyncingChannelForPendingMessages {
+                return .queued
+            }
+            isSyncingChannelForPendingMessages = true
+            return .startCreating
+        }
+
+        switch action {
+        case .alreadyCreated:
+            callback { completion(nil) }
+        case .queued:
+            return
+        case .startCreating:
+            synchronizeWithBackend(isInRecoveryMode: false) { [weak self] error in
+                guard let self else { return }
+                let completions = self.channelCreationLock.withLock {
+                    self.isSyncingChannelForPendingMessages = false
+                    let pending = self.pendingChannelSyncCompletions
+                    self.pendingChannelSyncCompletions.removeAll()
+                    return pending
+                }
+                for pendingCompletion in completions {
+                    pendingCompletion(error)
+                }
+            }
+        }
+    }
+
+    private func persistPendingMessage(
+        id: MessageId,
+        cid: ChannelId,
+        completion: (@MainActor (Result<MessageId, Error>) -> Void)?
+    ) {
+        let pending = pendingUnstoredMessages.withLock { list in
+            list.first { $0.id == id }
+        }
+        guard let pending else {
+            callback {
+                completion?(.success(id))
+            }
+            return
+        }
+
+        eventSender.stopTypingIfNeeded()
+
+        updater.createNewMessage(
+            in: cid,
+            messageId: pending.id,
+            text: pending.text,
+            pinning: pending.pinning,
+            isSilent: pending.isSilent,
+            isSystem: false,
+            command: nil,
+            arguments: nil,
+            attachments: pending.attachments,
+            mentionedUserIds: pending.mentionedUserIds,
+            mentionedHere: pending.mentionedHere,
+            mentionedChannel: pending.mentionedChannel,
+            mentionedGroupIds: pending.mentionedGroupIds,
+            mentionedRoles: pending.mentionedRoles,
+            quotedMessageId: pending.quotedMessageId,
+            skipPush: pending.skipPush,
+            skipEnrichUrl: pending.skipEnrichUrl,
+            restrictedVisibility: pending.restrictedVisibility,
+            poll: pending.poll,
+            location: pending.location,
+            extraData: pending.extraData
+        ) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case let .success(newMessage):
+                self.client.eventNotificationCenter.process(
+                    NewMessagePendingEvent(
+                        message: newMessage,
+                        cid: cid
+                    )
+                )
+            case .failure:
+                self.markPendingMessageFailed(id: pending.id)
+            }
+            self.callback {
+                completion?(result.map(\.id))
             }
         }
     }
@@ -2587,6 +3027,7 @@ private extension ChatChannelController {
                 itemReuseKeyPaths: (\ChatMessage.id, \MessageDTO.id)
             )
             observer.onDidChange = { [weak self] changes in
+                self?.prunePersistedPendingMessages(storedIds: Set(self?.messagesObserver?.items.map(\.id) ?? []))
                 self?.delegateCallback { [weak self] in
                     guard let self = self else { return }
                     log.debug("didUpdateMessages: \(changes.map(\.debugDescription))")
