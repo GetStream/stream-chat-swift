@@ -62,12 +62,13 @@ fi
 # Linux runners only lint the code. SwiftGen and Sourcery have no Linux build.
 if [[ $OS == Linux && ${SKIP_SWIFT_BOOTSTRAP:-} != true ]]; then
   puts "Install SwiftLint v${SWIFT_LINT_VERSION}"
-  DOWNLOAD_URL="https://github.com/realm/SwiftLint/releases/download/${SWIFT_LINT_VERSION}/swiftlint_linux.zip"
+  DOWNLOAD_URL="https://github.com/realm/SwiftLint/releases/download/${SWIFT_LINT_VERSION}/swiftlint_linux_amd64.zip"
   DOWNLOAD_PATH="/tmp/swiftlint-${SWIFT_LINT_VERSION}.zip"
   wget "$DOWNLOAD_URL" -O "$DOWNLOAD_PATH"
   shasum -a 256 -c - <<< "$SWIFT_LINT_LINUX_SHA256  $DOWNLOAD_PATH"
   unzip -o "$DOWNLOAD_PATH" -d "/tmp/swiftlint-${SWIFT_LINT_VERSION}"
-  sudo install -m 755 "/tmp/swiftlint-${SWIFT_LINT_VERSION}/swiftlint" /usr/local/bin/swiftlint
+  # The dynamic binary needs libxml2.so.2, which Ubuntu 26.04 lacks.
+  sudo install -m 755 "/tmp/swiftlint-${SWIFT_LINT_VERSION}/swiftlint-static" /usr/local/bin/swiftlint
   swiftlint version
 
   puts "Install SwiftFormat v${SWIFT_FORMAT_VERSION}"
