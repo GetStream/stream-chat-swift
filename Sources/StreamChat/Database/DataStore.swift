@@ -58,14 +58,35 @@ public struct DataStore {
         try? database.readAndWait { try? $0.channel(cid: cid)?.asModel() }
     }
 
-    /// Loads the direct message channel with a user from the **local data store**.
+    /// The direct message channel with `userId` stored on the device, when there is one.
     ///
-    /// - Returns: The direct message channel when it is stored locally.
-    /// - Parameter userId: The other participant of the direct message.
-    public func directMessageChannel(with userId: UserId) -> ChatChannel? {
+    /// A group channel with the same two members is not a direct message channel.
+    /// When nothing is stored locally, use a channel controller to fetch or create the channel.
+    ///
+    /// - Parameters:
+    ///   - userId: The id of the other participant.
+    ///   - type: The channel type to match. Defaults to ``ChannelType/messaging``.
+    ///   - team: An optional team to filter by.
+    public func directMessageChannel(
+        with userId: UserId,
+        type: ChannelType = .messaging,
+        team: TeamId? = nil
+    ) -> ChatChannel? {
         try? database.readAndWait { session in
             guard let context = session as? NSManagedObjectContext else { return nil }
-            return try ChannelDTO.directMessageChannel(participantId: userId, context: context)?.asModel()
+            let dto: ChannelDTO?
+            if let currentUserId = session.currentUser?.user.id {
+                guard currentUserId != userId else { return nil }
+                dto = ChannelDTO.distinctChannel(
+                    type: type,
+                    memberIds: [currentUserId, userId],
+                    team: team,
+                    context: context
+                )
+            } else {
+                dto = ChannelDTO.directMessageChannel(participantId: userId, context: context)
+            }
+            return try dto?.asModel()
         }
     }
 

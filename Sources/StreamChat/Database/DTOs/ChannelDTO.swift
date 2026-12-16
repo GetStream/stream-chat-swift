@@ -546,6 +546,34 @@ extension ChannelDTO {
         request.fetchLimit = 1
         return try? context.fetch(request).first
     }
+
+    static func distinctChannel(
+        type: ChannelType,
+        memberIds: Set<UserId>,
+        team: TeamId? = nil,
+        matchExactTeam: Bool = false,
+        context: NSManagedObjectContext
+    ) -> ChannelDTO? {
+        guard !memberIds.isEmpty else { return nil }
+        let request = NSFetchRequest<ChannelDTO>(entityName: ChannelDTO.entityName)
+        ChannelDTO.applyPrefetchingState(to: request)
+        request.sortDescriptors = [NSSortDescriptor(keyPath: \ChannelDTO.updatedAt, ascending: false)]
+        var predicates: [NSPredicate] = [
+            NSPredicate(format: "cid CONTAINS ':!members'"),
+            NSPredicate(format: "typeRawValue == %@", type.rawValue),
+            NSPredicate(format: "members.@count == %d", memberIds.count)
+        ] + memberIds.sorted().map { NSPredicate(format: "ANY members.user.id == %@", $0) }
+        if matchExactTeam {
+            predicates.append(
+                team.map { NSPredicate(format: "team == %@", $0) } ?? NSPredicate(format: "team == nil")
+            )
+        } else if let team {
+            predicates.append(NSPredicate(format: "team == %@", team))
+        }
+        request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: predicates)
+        request.fetchLimit = 1
+        return try? context.fetch(request).first
+    }
 }
 
 extension ChannelDTO {

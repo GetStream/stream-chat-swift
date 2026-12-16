@@ -57,60 +57,20 @@ class ChannelUpdater: Worker, @unchecked Sendable {
         paginationStateHandler.begin(pagination: pagination)
 
         let didLoadFirstPage = channelQuery.pagination?.parameter == nil
-        let resetMembersAndReads = didLoadFirstPage
-        let resetMessages = didLoadFirstPage
-        let resetWatchers = didLoadFirstPage
 
-        let completion: @Sendable (Result<ChannelPayload, Error>) -> Void = { [weak database] result in
+        let completion: @Sendable (Result<ChannelPayload, Error>) -> Void = { result in
             do {
                 let pagination = channelQuery.pagination
                 self.paginationStateHandler.end(pagination: pagination, with: result.map(\.messages))
 
                 let payload = try result.get()
-
-                onChannelCreated?(payload.channel.cid)
-
-                database?.write { session in
-                    // State layer returns paginated members using the member list query dto.
-                    // Fetching channel data should prepopulate it. Then we can save an API call
-                    // for providing member data.
-                    let memberListQuery = ChannelMemberListQuery(cid: payload.channel.cid, sort: actions?.updateMemberList ?? [])
-
-                    if let channelDTO = session.channel(cid: payload.channel.cid) {
-                        if resetMessages {
-                            channelDTO.cleanAllMessagesExcludingLocalOnly()
-                        }
-                        if resetMembersAndReads {
-                            if let memberListQueryDTO = session.channelMemberListQuery(queryHash: memberListQuery.queryHash) {
-                                memberListQueryDTO.members.removeAll()
-                            }
-                            channelDTO.members.removeAll()
-                            channelDTO.reads.removeAll()
-                        }
-                        if resetWatchers {
-                            channelDTO.watchers.removeAll()
-                        }
-                    }
-
-                    let updatedChannel = try session.saveChannel(payload: payload)
-                    updatedChannel.oldestMessageAt = self.paginationState.oldestMessageAt?.bridgeDate
-                    updatedChannel.newestMessageAt = self.paginationState.newestMessageAt?.bridgeDate
-
-                    // Share member data with member list query without any filters (requres ChannelDTO to be saved first)
-                    let memberListQueryDTO: ChannelMemberListQueryDTO = try {
-                        if let dto = session.channelMemberListQuery(queryHash: memberListQuery.queryHash) {
-                            return dto
-                        }
-                        return try session.saveQuery(memberListQuery)
-                    }()
-                    memberListQueryDTO.members.formUnion(updatedChannel.members)
-                } completion: { error in
-                    if let error = error {
-                        completion?(.failure(error))
-                        return
-                    }
-                    completion?(.success(payload))
-                }
+                self.saveChannelPayload(
+                    payload,
+                    resetState: didLoadFirstPage,
+                    actions: actions,
+                    onChannelCreated: onChannelCreated,
+                    completion: completion
+                )
             } catch {
                 completion?(.failure(error))
             }
@@ -122,6 +82,127 @@ class ChannelUpdater: Worker, @unchecked Sendable {
             apiClient.recoveryRequest(endpoint: endpoint, completion: completion)
         } else {
             apiClient.request(endpoint: endpoint, completion: completion)
+        }
+    }
+
+    func findExistingChannel(
+        channelQuery: ChannelQuery,
+        isInRecoveryMode: Bool,
+        onChannelFound: (@Sendable (ChannelId) -> Void)? = nil,
+        completion: (@Sendable (Result<ChannelPayload?, Error>) -> Void)? = nil
+    ) {
+        let listQuery: ChannelListQuery
+        if let cid = channelQuery.cid {
+            listQuery = ChannelListQuery(filter: .equal(.cid, to: cid), pageSize: 1)
+        } else if !channelQuery.memberIds.isEmpty {
+            var filters: [Filter<ChannelListFilterScope>] = [
+                .equal(.type, to: channelQuery.type),
+                .equal(.memberCount, to: channelQuery.memberIds.count)
+            ] + channelQuery.memberIds.sorted().map { .containMembers(userIds: [$0]) }
+            if let team = channelQuery.channelInput?.team {
+                filters.append(.equal(.team, to: team))
+            }
+            listQuery = ChannelListQuery(filter: .and(filters), pageSize: .channelsPageSize)
+        } else {
+            completion?(.success(nil))
+            return
+        }
+
+        let pagination = channelQuery.pagination
+        paginationStateHandler.begin(pagination: pagination)
+
+        let requestCompletion: @Sendable (Result<ChannelListPayload, Error>) -> Void = { result in
+            switch result {
+            case let .success(listPayload):
+                let existingPayload = Self.matchingExistingChannel(in: listPayload.channels, for: channelQuery)
+                self.paginationStateHandler.end(
+                    pagination: pagination,
+                    with: .success(existingPayload?.messages ?? [])
+                )
+                guard let existingPayload else {
+                    completion?(.success(nil))
+                    return
+                }
+                self.saveChannelPayload(
+                    existingPayload,
+                    resetState: pagination?.parameter == nil,
+                    actions: nil,
+                    onChannelCreated: onChannelFound
+                ) { saveResult in
+                    completion?(saveResult.map(Optional.some))
+                }
+            case let .failure(error):
+                self.paginationStateHandler.end(pagination: pagination, with: .failure(error))
+                completion?(.failure(error))
+            }
+        }
+
+        let endpoint = listQuery.endpoint
+
+        if isInRecoveryMode {
+            apiClient.recoveryRequest(endpoint: endpoint, completion: requestCompletion)
+        } else {
+            apiClient.request(endpoint: endpoint, completion: requestCompletion)
+        }
+    }
+
+    private static func matchingExistingChannel(
+        in channels: [ChannelPayload],
+        for channelQuery: ChannelQuery
+    ) -> ChannelPayload? {
+        if let cid = channelQuery.cid {
+            return channels.first { $0.channel.cid == cid }
+        }
+        let expectedTeam = channelQuery.channelInput?.team
+        return channels.first {
+            $0.channel.cid.isDirectMessageChannel && $0.channel.team == expectedTeam
+        }
+    }
+
+    private func saveChannelPayload(
+        _ payload: ChannelPayload,
+        resetState: Bool,
+        actions: ChannelUpdateActions?,
+        onChannelCreated: (@Sendable (ChannelId) -> Void)?,
+        completion: (@Sendable (Result<ChannelPayload, Error>) -> Void)?
+    ) {
+        onChannelCreated?(payload.channel.cid)
+
+        database.write { [weak self] session in
+            guard let self else { return }
+            // State layer returns paginated members using the member list query dto.
+            // Fetching channel data should prepopulate it. Then we can save an API call
+            // for providing member data.
+            let memberListQuery = ChannelMemberListQuery(cid: payload.channel.cid, sort: actions?.updateMemberList ?? [])
+
+            if let channelDTO = session.channel(cid: payload.channel.cid), resetState {
+                channelDTO.cleanAllMessagesExcludingLocalOnly()
+                if let memberListQueryDTO = session.channelMemberListQuery(queryHash: memberListQuery.queryHash) {
+                    memberListQueryDTO.members.removeAll()
+                }
+                channelDTO.members.removeAll()
+                channelDTO.reads.removeAll()
+                channelDTO.watchers.removeAll()
+            }
+
+            let updatedChannel = try session.saveChannel(payload: payload)
+            updatedChannel.oldestMessageAt = self.paginationState.oldestMessageAt?.bridgeDate
+            updatedChannel.newestMessageAt = self.paginationState.newestMessageAt?.bridgeDate
+
+            // Share member data with member list query without any filters (requires ChannelDTO to be saved first)
+            let memberListQueryDTO: ChannelMemberListQueryDTO = try {
+                if let dto = session.channelMemberListQuery(queryHash: memberListQuery.queryHash) {
+                    return dto
+                }
+                return try session.saveQuery(memberListQuery)
+            }()
+            memberListQueryDTO.members.formUnion(updatedChannel.members)
+        } completion: { error in
+            if let error {
+                completion?(.failure(error))
+                return
+            }
+            completion?(.success(payload))
         }
     }
 

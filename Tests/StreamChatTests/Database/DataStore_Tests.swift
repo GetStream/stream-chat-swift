@@ -42,22 +42,45 @@ final class DataStore_Tests: XCTestCase {
         }
     }
 
-    func test_directMessageChannelIsLoaded() throws {
-        let userId: UserId = .unique
+    func test_directMessageChannel_isTheStoredChannelWithTheTwoMembers() throws {
+        let currentUserId: UserId = .unique
+        let otherUserId: UserId = .unique
         let cid = ChannelId(type: .messaging, id: "!members-\(String.unique)")
+        try _client.databaseContainer.createCurrentUser(id: currentUserId)
+        try saveChannel(cid: cid, memberIds: [currentUserId, otherUserId])
 
-        XCTAssertNil(dataStore.directMessageChannel(with: userId))
+        XCTAssertEqual(dataStore.directMessageChannel(with: otherUserId)?.cid, cid)
+        XCTAssertNil(dataStore.directMessageChannel(with: .unique))
+    }
 
+    func test_directMessageChannel_whenTheStoredChannelIsAGroup_returnsNil() throws {
+        let currentUserId: UserId = .unique
+        let otherUserId: UserId = .unique
+        try _client.databaseContainer.createCurrentUser(id: currentUserId)
+        try saveChannel(cid: .unique, memberIds: [currentUserId, otherUserId])
+
+        XCTAssertNil(dataStore.directMessageChannel(with: otherUserId))
+    }
+
+    func test_directMessageChannel_respectsChannelTypeAndTeam() throws {
+        let currentUserId: UserId = .unique
+        let otherUserId: UserId = .unique
+        let messagingCid = ChannelId(type: .messaging, id: "!members-\(String.unique)")
+        let teamCid = ChannelId(type: .team, id: "!members-\(String.unique)")
+        try _client.databaseContainer.createCurrentUser(id: currentUserId)
         try _client.databaseContainer.writeSynchronously { session in
-            try session.saveChannel(
-                payload: .dummy(
-                    channel: .dummy(cid: cid),
-                    members: [.dummy(user: .dummy(userId: userId)), .dummy(user: .dummy(userId: .unique))]
-                )
-            )
+            let members: [MemberPayload] = [
+                .dummy(user: .dummy(userId: currentUserId)),
+                .dummy(user: .dummy(userId: otherUserId))
+            ]
+            try session.saveChannel(payload: .dummy(channel: .dummy(cid: messagingCid, team: "alpha"), members: members))
+            try session.saveChannel(payload: .dummy(channel: .dummy(cid: teamCid, team: "beta"), members: members))
         }
 
-        XCTAssertEqual(dataStore.directMessageChannel(with: userId)?.cid, cid)
+        XCTAssertEqual(dataStore.directMessageChannel(with: otherUserId, type: .messaging, team: "alpha")?.cid, messagingCid)
+        XCTAssertNil(dataStore.directMessageChannel(with: otherUserId, type: .messaging, team: "beta"))
+        XCTAssertEqual(dataStore.directMessageChannel(with: otherUserId, type: .team, team: "beta")?.cid, teamCid)
+        XCTAssertNil(dataStore.directMessageChannel(with: currentUserId))
     }
 
     func test_channelIsLoaded() throws {
@@ -100,4 +123,15 @@ final class DataStore_Tests: XCTestCase {
 // Make `DataStore_Tests` to test is the same way we will use it.
 extension DataStore_Tests: DataStoreProvider {
     var client: ChatClient { _client }
+
+    private func saveChannel(cid: ChannelId, memberIds: [UserId]) throws {
+        try _client.databaseContainer.writeSynchronously { session in
+            try session.saveChannel(
+                payload: .dummy(
+                    channel: .dummy(cid: cid),
+                    members: memberIds.map { .dummy(user: .dummy(userId: $0)) }
+                )
+            )
+        }
+    }
 }

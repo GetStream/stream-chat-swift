@@ -2,6 +2,7 @@
 // Copyright © 2026 Stream.io Inc. All rights reserved.
 //
 
+import CoreData
 @testable import StreamChat
 @testable import StreamChatTestTools
 import XCTest
@@ -3091,6 +3092,102 @@ final class ChannelUpdater_Tests: XCTestCase {
         XCTAssertNotNil(channel?.pushPreference)
         XCTAssertEqual(channel?.pushPreference?.level, .all)
         XCTAssertNil(channel?.pushPreference?.disabledUntil)
+    }
+
+    // MARK: - FindExistingChannel
+
+    func test_findExistingChannel_whenDistinctChannelExists_savesChannelWithoutChannelListQuery() throws {
+        let query = ChannelQuery(
+            type: .messaging,
+            id: nil,
+            channelInput: ChannelInput(
+                name: nil,
+                imageURL: nil,
+                team: "alpha",
+                members: ["alice", "bob"],
+                invites: [],
+                filterTags: [],
+                extraData: [:]
+            )
+        )
+        let groupCid = ChannelId(type: .messaging, id: "group-\(String.unique)")
+        let dmCid = ChannelId(type: .messaging, id: "!members-\(String.unique)")
+        let response = ChannelListPayload(
+            channels: [
+                .dummy(channel: .dummy(cid: groupCid, team: "alpha")),
+                .dummy(channel: .dummy(cid: dmCid, team: "alpha"))
+            ]
+        )
+
+        let exp = expectation(description: "findExistingChannel completes")
+        nonisolated(unsafe) var foundCid: ChannelId?
+        nonisolated(unsafe) var receivedPayload: ChannelPayload?
+
+        channelUpdater.findExistingChannel(
+            channelQuery: query,
+            isInRecoveryMode: false,
+            onChannelFound: { foundCid = $0 },
+            completion: { result in
+                receivedPayload = try? result.get()
+                exp.fulfill()
+            }
+        )
+
+        XCTAssertEqual(apiClient.request_endpoint?.path.value, "/api/v2/chat/channels")
+        apiClient.test_simulateResponse(.success(response))
+        waitForExpectations(timeout: defaultTimeout)
+
+        XCTAssertEqual(foundCid, dmCid)
+        XCTAssertEqual(receivedPayload?.channel.cid, dmCid)
+
+        let savedChannel = try database.readSynchronously { session in
+            try session.channel(cid: dmCid)?.asModel()
+        }
+        XCTAssertEqual(savedChannel?.cid, dmCid)
+
+        let savedListQueriesCount = try database.readSynchronously { session -> Int in
+            guard let context = session as? NSManagedObjectContext else { return -1 }
+            return try context.count(for: ChannelListQueryDTO.fetchRequest())
+        }
+        XCTAssertEqual(savedListQueriesCount, 0)
+    }
+
+    func test_findExistingChannel_whenOnlyGroupChannelMatches_returnsNilWithoutSaving() throws {
+        let query = ChannelQuery(
+            type: .messaging,
+            id: nil,
+            channelInput: ChannelInput(
+                name: nil,
+                imageURL: nil,
+                team: nil,
+                members: ["alice", "bob"],
+                invites: [],
+                filterTags: [],
+                extraData: [:]
+            )
+        )
+        let groupCid = ChannelId(type: .messaging, id: "group-\(String.unique)")
+        let response = ChannelListPayload(channels: [.dummy(channel: .dummy(cid: groupCid))])
+
+        let exp = expectation(description: "findExistingChannel completes")
+        nonisolated(unsafe) var foundCid: ChannelId?
+        nonisolated(unsafe) var receivedPayload: ChannelPayload?
+
+        channelUpdater.findExistingChannel(
+            channelQuery: query,
+            isInRecoveryMode: false,
+            onChannelFound: { foundCid = $0 },
+            completion: { result in
+                receivedPayload = try? result.get()
+                exp.fulfill()
+            }
+        )
+
+        apiClient.test_simulateResponse(.success(response))
+        waitForExpectations(timeout: defaultTimeout)
+
+        XCTAssertNil(foundCid)
+        XCTAssertNil(receivedPayload)
     }
 
     // MARK: - Helpers

@@ -8,6 +8,24 @@ import XCTest
 
 final class ChannelQuery_Tests: XCTestCase {
     // Test ChannelQuery encoded correctly
+    func test_memberIds_areTheMembersTheChannelIsCreatedWith() {
+        let input = ChannelInput(
+            name: nil,
+            imageURL: nil,
+            team: "alpha",
+            members: ["leia", "luke"],
+            invites: [],
+            filterTags: [],
+            extraData: [:]
+        )
+
+        let query = ChannelQuery(type: .messaging, id: nil, channelInput: input)
+        XCTAssertEqual(["leia", "luke"], query.memberIds)
+        XCTAssertEqual("alpha", query.team)
+        XCTAssertEqual([], ChannelQuery(cid: .unique).memberIds)
+        XCTAssertNil(ChannelQuery(cid: .unique).team)
+    }
+
     func test_channelQuery_encodedCorrectly() throws {
         let cid: ChannelId = .unique
         let paginationParameter: PaginationParameter = .lessThan("testId")

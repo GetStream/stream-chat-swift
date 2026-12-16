@@ -30,6 +30,18 @@ public struct ChannelQuery: Encodable, Sendable {
     public var includeScheduledMessages = false
     /// Channel data that is needed only when creating channel
     let channelInput: ChannelInput?
+
+    /// The ids of the members the channel is created with, such as the members of a direct message
+    /// channel that is not created yet. Empty when the query does not create a channel with members.
+    public var memberIds: Set<UserId> {
+        Set(channelInput?.members?.compactMap(\.userId) ?? [])
+    }
+
+    /// The team the channel is created in, when one is set.
+    public var team: TeamId? {
+        channelInput?.team
+    }
+
     /// A pagination for members for the channel to be retrieved.
     let membersPagination: Pagination?
 

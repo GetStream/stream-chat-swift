@@ -3538,6 +3538,158 @@ final class ChannelController_Tests: XCTestCase {
         }
     }
 
+    func test_createNewMessage_whenTheDirectMessageChannelIsNotCreated_failsWithoutCreatingIt() throws {
+        setupControllerForNewDirectMessageChannel(currentUserId: .unique, otherUserId: .unique)
+
+        let result: Result<MessageId, Error> = try waitFor { completion in
+            controller.createNewMessage(text: .unique) { completion($0) }
+        }
+
+        XCTAssert(result.error is ClientError.ChannelNotCreatedYet)
+        XCTAssertNil(env.channelUpdater?.update_channelQuery)
+        XCTAssertNil(env.channelUpdater?.createNewMessage_cid)
+    }
+
+    func test_createNewMessage_whenCreatesChannelOnFirstMessage_createsTheChannelThenSendsTheMessage() throws {
+        setupControllerForNewDirectMessageChannel(currentUserId: .unique, otherUserId: .unique)
+        controller.createsChannelOnFirstMessage = true
+        let text: String = .unique
+        let newMessage = ChatMessage.mock()
+
+        nonisolated(unsafe) var result: Result<MessageId, Error>?
+        controller.createNewMessage(text: text) { result = $0 }
+
+        AssertAsync.willBeTrue(env.channelUpdater?.update_channelQuery != nil)
+        XCTAssertNil(env.channelUpdater?.createNewMessage_cid)
+        env.channelUpdater?.update_onChannelCreated?(channelId)
+        env.channelUpdater?.update_completion?(.success(dummyPayload(with: channelId)))
+
+        AssertAsync.willBeEqual(env.channelUpdater?.createNewMessage_cid, channelId)
+        XCTAssertEqual(env.channelUpdater?.createNewMessage_text, text)
+        env.channelUpdater?.createNewMessage_completion?(.success(newMessage))
+        AssertAsync.willBeEqual(result?.value, newMessage.id)
+    }
+
+    func test_createNewMessage_whenCreatesChannelOnFirstMessage_andTheChannelFailsToBeCreated_failsWithoutSending() throws {
+        setupControllerForNewDirectMessageChannel(currentUserId: .unique, otherUserId: .unique)
+        controller.createsChannelOnFirstMessage = true
+        let error = TestError()
+
+        nonisolated(unsafe) var result: Result<MessageId, Error>?
+        controller.createNewMessage(text: .unique) { result = $0 }
+
+        AssertAsync.willBeTrue(env.channelUpdater?.update_completion != nil)
+        env.channelUpdater?.update_completion?(.failure(error))
+
+        AssertAsync.willBeTrue(result != nil)
+        XCTAssertNotNil(result?.error)
+        XCTAssertNil(env.channelUpdater?.createNewMessage_cid)
+    }
+
+    func test_createNewMessage_whenCreatesChannelOnFirstMessage_coalescesConcurrentChannelCreation() throws {
+        setupControllerForNewDirectMessageChannel(currentUserId: .unique, otherUserId: .unique)
+        controller.createsChannelOnFirstMessage = true
+
+        nonisolated(unsafe) var firstResult: Result<MessageId, Error>?
+        nonisolated(unsafe) var secondResult: Result<MessageId, Error>?
+        controller.createNewMessage(text: "First") { firstResult = $0 }
+        controller.createNewMessage(text: "Second") { secondResult = $0 }
+
+        AssertAsync.willBeEqual(env.channelUpdater?.update_callCount, 1)
+        env.channelUpdater?.update_onChannelCreated?(channelId)
+        env.channelUpdater?.update_completion?(.success(dummyPayload(with: channelId)))
+
+        AssertAsync.willBeEqual(env.channelUpdater?.update_callCount, 1)
+        AssertAsync.willBeEqual(env.channelUpdater?.createNewMessage_cid, channelId)
+        XCTAssertNil(firstResult)
+        XCTAssertNil(secondResult)
+    }
+
+    func test_synchronize_whenCreatesChannelOnFirstMessage_checksForExistingChannelWithoutCreating() throws {
+        setupControllerForNewDirectMessageChannel(currentUserId: .unique, otherUserId: .unique)
+        controller.createsChannelOnFirstMessage = true
+
+        nonisolated(unsafe) var syncError: Error?
+        nonisolated(unsafe) var completed = false
+        controller.synchronize { error in
+            syncError = error
+            completed = true
+        }
+
+        AssertAsync.willBeEqual(env.channelUpdater?.findExistingChannel_callCount, 1)
+        XCTAssertEqual(env.channelUpdater?.update_callCount, 0)
+
+        env.channelUpdater?.findExistingChannel_completion?(.success(nil))
+
+        AssertAsync.willBeTrue(completed)
+        XCTAssertNil(syncError)
+        XCTAssertNil(controller.cid)
+        XCTAssertNil(controller.channel)
+        XCTAssertEqual(controller.state, .remoteDataFetched)
+    }
+
+    func test_synchronize_whenCreatesChannelOnFirstMessage_andExistingChannelIsFoundRemotely_bindsCidWithoutCreating() throws {
+        setupControllerForNewDirectMessageChannel(currentUserId: .unique, otherUserId: .unique)
+        controller.createsChannelOnFirstMessage = true
+        let dmCid = ChannelId(type: .messaging, id: "!members-\(String.unique)")
+
+        nonisolated(unsafe) var syncError: Error?
+        nonisolated(unsafe) var completed = false
+        controller.synchronize { error in
+            syncError = error
+            completed = true
+        }
+
+        AssertAsync.willBeEqual(env.channelUpdater?.findExistingChannel_callCount, 1)
+        XCTAssertEqual(env.channelUpdater?.update_callCount, 0)
+
+        env.channelUpdater?.findExistingChannel_onChannelFound?(dmCid)
+        env.channelUpdater?.findExistingChannel_completion?(.success(dummyPayload(with: dmCid)))
+
+        AssertAsync.willBeTrue(completed)
+        XCTAssertNil(syncError)
+        XCTAssertEqual(controller.cid, dmCid)
+        XCTAssertEqual(env.channelUpdater?.update_callCount, 0)
+    }
+
+    func test_synchronize_whenCreatesChannelOnFirstMessage_andChannelIsStoredLocally_bindsStoredChannel() throws {
+        let currentUserId: UserId = .unique
+        let otherUserId: UserId = .unique
+        let dmCid = ChannelId(type: .messaging, id: "!members-\(String.unique)")
+        try client.databaseContainer.createCurrentUser(id: currentUserId)
+        try client.databaseContainer.writeSynchronously { session in
+            try session.saveChannel(
+                payload: .dummy(
+                    channel: .dummy(cid: dmCid),
+                    members: [.dummy(user: .dummy(userId: currentUserId)), .dummy(user: .dummy(userId: otherUserId))]
+                )
+            )
+        }
+        setupControllerForNewDirectMessageChannel(currentUserId: currentUserId, otherUserId: otherUserId)
+        controller.createsChannelOnFirstMessage = true
+
+        controller.synchronize()
+
+        XCTAssertEqual(controller.cid, dmCid)
+        XCTAssertEqual(controller.channel?.cid, dmCid)
+        XCTAssertEqual(env.channelUpdater?.findExistingChannel_callCount, 0)
+        AssertAsync.willBeEqual(env.channelUpdater?.update_callCount, 1)
+    }
+
+    func test_synchronize_whenCreatesChannelOnFirstMessage_andLookupFails_reportsError() throws {
+        setupControllerForNewDirectMessageChannel(currentUserId: .unique, otherUserId: .unique)
+        controller.createsChannelOnFirstMessage = true
+
+        nonisolated(unsafe) var syncError: Error?
+        controller.synchronize { syncError = $0 }
+
+        AssertAsync.willBeEqual(env.channelUpdater?.findExistingChannel_callCount, 1)
+        env.channelUpdater?.findExistingChannel_completion?(.failure(TestError()))
+
+        AssertAsync.willBeTrue(syncError != nil)
+        XCTAssertNil(controller.cid)
+    }
+
     func test_createNewMessage_sendsNewMessagePendingEvent() throws {
         let exp = expectation(description: "should complete create new message")
 
