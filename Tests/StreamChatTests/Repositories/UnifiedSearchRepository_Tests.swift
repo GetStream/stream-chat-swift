@@ -81,6 +81,21 @@ final class UnifiedSearchRepository_Tests: XCTestCase {
         XCTAssertNil(results.channels)
     }
 
+    func test_search_whenAllSectionsFailAndAnEntityIsNotListed_thenItsSectionHasTheFallbackError() async throws {
+        let message = "all sections failed: channels=unsupported, users=backend_timeout"
+        mockFailure(code: -1, message: message, statusCode: 500)
+
+        let results = try await repository.search(
+            query: UnifiedSearchQuery(text: "han", entities: [.messages, .users, .channels]),
+            cursors: [:],
+            currentUserId: nil
+        )
+
+        XCTAssertEqual(.internalError, results.messages?.error?.code)
+        XCTAssertEqual(.backendTimeout, results.users?.error?.code)
+        XCTAssertEqual(.unsupported, results.channels?.error?.code)
+    }
+
     func test_search_whenTheOnlyEntityFails_thenItsSectionHasTheError() async throws {
         let cases: [(code: Int, statusCode: Int, message: String, expected: UnifiedSearchSectionError.Code)] = [
             (132, 503, "all sections failed: users=backend_timeout", .backendTimeout),

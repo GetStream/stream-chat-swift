@@ -103,13 +103,21 @@ extension UnifiedSearchResults {
         } else {
             .internalError
         }
+        // The message can be wrapped in quotes: SearchAll failed with error: "all sections failed: users=unsupported"
+        let listed: [String: String] = apiError.message.split(separator: ":").last.map { list in
+            list.split(separator: ",").reduce(into: [:]) { codes, pair in
+                let sides = pair.split(separator: "=", maxSplits: 1)
+                guard sides.count == 2 else { return }
+                let entity = sides[0].trimmingCharacters(in: .whitespacesAndNewlines)
+                let code = sides[1].trimmingCharacters(in: .whitespaces.union(.init(charactersIn: "\"")))
+                guard !code.isEmpty else { return }
+                codes[entity] = code
+            }
+        } ?? [:]
         func sectionError(for entity: UnifiedSearchEntity) -> UnifiedSearchSectionError? {
             guard query.entities.contains(entity) else { return nil }
-            let code = apiError.message
-                .range(of: entity.rawValue + "=")
-                .map { apiError.message[$0.upperBound...].prefix { $0.isLetter || $0 == "_" } }
-                .flatMap { $0.isEmpty ? nil : UnifiedSearchSectionError.Code(rawValue: String($0)) }
-            return UnifiedSearchSectionError(code: code ?? fallbackCode, message: apiError.message)
+            let code = listed[entity.rawValue].map(UnifiedSearchSectionError.Code.init(rawValue:)) ?? fallbackCode
+            return UnifiedSearchSectionError(code: code, message: apiError.message)
         }
         self.init(
             messages: sectionError(for: .messages).map { UnifiedSearchSection(error: $0) },
