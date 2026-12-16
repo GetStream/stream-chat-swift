@@ -1,7 +1,8 @@
 # CI runners
 
 macOS jobs run on the self-hosted `scaleway-macos` runner group, in every
-workflow. Ubuntu jobs run on the GitHub-managed `github-public-amd64` group.
+workflow. Ubuntu jobs run on the self-hosted `stream-public-amd64` group
+(`public-amd64-2core`, or `public-amd64-small` for tiny jobs).
 
 ## Run PR checks
 
