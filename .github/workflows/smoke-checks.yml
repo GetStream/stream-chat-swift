@@ -42,7 +42,7 @@ permissions:
 jobs:
   guard:
     name: Guard
-    runs-on: { group: stream-public-amd64, labels: public-amd64-2core }
+    runs-on: { group: stream-public-amd64, labels: public-amd64-small }
     permissions:
       actions: write # to cancel skip-ci runs
       checks: read # to skip checks already verified
@@ -316,7 +316,7 @@ jobs:
 
   allure_testops_launch:
     name: Launch Allure TestOps
-    runs-on: { group: stream-public-amd64, labels: public-amd64-2core }
+    runs-on: { group: stream-public-amd64, labels: public-amd64-small }
     if: ${{ !cancelled() && !failure() && github.event.inputs.record_snapshots != 'true' && needs.build-test-app-and-frameworks.outputs.e2e_batches != '[]' && fromJSON(needs.guard.outputs.checks).e2e }}
     needs:
       - guard
@@ -402,7 +402,7 @@ jobs:
   # The number of E2E batches depends on the PR, so branch protection requires this job instead of each batch.
   test-e2e-debug-result:
     name: Test E2E UI (Debug) Result
-    runs-on: { group: stream-public-amd64, labels: public-amd64-2core }
+    runs-on: { group: stream-public-amd64, labels: public-amd64-small }
     if: always()
     needs:
       - guard

@@ -251,7 +251,7 @@ jobs:
 
   slack:
     name: Slack Report
-    runs-on: { group: stream-public-amd64, labels: public-amd64-2core }
+    runs-on: { group: stream-public-amd64, labels: public-amd64-small }
     needs: [build-and-test-llc-debug, build-and-test-common-ui-debug, test-e2e-debug, build-old-xcode, automated-code-review]
     if: failure() && github.event_name == 'schedule'
     steps:
