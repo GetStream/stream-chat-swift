@@ -20,6 +20,7 @@ final class CurrentUserUpdater_Mock: CurrentUserUpdater, @unchecked Sendable {
     @Atomic var addDevice_currentUserId: UserId?
     @Atomic var addDevice_pushProvider: PushProvider?
     @Atomic var addDevice_providerName: String?
+    @Atomic var addDevice_idType: CreateDeviceRequest.IdType?
     @Atomic var addDevice_forceRegistration: Bool?
     @Atomic var addDevice_completion: ((Error?) -> Void)?
 
@@ -81,6 +82,7 @@ final class CurrentUserUpdater_Mock: CurrentUserUpdater, @unchecked Sendable {
         deviceId: DeviceId,
         pushProvider: PushProvider,
         providerName: String?,
+        idType: CreateDeviceRequest.IdType?,
         currentUserId: UserId,
         forceRegistration: Bool = false,
         completion: ((Error?) -> Void)? = nil
@@ -89,6 +91,7 @@ final class CurrentUserUpdater_Mock: CurrentUserUpdater, @unchecked Sendable {
         addDevice_currentUserId = currentUserId
         addDevice_pushProvider = pushProvider
         addDevice_providerName = providerName
+        addDevice_idType = idType
         addDevice_forceRegistration = forceRegistration
         addDevice_completion = completion
     }

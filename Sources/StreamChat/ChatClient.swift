@@ -106,6 +106,10 @@ public class ChatClient: @unchecked Sendable {
         environment.rolesRepositoryBuilder(apiClient)
     }()
 
+    lazy var unifiedSearchRepository: UnifiedSearchRepository = {
+        environment.unifiedSearchRepositoryBuilder(apiClient)
+    }()
+
     let channelListUpdater: ChannelListUpdater
 
     /// Handler for watching channels and preventing duplicate watch requests.
