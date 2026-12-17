@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Add `ChatMessageController.transcribe()` and `Chat.transcribeMessage(_:)` for requesting voice message transcripts [#4450](https://github.com/GetStream/stream-chat-swift/pull/4450)
 - Add `ScheduledMessageChannel.isDirectMessageChannel` [#4464](https://github.com/GetStream/stream-chat-swift/pull/4464)
 - Add message marks for played receipts in voice messages, audios and videos [#4456](https://github.com/GetStream/stream-chat-swift/pull/4456)
+- Add `PushDevice.firebase(installationId:providerName:)` for registering Firebase Installation IDs [#4473](https://github.com/GetStream/stream-chat-swift/pull/4473)
 - Add `ChatUnifiedSearchController` and `UnifiedSearch` for searching messages, users and channels with one request [#4485](https://github.com/GetStream/stream-chat-swift/pull/4485)
 ### 🐞 Fixed
 - Fix scheduled messages going out of sync with the server [#4426](https://github.com/GetStream/stream-chat-swift/pull/4426)
