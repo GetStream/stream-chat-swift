@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Add `ScheduledMessageChannel.isDirectMessageChannel` [#4464](https://github.com/GetStream/stream-chat-swift/pull/4464)
 - Add message marks for played receipts in voice messages, audios and videos [#4456](https://github.com/GetStream/stream-chat-swift/pull/4456)
 - Add `PushDevice.firebase(installationId:providerName:)` for registering Firebase Installation IDs [#4473](https://github.com/GetStream/stream-chat-swift/pull/4473)
+- Add `ChatUnifiedSearchController` and `UnifiedSearch` for searching messages, users and channels with one request [#4485](https://github.com/GetStream/stream-chat-swift/pull/4485)
 ### 🐞 Fixed
 - Fix scheduled messages going out of sync with the server [#4426](https://github.com/GetStream/stream-chat-swift/pull/4426)
 - Fix a scheduled message sent now moving to the top of the list before it is sent [#4465](https://github.com/GetStream/stream-chat-swift/pull/4465)
@@ -30,6 +31,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Add `ChannelNameFormatter.format(channel:forCurrentUserId:)` for a `ScheduledMessageChannel` [#4464](https://github.com/GetStream/stream-chat-swift/pull/4464)
 - Add the scheduled message icons to `Appearance.Images`, and `accentPrimarySubtle` and `backgroundUtilityErrorSubtle` to `Appearance.ColorPalette` [#4464](https://github.com/GetStream/stream-chat-swift/pull/4464)
 - Add `ColorPalette.chatTextRead` [#4456](https://github.com/GetStream/stream-chat-swift/pull/4456)
+- Add `accentWarning`, `backgroundUtilityWarningSubtle` and `borderUtilityActive` to `Appearance.ColorPalette`, and the `notificationError` and `notificationWarning` icons [#4485](https://github.com/GetStream/stream-chat-swift/pull/4485)
 - Add `StreamAnimatedImageView` and `StreamAnimatedImage` for playing GIFs [#4475](https://github.com/GetStream/stream-chat-swift/pull/4475)
 ### 🐞 Fixed
 - Show member names as the title of group channels without a name [#4483](https://github.com/GetStream/stream-chat-swift/pull/4483)

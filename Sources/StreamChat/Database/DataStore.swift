@@ -2,6 +2,7 @@
 // Copyright © 2026 Stream.io Inc. All rights reserved.
 //
 
+import CoreData
 import Foundation
 
 /// Types conforming to this protocol automatically exposes public `dataStore` variable.
@@ -55,6 +56,17 @@ public struct DataStore {
     /// - Parameter cid: An cid of a channel.
     public func channel(cid: ChannelId) -> ChatChannel? {
         try? database.readAndWait { try? $0.channel(cid: cid)?.asModel() }
+    }
+
+    /// Loads the direct message channel with a user from the **local data store**.
+    ///
+    /// - Returns: The direct message channel when it is stored locally.
+    /// - Parameter userId: The other participant of the direct message.
+    public func directMessageChannel(with userId: UserId) -> ChatChannel? {
+        try? database.readAndWait { session in
+            guard let context = session as? NSManagedObjectContext else { return nil }
+            return try ChannelDTO.directMessageChannel(participantId: userId, context: context)?.asModel()
+        }
     }
 
     /// Loads a message model with a matching `id` from the **local data store**.

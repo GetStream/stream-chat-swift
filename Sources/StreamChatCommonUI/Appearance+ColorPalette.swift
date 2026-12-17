@@ -79,6 +79,8 @@ public extension Appearance {
         public lazy var accentSuccess: UIColor = UIColor(light: .green400, dark: .green300)
         /// Indicates a failure or destructive state. Used for failed messages, validation errors, and deletions.
         public lazy var accentError: UIColor = UIColor(light: .red500, dark: .red400)
+        /// Indicates a state which needs attention. Used for warnings and limit notices.
+        public lazy var accentWarning: UIColor = UIColor(light: .yellow200, dark: .yellow150)
         /// A mid-tone gray for de-emphasized UI elements.
         public lazy var accentNeutral: UIColor = chrome500
 
@@ -122,6 +124,8 @@ public extension Appearance {
         public lazy var backgroundUtilityDisabled: UIColor = chrome100
         /// A subtle tint of the error color. Used as the background of error notifications.
         public lazy var backgroundUtilityErrorSubtle: UIColor = UIColor(light: .red50, dark: .red800)
+        /// A subtle tint of the warning color. Used as the background of warning notifications.
+        public lazy var backgroundUtilityWarningSubtle: UIColor = UIColor(light: .yellow50, dark: .yellow800)
 
         // MARK: - Text
 
@@ -158,6 +162,8 @@ public extension Appearance {
         public lazy var borderCoreOpacitySubtle: UIColor = UIColor(light: UIColor(hex: 0x1a1b251a), dark: UIColor(hex: 0xffffff33))
         /// A stronger transparent border for elements on colored or dark backgrounds. Used for waveform bars and similar treatments.
         public lazy var borderCoreOpacityStrong: UIColor = UIColor(light: UIColor(hex: 0x1a1b2540), dark: UIColor(hex: 0xffffff40))
+        /// Border for the focused state of interactive elements. Used for the active search input.
+        public lazy var borderUtilityActive: UIColor = accentPrimary
         /// Border for non-interactive elements. Matches the disabled surface to visually flatten the element.
         public lazy var borderUtilityDisabled: UIColor = chrome100
         /// Border for disabled elements on elevated surfaces. Stays visually distinct from the surface without drawing attention.
