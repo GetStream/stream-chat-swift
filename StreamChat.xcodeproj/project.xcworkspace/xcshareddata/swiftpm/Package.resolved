@@ -51,8 +51,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/GetStream/stream-core-swift",
       "state" : {
-        "branch" : "develop",
-        "revision" : "dade3e3b5d9f6084ef5c51672fd1e3040061ac1f"
+        "revision" : "65afc7dc99eb118eb6a82318b980f6d64cd30977",
+        "version" : "0.19.0"
       }
     },
     {
