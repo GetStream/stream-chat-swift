@@ -480,6 +480,26 @@ final class CurrentUserController_Tests: XCTestCase {
         XCTAssertNotNil(env.currentUserUpdater.addDevice_completion)
     }
 
+    func test_addDevice_whenFirebaseInstallationId_callsCurrentUserUpdaterWithFidIdType() {
+        client.authenticationRepository.setMockToken()
+
+        controller.addDevice(.firebase(installationId: "fid", providerName: "firebase-config"))
+
+        XCTAssertEqual(env.currentUserUpdater.addDevice_id, "fid")
+        XCTAssertEqual(env.currentUserUpdater.addDevice_pushProvider, PushProvider.firebase)
+        XCTAssertEqual(env.currentUserUpdater.addDevice_providerName, "firebase-config")
+        XCTAssertEqual(env.currentUserUpdater.addDevice_idType, .fid)
+    }
+
+    func test_addDevice_whenFirebaseToken_callsCurrentUserUpdaterWithoutIdType() {
+        client.authenticationRepository.setMockToken()
+
+        controller.addDevice(.firebase(token: "token"))
+
+        XCTAssertNotNil(env.currentUserUpdater.addDevice_id)
+        XCTAssertNil(env.currentUserUpdater.addDevice_idType)
+    }
+
     func test_addDevice_forwardsForceRegistration() {
         client.authenticationRepository.setMockToken()
 
