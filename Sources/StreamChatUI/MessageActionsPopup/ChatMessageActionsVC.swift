@@ -191,23 +191,44 @@ open class ChatMessageActionsVC: _ViewController, ThemeProvider {
     }
 
     /// Returns `ChatMessageActionItem` for edit action
+    ///
+    /// After the message's edit window has passed, tapping it shows an alert instead of editing the message.
     open func editActionItem() -> ChatMessageActionItem {
         EditActionItem(
-            action: { [weak self] in self?.handleAction($0) },
+            action: { [weak self] actionItem in
+                guard let self else { return }
+                if let message, channel?.isEditWindowExpired(for: message) == true {
+                    alertsRouter.showMessageEditWindowExpiredAlert { self.delegate?.chatMessageActionsVCDidFinish(self) }
+                    return
+                }
+                handleAction(actionItem)
+            },
             appearance: appearance
         )
     }
 
     /// Returns `ChatMessageActionItem` for delete action
+    ///
+    /// After the message's delete window has passed, tapping it shows an alert instead of deleting the message.
     open func deleteActionItem() -> ChatMessageActionItem {
         DeleteActionItem(
             action: { [weak self] _ in
                 guard let self = self else { return }
+                if let message, channel?.isDeleteWindowExpired(for: message) == true {
+                    alertsRouter.showMessageDeleteWindowExpiredAlert { self.delegate?.chatMessageActionsVCDidFinish(self) }
+                    return
+                }
                 self.alertsRouter.showMessageDeletionConfirmationAlert { confirmed in
                     guard confirmed else { return }
 
-                    self.messageController.deleteMessage { _ in
-                        self.delegate?.chatMessageActionsVCDidFinish(self)
+                    self.messageController.deleteMessage { error in
+                        if error is ClientError.MessageDeleteWindowExpired {
+                            self.alertsRouter.showMessageDeleteWindowExpiredAlert {
+                                self.delegate?.chatMessageActionsVCDidFinish(self)
+                            }
+                        } else {
+                            self.delegate?.chatMessageActionsVCDidFinish(self)
+                        }
                     }
                 }
             },

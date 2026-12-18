@@ -36,6 +36,27 @@ open class AlertsRouter: NavigationRouter<UIViewController> {
         rootViewController.present(alert, animated: true)
     }
 
+    /// Shows an alert that the message can no longer be edited because its edit window has passed.
+    ///
+    /// - Parameter dismissed: Called when the user dismisses the alert.
+    open func showMessageEditWindowExpiredAlert(dismissed: @escaping () -> Void) {
+        showMessageWindowExpiredAlert(message: L10n.Message.Actions.Edit.windowExpired, dismissed: dismissed)
+    }
+
+    /// Shows an alert that the message can no longer be deleted because its delete window has passed.
+    ///
+    /// - Parameter dismissed: Called when the user dismisses the alert.
+    open func showMessageDeleteWindowExpiredAlert(dismissed: @escaping () -> Void) {
+        showMessageWindowExpiredAlert(message: L10n.Message.Actions.Delete.windowExpired, dismissed: dismissed)
+    }
+
+    /// Shows an alert with the given text and an OK button.
+    private func showMessageWindowExpiredAlert(message: String, dismissed: @escaping () -> Void) {
+        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        alert.addAction(.init(title: L10n.Alert.Actions.ok, style: .default, handler: { _ in dismissed() }))
+        rootViewController.present(alert, animated: true)
+    }
+
     /// Shows an alert with confirmation for message flag.
     ///
     /// - Parameters:

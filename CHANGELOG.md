@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Add message marks for played receipts in voice messages, audios and videos [#4456](https://github.com/GetStream/stream-chat-swift/pull/4456)
 - Add `PushDevice.firebase(installationId:providerName:)` for registering Firebase Installation IDs [#4473](https://github.com/GetStream/stream-chat-swift/pull/4473)
 - Add `ChatUnifiedSearchController` and `UnifiedSearch` for searching messages, users and channels with one request [#4485](https://github.com/GetStream/stream-chat-swift/pull/4485)
+- Add `ChannelConfig.messageEditWindow` and `messageDeleteWindow`, and `ChatChannel.isEditWindowExpired(for:)` and `isDeleteWindowExpired(for:)` [#4495](https://github.com/GetStream/stream-chat-swift/pull/4495)
 ### 🐞 Fixed
 - Fix scheduled messages going out of sync with the server [#4426](https://github.com/GetStream/stream-chat-swift/pull/4426)
 - Fix a scheduled message sent now moving to the top of the list before it is sent [#4465](https://github.com/GetStream/stream-chat-swift/pull/4465)
@@ -24,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### 🔄 Changed
 - `ScheduledMessageFailure.isRetryable` is false when the server is unavailable or rate limits the request [#4464](https://github.com/GetStream/stream-chat-swift/pull/4464)
 - Delete a scheduled message right away, also offline. The completion no longer waits for the server [#4465](https://github.com/GetStream/stream-chat-swift/pull/4465)
+- Editing or deleting a message after the channel's edit or delete window fails with `ClientError.MessageEditWindowExpired` or `ClientError.MessageDeleteWindowExpired` [#4495](https://github.com/GetStream/stream-chat-swift/pull/4495)
 
 ## StreamChatCommonUI
 ### ✅ Added
@@ -33,10 +35,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Add `ColorPalette.chatTextRead` [#4456](https://github.com/GetStream/stream-chat-swift/pull/4456)
 - Add `accentWarning`, `backgroundUtilityWarningSubtle` and `borderUtilityActive` to `Appearance.ColorPalette`, and the `notificationError` and `notificationWarning` icons [#4485](https://github.com/GetStream/stream-chat-swift/pull/4485)
 - Add `StreamAnimatedImageView` and `StreamAnimatedImage` for playing GIFs [#4475](https://github.com/GetStream/stream-chat-swift/pull/4475)
+- Add the `message.actions.edit.window-expired` and `message.actions.delete.window-expired` localization keys [#4495](https://github.com/GetStream/stream-chat-swift/pull/4495)
 ### 🐞 Fixed
 - Show member names as the title of group channels without a name [#4483](https://github.com/GetStream/stream-chat-swift/pull/4483)
 
 ## StreamChatUI
+### ✅ Added
+- Show an alert when editing or deleting a message after the channel's edit or delete window [#4495](https://github.com/GetStream/stream-chat-swift/pull/4495)
 ### 🐞 Fixed
 - Fix a reused giphy cell showing the previous message's GIF [#4475](https://github.com/GetStream/stream-chat-swift/pull/4475)
 ### 🔄 Changed

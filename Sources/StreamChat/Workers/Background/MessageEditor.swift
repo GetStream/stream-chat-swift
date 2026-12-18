@@ -87,6 +87,19 @@ class MessageEditor: Worker, @unchecked Sendable {
                         )
                     )
                 ) { [weak self, weak messageRepository] apiResult in
+                    if apiResult.error?.isMessageWindowExpiredError == true {
+                        let result: Result<ChatMessage, Error> = .failure(ClientError.MessageEditWindowExpired(messageId: messageId))
+                        messageRepository?.getMessage(messageId: messageId, discardingLocalChanges: true) { [weak self, weak messageRepository] error in
+                            guard error != nil else {
+                                self?.removeMessageIDAndContinue(messageId, result: result)
+                                return
+                            }
+                            messageRepository?.updateMessage(withID: messageId, localState: .syncingFailed) { [weak self] _ in
+                                self?.removeMessageIDAndContinue(messageId, result: result)
+                            }
+                        }
+                        return
+                    }
                     let newMessageState: LocalMessageState? = apiResult.error == nil ? nil : .syncingFailed
 
                     messageRepository?.updateMessage(
