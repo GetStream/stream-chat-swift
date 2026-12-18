@@ -148,6 +148,34 @@ final class UnifiedSearchPayloads_Tests: XCTestCase {
         XCTAssertTrue(channel.latestMessages.isEmpty)
     }
 
+    func test_asModel_whenAllSectionsFail() throws {
+        let results = try decode(
+            """
+            {
+              "messages": {"error": {"code": "backend_timeout", "message": "messages search timed out"}},
+              "users": {"error": {"code": "unsupported", "message": "users search is unsupported"}},
+              "channels": {"error": {"code": "internal_error", "message": "channels search failed"}}
+            }
+            """
+        ).asModel(currentUserId: currentUserId)
+
+        XCTAssertEqual(
+            UnifiedSearchSectionError(code: .backendTimeout, message: "messages search timed out"),
+            results.messages?.error
+        )
+        XCTAssertEqual(true, results.messages?.items.isEmpty)
+        XCTAssertEqual(
+            UnifiedSearchSectionError(code: .unsupported, message: "users search is unsupported"),
+            results.users?.error
+        )
+        XCTAssertEqual(true, results.users?.items.isEmpty)
+        XCTAssertEqual(
+            UnifiedSearchSectionError(code: .internalError, message: "channels search failed"),
+            results.channels?.error
+        )
+        XCTAssertEqual(true, results.channels?.items.isEmpty)
+    }
+
     func test_asModel_whenSectionsAreEmptyOrMissing() throws {
         let results = try decode(
             """

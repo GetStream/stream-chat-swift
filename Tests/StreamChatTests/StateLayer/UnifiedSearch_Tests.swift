@@ -104,6 +104,30 @@ final class UnifiedSearch_Tests: XCTestCase {
         }
     }
 
+    func test_searchQuery_whenAllSectionsFail_thenDoesNotThrowAndEachSectionHasItsError() async throws {
+        let messagesError = UnifiedSearchSectionError(code: .backendTimeout, message: "messages search timed out")
+        let usersError = UnifiedSearchSectionError(code: .unsupported, message: "users search is unsupported")
+        let channelsError = UnifiedSearchSectionError(code: .internalError, message: "channels search failed")
+        repository.search_result = .success(
+            .mock(
+                messages: UnifiedSearchSection(error: messagesError),
+                users: UnifiedSearchSection(error: usersError),
+                channels: UnifiedSearchSection(error: channelsError)
+            )
+        )
+
+        let results = try await search.search(text: "han")
+
+        XCTAssertEqual(messagesError, results.messages?.error)
+        XCTAssertEqual(usersError, results.users?.error)
+        XCTAssertEqual(channelsError, results.channels?.error)
+        await MainActor.run {
+            XCTAssertEqual(messagesError, search.state.messages?.error)
+            XCTAssertEqual(usersError, search.state.users?.error)
+            XCTAssertEqual(channelsError, search.state.channels?.error)
+        }
+    }
+
     func test_searchQuery_whenTextIsEmptyOrWhitespace_thenResultsAreClearedWithoutRequest() async throws {
         repository.search_result = .success(.mock(users: users(["u1"])))
         try await search.search(text: "han")
