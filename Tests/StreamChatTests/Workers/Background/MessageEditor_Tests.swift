@@ -277,6 +277,34 @@ final class MessageEditor_Tests: XCTestCase {
         XCTAssertCall("updateMessage(withID:localState:completion:)", on: messageRepository, times: 2)
     }
 
+    func test_editor_whenServerRefusesForEditWindow_discardsLocalEditAndFails() throws {
+        let messageId: MessageId = .unique
+        let currentUserId: UserId = .unique
+        try database.createCurrentUser(id: currentUserId)
+
+        let editor = try XCTUnwrap(editor)
+        let finished = expectation(description: "edit request finished")
+        nonisolated(unsafe) var receivedError: Error?
+        Task {
+            do {
+                _ = try await editor.waitForAPIRequest(messageId: messageId)
+            } catch {
+                receivedError = error
+            }
+            finished.fulfill()
+        }
+
+        try database.createMessage(id: messageId, authorId: currentUserId, localState: .pendingSync)
+        apiClient.waitForRequest()
+        let refusal = ClientError(with: APIError(code: 142, message: .unique, statusCode: 403))
+        apiClient.test_simulateResponse(Result<UpdateMessageResponse, Error>.failure(refusal))
+        wait(for: [finished], timeout: defaultTimeout)
+
+        XCTAssertTrue(receivedError is ClientError.MessageEditWindowExpired)
+        XCTAssertCall("getMessage(messageId:discardingLocalChanges:completion:)", on: messageRepository, times: 1)
+        XCTAssertEqual(messageRepository.updatedMessageLocalState, .syncing)
+    }
+
     func test_editor_doesNotRetainItself() throws {
         let currentUserId: UserId = .unique
         let messageId: MessageId = .unique

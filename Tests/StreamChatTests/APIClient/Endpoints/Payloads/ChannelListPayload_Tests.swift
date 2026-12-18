@@ -618,6 +618,8 @@ final class ChannelPayload_Tests: XCTestCase {
         XCTAssertEqual(config.scheduledMessagesMaxLeadTime, 2_592_000)
         XCTAssertEqual(config.scheduledMessagesMinLeadTime, 60)
         XCTAssertEqual(config.markTypes, [.played])
+        XCTAssertEqual(config.messageEditWindow, 300)
+        XCTAssertEqual(config.messageDeleteWindow, 600)
         XCTAssertEqual(
             config.commands,
             [.init(name: "giphy", description: "Post a random gif to the channel", set: "fun_set", args: "[text]")]
@@ -649,6 +651,14 @@ final class ChannelPayload_Tests: XCTestCase {
         let config = try JSONDecoder.default.decode(ChannelDetailPayload.self, from: data).config
 
         XCTAssertEqual(config.markTypes, [])
+    }
+
+    func test_channelConfig_whenMessageWindowsAreMissing_hasNoLimits() throws {
+        let data = XCTestCase.mockData(fromJSONFile: "ChannelPayload")
+        let config = try JSONDecoder.default.decode(ChannelDetailPayload.self, from: data).config
+
+        XCTAssertEqual(config.messageEditWindow, 0)
+        XCTAssertEqual(config.messageDeleteWindow, 0)
     }
 
     func test_newestMessage_whenMessagesAreSortedDesc() throws {

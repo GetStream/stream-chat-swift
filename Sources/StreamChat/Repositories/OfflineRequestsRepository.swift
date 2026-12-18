@@ -170,6 +170,15 @@ class OfflineRequestsRepository: @unchecked Sendable {
                         subsystems: .offlineSupport
                     )
                     group.leave()
+                case let .failure(error) where error.isMessageWindowExpiredError:
+                    switch endpoint.path {
+                    case let .updateMessage(messageId), let .updateMessagePartial(messageId), let .deleteMessage(messageId):
+                        self?.messageRepository.getMessage(messageId: messageId, discardingLocalChanges: true) { _ in
+                            deleteQueuedRequestAndComplete()
+                        }
+                    default:
+                        deleteQueuedRequestAndComplete()
+                    }
                 case let .failure(error):
                     log.info(
                         "Request for /\(endpoint.path) failed: \(error)",

@@ -939,6 +939,90 @@ final class MessageUpdater_Tests: XCTestCase {
         AssertAsync.willBeEqual(apiClient.request_endpoint, AnyEndpoint(expectedEndpoint))
     }
 
+    // MARK: Message edit and delete windows
+
+    func test_editMessage_whenEditWindowExpired_failsAndKeepsMessage() throws {
+        let messageId: MessageId = .unique
+        let initialText: String = .unique
+        try createMessageOutsideWindows(id: messageId, text: initialText)
+
+        let result = try waitFor {
+            messageUpdater.editMessage(
+                messageId: messageId,
+                text: .unique,
+                skipEnrichUrl: false,
+                skipPush: false,
+                restrictedVisibility: [],
+                completion: $0
+            )
+        }
+
+        XCTAssertTrue(result.error is ClientError.MessageEditWindowExpired)
+        let state = try database.readSynchronously { session in
+            (session.message(id: messageId)?.text, session.message(id: messageId)?.localMessageState)
+        }
+        XCTAssertEqual(state.0, initialText)
+        XCTAssertNil(state.1)
+    }
+
+    func test_deleteMessage_whenDeleteWindowExpired_failsWithoutRequest() throws {
+        let messageId: MessageId = .unique
+        try createMessageOutsideWindows(id: messageId)
+
+        let error = try waitFor { messageUpdater.deleteMessage(messageId: messageId, hard: false, completion: $0) }
+
+        XCTAssertTrue(error is ClientError.MessageDeleteWindowExpired)
+        XCTAssertNil(apiClient.request_endpoint)
+        XCTAssertNil(try database.readSynchronously { $0.message(id: messageId)?.localMessageState })
+    }
+
+    func test_deleteMessage_whenDeleteForMe_ignoresDeleteWindow() throws {
+        let messageId: MessageId = .unique
+        try createMessageOutsideWindows(id: messageId)
+
+        messageUpdater.deleteMessage(messageId: messageId, hard: false, deleteForMe: true)
+
+        let expectedEndpoint: Endpoint<DeleteMessageResponse> = .deleteMessage(id: messageId, hard: false, deleteForMe: true)
+        XCTAssertEqual(apiClient.waitForRequest(), AnyEndpoint(expectedEndpoint))
+    }
+
+    func test_deleteMessage_whenServerRefusesForDeleteWindow_restoresMessageAndFails() throws {
+        let currentUserId: UserId = .unique
+        let messageId: MessageId = .unique
+        try database.createCurrentUser(id: currentUserId)
+        try database.createMessage(id: messageId, authorId: currentUserId)
+
+        let completionCalled = expectation(description: "completion called")
+        nonisolated(unsafe) var completionError: Error?
+        messageUpdater.deleteMessage(messageId: messageId, hard: false) {
+            completionError = $0
+            completionCalled.fulfill()
+        }
+        apiClient.waitForRequest()
+        apiClient.test_simulateResponse(Result<DeleteMessageResponse, Error>.failure(messageWindowExpiredError))
+        wait(for: [completionCalled], timeout: defaultTimeout)
+
+        XCTAssertTrue(completionError is ClientError.MessageDeleteWindowExpired)
+        XCTAssertNil(try database.readSynchronously { $0.message(id: messageId)?.localMessageState })
+    }
+
+    private var messageWindowExpiredError: ClientError {
+        ClientError(with: APIError(code: 142, message: .unique, statusCode: 403))
+    }
+
+    /// Creates a message of the current user that is older than the channel's edit and delete windows.
+    private func createMessageOutsideWindows(id: MessageId, text: String = .unique) throws {
+        let currentUserId: UserId = .unique
+        let cid: ChannelId = .unique
+        try database.createCurrentUser(id: currentUserId)
+        try database.createMessage(id: id, authorId: currentUserId, cid: cid, text: text)
+        try database.writeSynchronously { session in
+            session.message(id: id)?.createdAt = Date(timeIntervalSinceNow: -120).bridgeDate
+            session.channel(cid: cid)?.config.messageEditWindow = 60
+            session.channel(cid: cid)?.config.messageDeleteWindow = 60
+        }
+    }
+
     // MARK: Get message
 
     func test_getMessage_shouldForwardSuccess() {

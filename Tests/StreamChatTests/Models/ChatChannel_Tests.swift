@@ -859,6 +859,90 @@ final class ChatChannel_Tests: XCTestCase {
         )
     }
 
+    // MARK: Message Edit and Delete Windows
+
+    func test_isWindowExpired_whenOwnMessageIsOlderThanWindow_returnsTrue() {
+        let channel = windowChannel(editWindow: 60, deleteWindow: 60)
+        let message = windowMessage(age: 61)
+
+        XCTAssertTrue(channel.isEditWindowExpired(for: message, now: windowNow))
+        XCTAssertTrue(channel.isDeleteWindowExpired(for: message, now: windowNow))
+    }
+
+    func test_isWindowExpired_whenAgeEqualsWindow_returnsFalse() {
+        let channel = windowChannel(editWindow: 60, deleteWindow: 60)
+        let message = windowMessage(age: 60)
+
+        XCTAssertFalse(channel.isEditWindowExpired(for: message, now: windowNow))
+        XCTAssertFalse(channel.isDeleteWindowExpired(for: message, now: windowNow))
+    }
+
+    func test_isWindowExpired_whenWindowIsZero_returnsFalse() {
+        let channel = windowChannel(editWindow: 0, deleteWindow: 0)
+        let message = windowMessage(age: 1_000_000)
+
+        XCTAssertFalse(channel.isEditWindowExpired(for: message, now: windowNow))
+        XCTAssertFalse(channel.isDeleteWindowExpired(for: message, now: windowNow))
+    }
+
+    func test_isWindowExpired_editAndDeleteWindowsAreIndependent() {
+        let channel = windowChannel(editWindow: 60, deleteWindow: 120)
+        let message = windowMessage(age: 90)
+
+        XCTAssertTrue(channel.isEditWindowExpired(for: message, now: windowNow))
+        XCTAssertFalse(channel.isDeleteWindowExpired(for: message, now: windowNow))
+    }
+
+    func test_isWindowExpired_whenMessageIsFromOtherUser_returnsFalse() {
+        let channel = windowChannel(editWindow: 60, deleteWindow: 60)
+        let message = windowMessage(age: 61, isSentByCurrentUser: false)
+
+        XCTAssertFalse(channel.isEditWindowExpired(for: message, now: windowNow))
+        XCTAssertFalse(channel.isDeleteWindowExpired(for: message, now: windowNow))
+    }
+
+    func test_isWindowExpired_whenUserCanChangeAnyMessage_returnsFalseForThatAction() {
+        let channel = windowChannel(editWindow: 60, deleteWindow: 60, ownCapabilities: [.updateAnyMessage])
+        let message = windowMessage(age: 61)
+
+        XCTAssertFalse(channel.isEditWindowExpired(for: message, now: windowNow))
+        XCTAssertTrue(channel.isDeleteWindowExpired(for: message, now: windowNow))
+    }
+
+    func test_isWindowExpired_whenMessageIsOnlyOnDevice_returnsFalse() {
+        let channel = windowChannel(editWindow: 60, deleteWindow: 60)
+        let message = windowMessage(age: 61, localState: .sendingFailed)
+
+        XCTAssertFalse(channel.isEditWindowExpired(for: message, now: windowNow))
+        XCTAssertFalse(channel.isDeleteWindowExpired(for: message, now: windowNow))
+    }
+
+    private let windowNow = Date(timeIntervalSince1970: 1_000_000)
+
+    private func windowChannel(
+        editWindow: TimeInterval,
+        deleteWindow: TimeInterval,
+        ownCapabilities: Set<ChannelCapability> = [.updateOwnMessage, .deleteOwnMessage]
+    ) -> ChatChannel {
+        .mock(
+            cid: .unique,
+            config: .mock(messageEditWindow: editWindow, messageDeleteWindow: deleteWindow),
+            ownCapabilities: ownCapabilities
+        )
+    }
+
+    private func windowMessage(
+        age: TimeInterval,
+        isSentByCurrentUser: Bool = true,
+        localState: LocalMessageState? = nil
+    ) -> ChatMessage {
+        .mock(
+            createdAt: windowNow.addingTimeInterval(-age),
+            localState: localState,
+            isSentByCurrentUser: isSentByCurrentUser
+        )
+    }
+
     private func setupChannel(withCapabilities capabilities: Set<ChannelCapability>) -> ChatChannel {
         .mock(
             cid: .unique,

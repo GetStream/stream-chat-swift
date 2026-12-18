@@ -2,6 +2,7 @@
 // Copyright © 2026 Stream.io Inc. All rights reserved.
 //
 
+import CoreData
 @testable import StreamChat
 @testable import StreamChatTestTools
 import XCTest
@@ -1887,6 +1888,19 @@ final class ChannelDTO_Tests: XCTestCase {
             Assert.willBeTrue((try? getChannel().lastActiveWatchers.isEmpty) ?? false)
             Assert.willBeEqual(try? getChannel().watcherCount, 0)
         }
+    }
+
+    func test_channelConfig_whenConvertedToDTO_thenKeepsMessageWindows() throws {
+        let config = ChannelConfig.mock(messageEditWindow: 300, messageDeleteWindow: 600)
+
+        nonisolated(unsafe) var loadedConfig: ChannelConfig?
+        try database.writeSynchronously { session in
+            let context = try XCTUnwrap(session as? NSManagedObjectContext)
+            loadedConfig = try config.asDTO(context: context, cid: "test").asModel()
+        }
+
+        XCTAssertEqual(loadedConfig?.messageEditWindow, 300)
+        XCTAssertEqual(loadedConfig?.messageDeleteWindow, 600)
     }
 
     func test_channelConfigCommands_whenConvertedToDTO_thenPreserveOrder() {

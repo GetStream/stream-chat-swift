@@ -539,6 +539,30 @@ import XCTest
 
         XCTAssertFalse(vc.messageActions.contains(where: { $0 is EditActionItem }))
     }
+
+    // MARK: - Message Edit and Delete Windows
+
+    func test_editActionItem_whenEditWindowExpired_showsAlertInsteadOfEditing() {
+        let (alertsRouter, delegate) = simulateMessageOutsideWindows()
+        let item = vc.editActionItem()
+
+        item.action(item)
+
+        XCTAssertEqual(alertsRouter.editWindowExpiredAlertCount, 1)
+        XCTAssertTrue(delegate.tappedActionItems.isEmpty)
+        XCTAssertEqual(delegate.finishCount, 1)
+    }
+
+    func test_deleteActionItem_whenDeleteWindowExpired_showsAlertWithoutConfirmation() {
+        let (alertsRouter, delegate) = simulateMessageOutsideWindows()
+        let item = vc.deleteActionItem()
+
+        item.action(item)
+
+        XCTAssertEqual(alertsRouter.deleteWindowExpiredAlertCount, 1)
+        XCTAssertEqual(alertsRouter.deletionConfirmationAlertCount, 0)
+        XCTAssertEqual(delegate.finishCount, 1)
+    }
 }
 
 // MARK: - Helpers
@@ -558,6 +582,24 @@ private extension ChatMessageActionsVC_Tests {
         return author.id
     }
 
+    func simulateMessageOutsideWindows() -> (WindowAlertsRouter_Spy, ActionsDelegate_Spy) {
+        chatMessageController.simulateInitial(
+            message: .mock(createdAt: Date().addingTimeInterval(-120), isSentByCurrentUser: true),
+            replies: [],
+            state: .remoteDataFetched
+        )
+        vc.channel = .mock(
+            cid: .unique,
+            config: .mock(messageEditWindow: 60, messageDeleteWindow: 60),
+            ownCapabilities: [.updateOwnMessage, .deleteOwnMessage]
+        )
+        let alertsRouter = WindowAlertsRouter_Spy(rootViewController: vc)
+        vc.alertsRouter = alertsRouter
+        let delegate = ActionsDelegate_Spy()
+        vc.delegate = delegate
+        return (alertsRouter, delegate)
+    }
+
     func makeGiphyAttachmentPayload() -> AnyChatMessageAttachment {
         .dummy(
             type: .giphy,
@@ -566,6 +608,39 @@ private extension ChatMessageActionsVC_Tests {
                 previewURL: URL.localYodaImage
             ))
         )
+    }
+}
+
+private final class WindowAlertsRouter_Spy: AlertsRouter {
+    var deletionConfirmationAlertCount = 0
+    var deleteWindowExpiredAlertCount = 0
+    var editWindowExpiredAlertCount = 0
+
+    override func showMessageDeletionConfirmationAlert(confirmed: @escaping (Bool) -> Void) {
+        deletionConfirmationAlertCount += 1
+    }
+
+    override func showMessageDeleteWindowExpiredAlert(dismissed: @escaping () -> Void) {
+        deleteWindowExpiredAlertCount += 1
+        dismissed()
+    }
+
+    override func showMessageEditWindowExpiredAlert(dismissed: @escaping () -> Void) {
+        editWindowExpiredAlertCount += 1
+        dismissed()
+    }
+}
+
+private final class ActionsDelegate_Spy: ChatMessageActionsVCDelegate {
+    var finishCount = 0
+    var tappedActionItems: [ChatMessageActionItem] = []
+
+    func chatMessageActionsVC(_ vc: ChatMessageActionsVC, message: ChatMessage, didTapOnActionItem actionItem: ChatMessageActionItem) {
+        tappedActionItems.append(actionItem)
+    }
+
+    func chatMessageActionsVCDidFinish(_ vc: ChatMessageActionsVC) {
+        finishCount += 1
     }
 }
 

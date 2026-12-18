@@ -286,6 +286,33 @@ final class OfflineRequestsRepository_Tests: XCTestCase {
         XCTAssertEqual(pendingRequests.count, 0)
     }
     
+    func test_runQueuedRequests_whenEditIsRefusedForEditWindow_discardsLocalEdit() throws {
+        try createRequest(id: .unique, path: .updateMessage(id: .unique))
+
+        runQueuedRequestRefusedForMessageWindow()
+
+        XCTAssertCall("getMessage(messageId:discardingLocalChanges:completion:)", on: messageRepository, times: 1)
+    }
+
+    func test_runQueuedRequests_whenDeleteIsRefusedForDeleteWindow_discardsLocalDelete() throws {
+        try createRequest(id: .unique, path: .deleteMessage(id: .unique), method: .delete)
+
+        runQueuedRequestRefusedForMessageWindow()
+
+        XCTAssertCall("getMessage(messageId:discardingLocalChanges:completion:)", on: messageRepository, times: 1)
+    }
+
+    private func runQueuedRequestRefusedForMessageWindow() {
+        let finished = expectation(description: "Running completes")
+        repository.runQueuedRequests {
+            finished.fulfill()
+        }
+        apiClient.waitForRecoveryRequest()
+        let refusal = ClientError(with: APIError(code: 142, message: .unique, statusCode: 403))
+        apiClient.test_simulateRecoveryResponse(Result<Data, Error>.failure(refusal))
+        wait(for: [finished], timeout: defaultTimeout)
+    }
+
     func test_runQueuedRequestsSkipOldOnes() throws {
         // We put 3 .sendMessage requests in the queue, 20 hours old.
         let count = 3
