@@ -646,6 +646,11 @@ public extension ChatChannel {
         ownCapabilities.contains(.readEvents)
     }
 
+    /// Can the current user mark this channel read or unread.
+    var canMarkRead: Bool {
+        ownCapabilities.contains(.markRead)
+    }
+
     /// Can the current user use message search in this channel.
     var canSearchMessages: Bool {
         ownCapabilities.contains(.searchMessages)
