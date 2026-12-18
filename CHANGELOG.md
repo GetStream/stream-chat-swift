@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Fix a scheduled message sent now moving to the top of the list before it is sent [#4465](https://github.com/GetStream/stream-chat-swift/pull/4465)
 - Fix app hang at launch with a large local message cache [#4457](https://github.com/GetStream/stream-chat-swift/pull/4457)
 - Fix messages staying in sending state until app restart after a disconnect [#4474](https://github.com/GetStream/stream-chat-swift/pull/4474)
+- Fix duplicate mark read requests for channels that are already read [#4490](https://github.com/GetStream/stream-chat-swift/pull/4490)
 ### 🔄 Changed
 - `ScheduledMessageFailure.isRetryable` is false when the server is unavailable or rate limits the request [#4464](https://github.com/GetStream/stream-chat-swift/pull/4464)
 - Delete a scheduled message right away, also offline. The completion no longer waits for the server [#4465](https://github.com/GetStream/stream-chat-swift/pull/4465)
