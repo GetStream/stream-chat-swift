@@ -3,6 +3,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 # Upcoming
 
+### 🔄 Changed
+
+# [5.19.0](https://github.com/GetStream/stream-chat-swift/releases/tag/5.19.0)
+_December 18, 2026_
+
 ## StreamChat
 ### ✅ Added
 - Add `scheduledMessagesUsage` to `ChatChannelController` and `Chat` for the scheduled message counts and limits [#4429](https://github.com/GetStream/stream-chat-swift/pull/4429)
