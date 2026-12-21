@@ -94,11 +94,6 @@ app-thinning.plist
 *LinkMap.txt
 stream-chat-test-mock-server
 
-# gcloud
-google-cloud-sdk
-gcloud.tar.gz
-gcloud-service-account-key.json
-
 # Ignore Products folder
 Products/
 

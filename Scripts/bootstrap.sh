@@ -207,30 +207,6 @@ if [[ ${INSTALL_YEETD-default} == true ]]; then
   fi
 fi
 
-if [[ ${INSTALL_GCLOUD-default} == true ]]; then
-  if ! reuse_version gcloud "$GCLOUD_VERSION" gcloud --version; then
-    puts "Install gcloud v${GCLOUD_VERSION}"
-    # The Apple silicon build: every runner that needs gcloud is arm64.
-    DOWNLOAD_URL="https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-${GCLOUD_VERSION}-darwin-arm.tar.gz"
-    wget "$DOWNLOAD_URL" -O ./fastlane/gcloud.tar.gz
-    shasum -a 256 -c - <<< "$GCLOUD_SHA256  ./fastlane/gcloud.tar.gz"
-    rm -rf ./fastlane/google-cloud-sdk
-    tar -xzf ./fastlane/gcloud.tar.gz -C ./fastlane
-    rm ./fastlane/gcloud.tar.gz
-    export PATH="$PWD/fastlane/google-cloud-sdk/bin:$PATH"
-    if [[ -n ${GITHUB_PATH:-} ]]; then
-      echo "$PWD/fastlane/google-cloud-sdk/bin" >> "$GITHUB_PATH"
-    fi
-    gcloud --version
-  fi
-
-  # Editor access required: https://console.cloud.google.com/iam-admin/iam
-  printf "%s" "$GOOGLE_APPLICATION_CREDENTIALS" > ./fastlane/gcloud-service-account-key.json
-  gcloud auth activate-service-account --key-file="./fastlane/gcloud-service-account-key.json"
-  gcloud config set project stream-chat-swift
-  gcloud services enable toolresults.googleapis.com
-fi
-
 if [[ ${INSTALL_IPSW-default} == true ]] && ! reuse_version ipsw "$IPSW_VERSION" ipsw version; then
   puts "Install ipsw v${IPSW_VERSION}"
   FILE="ipsw_${IPSW_VERSION}_macOS_universal.tar.gz"

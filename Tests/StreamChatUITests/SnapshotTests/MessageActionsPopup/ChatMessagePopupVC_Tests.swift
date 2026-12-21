@@ -74,7 +74,7 @@ extension ChatMessagePopupVC: @retroactive AppearanceProvider {}
         actionsController.messageController = chatMessageController
         actionsController.channel = .mock(
             cid: .unique,
-            ownCapabilities: [.flagMessage, .sendReply, .quoteMessage, .readEvents]
+            ownCapabilities: [.flagMessage, .sendReply, .quoteMessage, .markRead]
         )
         actionsController.channelConfig = .mock()
         vc.actionsController = actionsController

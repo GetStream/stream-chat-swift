@@ -1443,8 +1443,8 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
         }
 
         let localReadEnabled = client.config.isLocalUnreadCountEnabled && !channel.config.readEventsEnabled
-        guard channel.canReceiveReadEvents || localReadEnabled else {
-            channelFeatureDisabled(feature: "read events", completion: completion)
+        guard channel.canMarkRead || localReadEnabled else {
+            channelFeatureDisabled(feature: "mark read", completion: completion)
             return
         }
 
@@ -1471,9 +1471,8 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
             return
         }
 
-        /// Read events are not enabled for this channel
-        guard channel.canReceiveReadEvents == true else {
-            let error = ClientError.ChannelFeatureDisabled("Channel feature: read events is disabled for this channel.")
+        guard channel.canMarkRead else {
+            let error = ClientError.ChannelFeatureDisabled("Channel feature: mark read is disabled for this channel.")
             log.error(error.localizedDescription)
             callback {
                 completion?(.failure(error))
@@ -1511,9 +1510,8 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
             return
         }
 
-        /// Read events are not enabled for this channel
-        guard channel.canReceiveReadEvents == true else {
-            let error = ClientError.ChannelFeatureDisabled("Channel feature: read events is disabled for this channel.")
+        guard channel.canMarkRead else {
+            let error = ClientError.ChannelFeatureDisabled("Channel feature: mark read is disabled for this channel.")
             log.error(error.localizedDescription)
             callback {
                 completion?(.failure(error))
