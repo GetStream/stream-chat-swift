@@ -38,6 +38,8 @@ public final class ChannelCapability: RawRepresentable, Codable, Hashable, Senda
     public static let joinChannel = ChannelCapability(rawValue: "join-channel")
     /// Ability to leave the channel (remove own membership).
     public static let leaveChannel = ChannelCapability(rawValue: "leave-channel")
+    /// Ability to mark messages in the channel delivered. Without it the server ignores the user's delivery receipts for this channel.
+    public static let markDelivered = ChannelCapability(rawValue: "mark-delivered")
     /// Ability to mute the channel.
     public static let muteChannel = ChannelCapability(rawValue: "mute-channel")
     /// Ability to notify all channel members using @channel mention.
