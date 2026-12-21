@@ -89,6 +89,34 @@ final class ChannelList_Tests: XCTestCase {
         await XCTAssertEqual(nextChannelListPayload.channels.map(\.channel.cid.rawValue), channelList.state.channels.map(\.cid.rawValue))
     }
     
+    func test_get_sendsDeliveryReceiptForLoadedChannels() async throws {
+        try env.client.mockDatabaseContainer.createCurrentUser()
+        await setUpChannelList(usesMockedChannelUpdater: false)
+        let cid = ChannelId.unique
+        let messageId = MessageId.unique
+        let payload = ChannelListPayload(channels: [
+            dummyPayload(
+                with: cid,
+                members: [.dummy(user: .dummy(userId: memberId))],
+                messages: [dummyMessagePayload(id: messageId, cid: cid)],
+                channelConfig: .init(deliveryEventsEnabled: true)
+            )
+        ])
+        env.client.mockAPIClient.test_mockResponseResult(.success(payload))
+
+        try await channelList.get()
+
+        let expectedEndpoint: Endpoint<EmptyResponse> = .markDelivered(
+            markDeliveredRequest: ChannelDeliveredRequestPayload(
+                latestDeliveredMessages: [MessageDeliveryInfo(channelId: cid, messageId: messageId).asPayload]
+            )
+        )
+        XCTAssertEqual(
+            [AnyEndpoint(expectedEndpoint)],
+            env.client.mockAPIClient.request_allRecordedCalls.map(\.endpoint).filter { $0.path.value == EndpointPath.markDelivered.value }
+        )
+    }
+
     // MARK: - Predefined filter resolution
 
     func test_restoringState_predefinedFilterQuery_appliesCachedResolvedFilterBeforeGet() async throws {
@@ -208,6 +236,45 @@ final class ChannelList_Tests: XCTestCase {
         let groups = env.channelListUpdaterMock.queryGroupedChannels_groups.first ?? nil
         XCTAssertEqual(["all"], groups?.keys.sorted())
         XCTAssertEqual("cursor-1", groups?["all"]?.next)
+    }
+
+    func test_loadMoreChannels_whenQueryHasGroupKey_sendsDeliveryReceiptForLoadedChannels() async throws {
+        try env.client.mockDatabaseContainer.createCurrentUser()
+        let groupedQuery = ChannelListQuery(groupKey: "all")
+        let environment = env.channelListEnvironment(usesMockedUpdater: true)
+        channelList = ChannelList(
+            query: groupedQuery,
+            dynamicFilter: nil,
+            client: env.client,
+            environment: environment
+        )
+        _ = await channelList.state
+        try await env.client.mockDatabaseContainer.write { session in
+            let queryDTO = session.saveQuery(query: groupedQuery)
+            queryDTO.next = "cursor-1"
+        }
+        let message = ChatMessage.mock()
+        let channel = ChatChannel.mock(cid: .unique, latestMessages: [message])
+        env.channelListUpdaterMock.queryGroupedChannels_result = .success([
+            ChannelGroup(
+                groupKey: "all",
+                channels: [channel],
+                unreadChannels: 0,
+                next: "cursor-2"
+            )
+        ])
+
+        _ = try await channelList.loadMoreChannels(limit: 5)
+
+        let expectedEndpoint: Endpoint<EmptyResponse> = .markDelivered(
+            markDeliveredRequest: ChannelDeliveredRequestPayload(
+                latestDeliveredMessages: [MessageDeliveryInfo(channelId: channel.cid, messageId: message.id).asPayload]
+            )
+        )
+        XCTAssertEqual(
+            [AnyEndpoint(expectedEndpoint)],
+            env.client.mockAPIClient.request_allRecordedCalls.map(\.endpoint).filter { $0.path.value == EndpointPath.markDelivered.value }
+        )
     }
 
     func test_loadMoreChannels_whenQueryHasGroupKey_propagatesPersistedRequestOptions() async throws {

@@ -6,7 +6,7 @@ import Foundation
 
 /// A validator responsible for determining whether a message can be marked as delivered
 /// based on various criteria including channel state, user settings, and message properties.
-protocol MessageDeliveryCriteriaValidating {
+protocol MessageDeliveryCriteriaValidating: Sendable {
     /// Determines if a message can be marked as delivered for a specific user in a channel.
     ///
     /// - Parameters:
