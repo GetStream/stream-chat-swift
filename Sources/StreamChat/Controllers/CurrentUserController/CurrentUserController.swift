@@ -455,12 +455,17 @@ public extension CurrentChatUserController {
 
     /// Fetches all the unread information from the current user.
     ///
-    ///  - Parameter completion: Called when the API call is finished.
-    ///  Returns the current user unreads or an error if the API call fails.
+    /// - Parameters:
+    ///   - includeLargeChannels: When `true`, large channels that only report `hasUnread` without an exact message count are included in the response. Defaults to `false`.
+    ///   - completion: Called when the API call is finished.
+    ///     Returns the current user unreads or an error if the API call fails.
     ///
     /// Note: This is a one-time request, it is not observable.
-    func loadAllUnreads(completion: @escaping (@MainActor (Result<CurrentUserUnreads, Error>) -> Void)) {
-        currentUserUpdater.loadAllUnreads { result in
+    func loadAllUnreads(
+        includeLargeChannels: Bool = false,
+        completion: @escaping (@MainActor (Result<CurrentUserUnreads, Error>) -> Void)
+    ) {
+        currentUserUpdater.loadAllUnreads(includeLargeChannels: includeLargeChannels) { result in
             self.callback {
                 completion(result)
             }
