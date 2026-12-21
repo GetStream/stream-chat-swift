@@ -26,6 +26,12 @@ struct ChannelTruncatedEventMiddleware: EventMiddleware {
                 read.lastReadMessageId = nil
                 read.lastReadAt = truncatedEvent.channel.truncatedAt?.bridgeDate ?? DBDate()
                 read.unreadMessageCount = 0
+                read.softUnread = false
+            }
+            if let currentUserId = session.currentUser?.user.id,
+               currentUserId != truncatedEvent.user?.id,
+               let read = session.loadChannelRead(cid: cid, userId: currentUserId) {
+                read.softUnread = false
             }
         } catch {
             log.error("Failed to write the `truncatedAt` field update in the database, error: \(error)")

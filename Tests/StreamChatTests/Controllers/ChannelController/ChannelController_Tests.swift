@@ -4248,6 +4248,68 @@ final class ChannelController_Tests: XCTestCase {
 
     // MARK: - Mark unread
 
+    func test_markUnread_softUnread_whenChannelDoesNotExist() {
+        nonisolated(unsafe) var receivedError: Error?
+        let expectation = self.expectation(description: "Soft Mark Unread completes")
+        controller.markUnread { result in
+            receivedError = result.error
+            expectation.fulfill()
+        }
+
+        waitForExpectations(timeout: defaultTimeout)
+
+        XCTAssertTrue(receivedError is ClientError.ChannelNotCreatedYet)
+    }
+
+    func test_markUnread_softUnread_whenMarkReadCapabilityIsMissing() throws {
+        let channel: ChannelPayload = .dummy(
+            channel: .dummy(cid: channelId, ownCapabilities: [ChannelCapability.readEvents.rawValue])
+        )
+
+        writeAndWaitForMessageUpdates(count: 0, channelChanges: true) { session in
+            try session.saveChannel(payload: channel)
+        }
+
+        nonisolated(unsafe) var receivedError: Error?
+        let expectation = self.expectation(description: "Soft Mark Unread completes")
+        controller.markUnread { result in
+            receivedError = result.error
+            expectation.fulfill()
+        }
+
+        waitForExpectations(timeout: defaultTimeout)
+
+        XCTAssertTrue(receivedError is ClientError.ChannelFeatureDisabled)
+        XCTAssertNil(env.channelUpdater?.markUnread_cid)
+    }
+
+    func test_markUnread_softUnread_forwardsEmptyMarkUnreadRequest() throws {
+        let channel: ChannelPayload = .dummy(
+            channel: .dummy(cid: channelId, ownCapabilities: [ChannelCapability.markRead.rawValue])
+        )
+        try client.databaseContainer.writeSynchronously { session in
+            try session.saveChannel(payload: channel)
+        }
+        client.setToken(token: .unique(userId: .unique))
+
+        let updater = try XCTUnwrap(env.channelUpdater)
+        updater.markUnread_completion_result = .success(ChatChannel.mock(cid: channelId, softUnread: true))
+
+        nonisolated(unsafe) var receivedChannel: ChatChannel?
+        let expectation = self.expectation(description: "Soft Mark Unread completes")
+        controller.markUnread { result in
+            receivedChannel = try? result.get()
+            expectation.fulfill()
+        }
+
+        waitForExpectations(timeout: defaultTimeout)
+
+        XCTAssertEqual(updater.markUnread_cid, channelId)
+        XCTAssertEqual(updater.markUnread_request, MarkUnreadRequest())
+        XCTAssertNil(updater.markUnread_lastReadMessageId)
+        XCTAssertEqual(receivedChannel?.softUnread, true)
+    }
+
     func test_markUnread_whenChannelDoesNotExist() {
         nonisolated(unsafe) var receivedError: Error?
         let expectation = self.expectation(description: "Mark Unread completes")

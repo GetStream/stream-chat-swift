@@ -1455,6 +1455,39 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
         }
     }
 
+    /// Marks the channel as unread without targeting a specific message (soft unread).
+    ///
+    /// The channel's `unreadCount` stays at `0` and its `softUnread` flag becomes `true`.
+    /// - Parameter completion: The completion will be called on a **callbackQueue** when the network request is finished.
+    public func markUnread(completion: (@MainActor (Result<ChatChannel, Error>) -> Void)? = nil) {
+        guard let channel = channel else {
+            let error = ClientError.ChannelNotCreatedYet()
+            log.error(error.localizedDescription)
+            callback {
+                completion?(.failure(error))
+            }
+            return
+        }
+
+        guard channel.canMarkRead else {
+            let error = ClientError.ChannelFeatureDisabled("Channel feature: mark read is disabled for this channel.")
+            log.error(error.localizedDescription)
+            callback {
+                completion?(.failure(error))
+            }
+            return
+        }
+
+        readStateHandler.markUnread(
+            from: .init(),
+            in: channel
+        ) { [weak self] result in
+            self?.callback {
+                completion?(result)
+            }
+        }
+    }
+
     /// Marks a subset of the messages of the channel as unread. All the following messages, including the one that is
     /// passed as parameter, will be marked as not read.
     /// - Parameters:

@@ -44,7 +44,7 @@ final class ReadStateHandler: @unchecked Sendable {
         // The read state still needs an update when the unread count is 0, for example in a muted channel
         // or after a local-only read. Skip only when the last successful request covered the newest message.
         let lastMessageId = channel.latestMessages.first?.id
-        if channel.unreadCount.messages == 0, let lastMessageId, lastMessageId == markedReadMessageId {
+        if !channel.hasUnread, let lastMessageId, lastMessageId == markedReadMessageId {
             completion(nil)
             return
         }
@@ -88,6 +88,22 @@ final class ReadStateHandler: @unchecked Sendable {
             return
         }
         markingRead = true
+        if request.isSoftUnread {
+            channelUpdater.markUnread(
+                cid: channel.cid,
+                userId: currentUserId,
+                from: request,
+                lastReadMessageId: nil
+            ) { [weak self] result in
+                if case .success = result {
+                    self?.isMarkedAsUnread = true
+                    self?.markedReadMessageId = nil
+                }
+                self?.markingRead = false
+                completion(result)
+            }
+            return
+        }
         messageRepository.getMessage(before: request, in: channel.cid) { [weak self] result in
             switch result {
             case .success(let lastReadMessageId):

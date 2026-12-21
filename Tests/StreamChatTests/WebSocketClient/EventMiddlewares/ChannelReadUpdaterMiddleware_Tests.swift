@@ -1480,6 +1480,263 @@ final class ChannelReadUpdaterMiddleware_Tests: XCTestCase {
         XCTAssertEqual(["new": 4, "current": 4, "all": 8], unreadChannelCountsByGroup)
     }
 
+    // MARK: - Soft Unread
+
+    func test_notificationMarkUnreadEvent_softUnread_setsSoftUnreadWithoutChangingCursor() throws {
+        let cid = channelPayload.channel.cid
+        let originalLastReadAt = Date(timeIntervalSince1970: 100)
+        try database.writeSynchronously { session in
+            let read = session.loadOrCreateChannelRead(cid: cid, userId: self.currentUserPayload.id)
+            read?.lastReadAt = originalLastReadAt.bridgeDate
+            read?.lastReadMessageId = "msg-1"
+            read?.unreadMessageCount = 0
+            read?.softUnread = false
+        }
+
+        let event = NotificationMarkUnreadEventDTO(
+            cid: cid,
+            createdAt: Date(timeIntervalSince1970: 200),
+            firstUnreadMessageId: nil,
+            lastReadAt: nil,
+            softUnread: true,
+            totalUnreadCount: 1,
+            unreadChannels: 1,
+            unreadMessages: 0,
+            user: currentUserPayload
+        )
+
+        var domainEvent: NotificationMarkUnreadEvent?
+        try database.writeSynchronously { session in
+            _ = self.middleware.handle(event: event, session: session)
+            domainEvent = event.toDomainEvent(session: session) as? NotificationMarkUnreadEvent
+        }
+
+        let read = try database.readSynchronously { session -> ChatChannelRead in
+            try XCTUnwrap(session.loadChannelRead(cid: cid, userId: self.currentUserPayload.id)).asModel()
+        }
+        XCTAssertTrue(read.softUnread)
+        XCTAssertEqual(read.unreadMessagesCount, 0)
+        XCTAssertEqual(read.lastReadAt, originalLastReadAt)
+        XCTAssertEqual(read.lastReadMessageId, "msg-1")
+
+        let unwrappedEvent = try XCTUnwrap(domainEvent)
+        XCTAssertTrue(unwrappedEvent.softUnread)
+        XCTAssertEqual(unwrappedEvent.unreadMessagesCount, 0)
+        XCTAssertEqual(unwrappedEvent.cid, cid)
+    }
+
+    func test_notificationSoftUnreadClearedEvent_decodesAndClearsSoftUnread() throws {
+        let cid = channelPayload.channel.cid
+        let originalLastReadAt = Date(timeIntervalSince1970: 100)
+        try database.writeSynchronously { session in
+            let read = session.loadOrCreateChannelRead(cid: cid, userId: self.currentUserPayload.id)
+            read?.lastReadAt = originalLastReadAt.bridgeDate
+            read?.lastReadMessageId = "msg-1"
+            read?.unreadMessageCount = 0
+            read?.softUnread = true
+        }
+
+        let json = Data("""
+        {
+            "type": "notification.soft_unread_cleared",
+            "cid": "\(cid.rawValue)",
+            "created_at": "2026-01-01T00:00:00Z",
+            "total_unread_count": 0,
+            "unread_channels": 0,
+            "unread_threads": 0,
+            "grouped_unread_channels": { "inbox": 0 }
+        }
+        """.utf8)
+        let wsEvent = try JSONDecoder.default.decode(WSEvent.self, from: json)
+        guard case let .typeNotificationSoftUnreadClearedEvent(dto) = wsEvent else {
+            return XCTFail("Expected NotificationSoftUnreadClearedEventDTO")
+        }
+
+        var domainEvent: NotificationSoftUnreadClearedEvent?
+        try database.writeSynchronously { session in
+            try session.saveEvent(event: wsEvent)
+            _ = self.middleware.handle(event: dto, session: session)
+            domainEvent = dto.toDomainEvent(session: session) as? NotificationSoftUnreadClearedEvent
+        }
+
+        let read = try database.readSynchronously { session -> ChatChannelRead in
+            try XCTUnwrap(session.loadChannelRead(cid: cid, userId: self.currentUserPayload.id)).asModel()
+        }
+        XCTAssertFalse(read.softUnread)
+        XCTAssertEqual(read.unreadMessagesCount, 0)
+        XCTAssertEqual(read.lastReadAt, originalLastReadAt)
+        XCTAssertEqual(read.lastReadMessageId, "msg-1")
+
+        let unwrappedEvent = try XCTUnwrap(domainEvent)
+        XCTAssertEqual(unwrappedEvent.cid, cid)
+        XCTAssertEqual(unwrappedEvent.unreadChannelCountsByGroup, ["inbox": 0])
+    }
+
+    func test_messageNewEvent_fromCurrentUser_clearsSoftUnreadIncludingMutedAndThreadReply() throws {
+        let cid = channelPayload.channel.cid
+        try database.writeSynchronously { session in
+            let read = session.loadOrCreateChannelRead(cid: cid, userId: self.currentUserPayload.id)
+            read?.unreadMessageCount = 0
+            read?.softUnread = true
+            if let channelDTO = session.channel(cid: cid) {
+                try session.saveChannelMute(payload: .init(channel: .dummy(cid: cid), createdAt: .unique, updatedAt: .unique))
+                XCTAssertNotNil(channelDTO.mute)
+            }
+        }
+
+        let reply = MessagePayload.dummy(
+            messageId: .unique,
+            parentId: "parent-1",
+            authorUserId: currentUserPayload.id,
+            createdAt: Date()
+        )
+        center.newMessageIdsMock = [reply.id]
+        let event = MessageNewEventDTO(cid: cid, createdAt: Date(), message: reply)
+
+        try database.writeSynchronously { session in
+            _ = self.middleware.handle(event: event, session: session)
+        }
+
+        let read = try database.readSynchronously { session -> ChatChannelRead in
+            try XCTUnwrap(session.loadChannelRead(cid: cid, userId: self.currentUserPayload.id)).asModel()
+        }
+        XCTAssertFalse(read.softUnread)
+        XCTAssertEqual(read.unreadMessagesCount, 0)
+    }
+
+    func test_messageNewEvent_fromOtherUser_incrementsUnreadAndClearsSoftUnread() throws {
+        let cid = channelPayload.channel.cid
+        try database.writeSynchronously { session in
+            let read = session.loadOrCreateChannelRead(cid: cid, userId: self.currentUserPayload.id)
+            read?.lastReadAt = Date(timeIntervalSince1970: 100).bridgeDate
+            read?.unreadMessageCount = 0
+            read?.softUnread = true
+        }
+
+        let message = MessagePayload.dummy(
+            messageId: .unique,
+            authorUserId: anotherUserPayload.id,
+            createdAt: Date(timeIntervalSince1970: 200)
+        )
+        center.newMessageIdsMock = [message.id]
+        let event = MessageNewEventDTO(cid: cid, createdAt: Date(), message: message)
+
+        try database.writeSynchronously { session in
+            _ = self.middleware.handle(event: event, session: session)
+        }
+
+        let read = try database.readSynchronously { session -> ChatChannelRead in
+            try XCTUnwrap(session.loadChannelRead(cid: cid, userId: self.currentUserPayload.id)).asModel()
+        }
+        XCTAssertFalse(read.softUnread)
+        XCTAssertEqual(read.unreadMessagesCount, 1)
+    }
+
+    func test_messageNewEvent_fromOtherUser_silent_preservesSoftUnread() throws {
+        let cid = channelPayload.channel.cid
+        try database.writeSynchronously { session in
+            let read = session.loadOrCreateChannelRead(cid: cid, userId: self.currentUserPayload.id)
+            read?.lastReadAt = Date(timeIntervalSince1970: 100).bridgeDate
+            read?.unreadMessageCount = 0
+            read?.softUnread = true
+        }
+
+        let silentMessage = MessagePayload.dummy(
+            messageId: .unique,
+            authorUserId: anotherUserPayload.id,
+            createdAt: Date(timeIntervalSince1970: 200),
+            isSilent: true
+        )
+        center.newMessageIdsMock = [silentMessage.id]
+        let event = MessageNewEventDTO(cid: cid, createdAt: Date(), message: silentMessage)
+
+        try database.writeSynchronously { session in
+            _ = self.middleware.handle(event: event, session: session)
+        }
+
+        let read = try database.readSynchronously { session -> ChatChannelRead in
+            try XCTUnwrap(session.loadChannelRead(cid: cid, userId: self.currentUserPayload.id)).asModel()
+        }
+        XCTAssertTrue(read.softUnread)
+        XCTAssertEqual(read.unreadMessagesCount, 0)
+    }
+
+    func test_reactionNewEvent_fromCurrentUser_clearsSoftUnread_andFromOtherUser_preservesIt() throws {
+        let cid = channelPayload.channel.cid
+        try database.writeSynchronously { session in
+            let read = session.loadOrCreateChannelRead(cid: cid, userId: self.currentUserPayload.id)
+            read?.unreadMessageCount = 0
+            read?.softUnread = true
+        }
+
+        let message = MessagePayload.dummy(messageId: .unique, authorUserId: anotherUserPayload.id)
+        let otherReaction = ReactionNewEventDTO(
+            channel: channelPayload.channel,
+            cid: cid,
+            createdAt: Date(),
+            message: message,
+            reaction: .dummy(messageId: message.id, user: anotherUserPayload),
+            user: anotherUserPayload
+        )
+        try database.writeSynchronously { session in
+            _ = self.middleware.handle(event: otherReaction, session: session)
+        }
+        XCTAssertTrue(try XCTUnwrap(database.readSynchronously { $0.loadChannelRead(cid: cid, userId: self.currentUserPayload.id)?.softUnread }))
+
+        let ownReaction = ReactionNewEventDTO(
+            channel: channelPayload.channel,
+            cid: cid,
+            createdAt: Date(),
+            message: message,
+            reaction: .dummy(messageId: message.id, user: currentUserPayload),
+            user: currentUserPayload
+        )
+        try database.writeSynchronously { session in
+            _ = self.middleware.handle(event: ownReaction, session: session)
+        }
+        XCTAssertFalse(try XCTUnwrap(database.readSynchronously { $0.loadChannelRead(cid: cid, userId: self.currentUserPayload.id)?.softUnread }))
+    }
+
+    func test_notificationMarkAllReadEvent_clearsSoftUnread() throws {
+        let cid = channelPayload.channel.cid
+        try database.writeSynchronously { session in
+            let read = session.loadOrCreateChannelRead(cid: cid, userId: self.currentUserPayload.id)
+            read?.unreadMessageCount = 0
+            read?.softUnread = true
+        }
+
+        let event = NotificationMarkReadEventDTO(
+            createdAt: Date(),
+            totalUnreadCount: 0,
+            unreadChannels: 0,
+            user: currentUserPayload
+        )
+        try database.writeSynchronously { session in
+            _ = self.middleware.handle(event: event, session: session)
+        }
+
+        XCTAssertFalse(try XCTUnwrap(database.readSynchronously { $0.loadChannelRead(cid: cid, userId: self.currentUserPayload.id)?.softUnread }))
+    }
+
+    func test_channelUpdatedEvent_groupChange_withSoftUnread_adjustsBothCounts() throws {
+        let cid = channelPayload.channel.cid
+        try database.writeSynchronously { session in
+            let read = session.loadOrCreateChannelRead(cid: cid, userId: self.currentUserPayload.id)
+            read?.unreadMessageCount = 0
+            read?.softUnread = true
+            try session.mergeCurrentUserUnreadChannelCountsByGroup(["new": 5, "current": 3, "all": 8])
+            self.linkChannelToGroupedQueries(["new", "all"], session: session)
+        }
+
+        let event = try channelUpdatedEvent(group: "current")
+        try database.writeSynchronously { session in
+            _ = self.middleware.handle(event: event, session: session)
+        }
+
+        let unreadChannelCountsByGroup = try database.readSynchronously { $0.currentUser?.unreadChannelCountsByGroup }
+        XCTAssertEqual(["new": 4, "current": 4, "all": 8], unreadChannelCountsByGroup)
+    }
+
     private func channelUpdatedEvent(group: String?) throws -> ChannelUpdatedEventDTO {
         var extraData: [String: RawJSON] = [:]
         if let group {

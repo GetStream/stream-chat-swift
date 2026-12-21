@@ -252,6 +252,35 @@ final class ReadStateHandler_Tests: XCTestCase {
         XCTAssertEqual(channelUpdater.markRead_cid, channel.cid)
     }
 
+    func test_markRead_whenLastMessageAlreadyMarkedReadButChannelIsSoftUnread_sendsAPIRequest() {
+        let handler = makeRemoteHandler()
+        channelUpdater.markRead_completion_result = .success(())
+        handler.markRead(makeChannel(lastMessageId: "message-1")) { _ in }
+        channelUpdater.markRead_cid = nil
+
+        let channel = makeChannel(lastMessageId: "message-1", softUnread: true)
+        handler.markRead(channel) { _ in }
+
+        XCTAssertEqual(channelUpdater.markRead_cid, channel.cid)
+    }
+
+    func test_markUnread_whenSoftUnreadRequest_skipsMessageLookupAndSendsEmptyRequest() {
+        let handler = makeRemoteHandler()
+        let channel = makeChannel(lastMessageId: "message-1")
+        channelUpdater.markUnread_completion_result = .success(channel)
+
+        let expectation = self.expectation(description: "markUnread completes")
+        handler.markUnread(from: .init(), in: channel) { _ in
+            expectation.fulfill()
+        }
+        waitForExpectations(timeout: defaultTimeout)
+
+        XCTAssertEqual(channelUpdater.markUnread_cid, channel.cid)
+        XCTAssertEqual(channelUpdater.markUnread_request, MarkUnreadRequest())
+        XCTAssertNil(channelUpdater.markUnread_lastReadMessageId)
+        XCTAssertTrue(handler.isMarkedAsUnread)
+    }
+
     // MARK: - Helpers
 
     private func makeRemoteHandler() -> ReadStateHandler {
@@ -260,11 +289,12 @@ final class ReadStateHandler_Tests: XCTestCase {
         return makeHandler(config: config)
     }
 
-    private func makeChannel(lastMessageId: MessageId, unreadMessages: Int = 0) -> ChatChannel {
+    private func makeChannel(lastMessageId: MessageId, unreadMessages: Int = 0, softUnread: Bool = false) -> ChatChannel {
         ChatChannel.mock(
             cid: channelId,
             config: .mock(readEventsEnabled: true),
             unreadCount: ChannelUnreadCount(messages: unreadMessages, mentions: 0),
+            softUnread: softUnread,
             latestMessages: [.mock(id: lastMessageId, cid: channelId)]
         )
     }

@@ -79,4 +79,36 @@ final class ChannelTruncatedEventMiddleware_Tests: XCTestCase {
         XCTAssertNearlySameDate(truncatedAt, date)
         XCTAssert(forwardedEvent is ChannelTruncatedEventDTO)
     }
+
+    func test_middleware_clearsCurrentUserSoftUnread_evenWhenTruncatedByAnotherUser() throws {
+        let cid: ChannelId = .unique
+        let currentUser = UserPayload.dummy(userId: .unique)
+        let adminUser = UserPayload.dummy(userId: .unique)
+
+        try database.writeSynchronously { session in
+            try session.saveCurrentUser(payload: .dummy(userPayload: currentUser))
+            let read = ChannelReadPayload(
+                user: currentUser,
+                lastReadAt: Date(timeIntervalSince1970: 100),
+                unreadMessagesCount: 0,
+                softUnread: true
+            )
+            try session.saveChannel(payload: .dummy(channel: .dummy(cid: cid), channelReads: [read]))
+        }
+
+        let event = ChannelTruncatedEventDTO(
+            channel: .dummy(cid: cid, truncatedAt: Date()),
+            createdAt: .unique,
+            user: adminUser
+        )
+
+        try database.writeSynchronously { session in
+            _ = self.middleware.handle(event: event, session: session)
+        }
+
+        let softUnread = try database.readSynchronously { session -> Bool in
+            try XCTUnwrap(session.loadChannelRead(cid: cid, userId: currentUser.id)).softUnread
+        }
+        XCTAssertFalse(softUnread)
+    }
 }
