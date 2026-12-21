@@ -3,7 +3,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 # Upcoming
 
+## StreamChat
+### ✅ Added
+- Add `ChannelCapability.markRead` and `ChatChannel.canMarkRead` [#4492](https://github.com/GetStream/stream-chat-swift/pull/4492)
+
+## StreamChatUI
 ### 🔄 Changed
+- Show the Mark Unread action only with the `mark-read` capability [#4492](https://github.com/GetStream/stream-chat-swift/pull/4492)
 
 # [5.19.0](https://github.com/GetStream/stream-chat-swift/releases/tag/5.19.0)
 _December 18, 2026_
@@ -21,7 +27,6 @@ _December 18, 2026_
 - Add message marks for played receipts in voice messages, audios and videos [#4456](https://github.com/GetStream/stream-chat-swift/pull/4456)
 - Add `PushDevice.firebase(installationId:providerName:)` for registering Firebase Installation IDs [#4473](https://github.com/GetStream/stream-chat-swift/pull/4473)
 - Add `ChatUnifiedSearchController` and `UnifiedSearch` for searching messages, users and channels with one request [#4485](https://github.com/GetStream/stream-chat-swift/pull/4485)
-- Add `ChannelCapability.markRead` and `ChatChannel.canMarkRead` [#4492](https://github.com/GetStream/stream-chat-swift/pull/4492)
 ### 🐞 Fixed
 - Fix scheduled messages going out of sync with the server [#4426](https://github.com/GetStream/stream-chat-swift/pull/4426)
 - Fix a scheduled message sent now moving to the top of the list before it is sent [#4465](https://github.com/GetStream/stream-chat-swift/pull/4465)
@@ -47,7 +52,6 @@ _December 18, 2026_
 - Fix a reused giphy cell showing the previous message's GIF [#4475](https://github.com/GetStream/stream-chat-swift/pull/4475)
 ### 🔄 Changed
 - Replace SwiftyGif with a Stream GIF renderer that uses less memory and CPU [#4475](https://github.com/GetStream/stream-chat-swift/pull/4475)
-- Show the Mark Unread action only with the `mark-read` capability [#4492](https://github.com/GetStream/stream-chat-swift/pull/4492)
 
 ## StreamChatAI
 ### 🔄 Changed
