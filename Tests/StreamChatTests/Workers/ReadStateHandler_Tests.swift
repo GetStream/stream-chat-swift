@@ -12,6 +12,7 @@ final class ReadStateHandler_Tests: XCTestCase {
     private var channelUpdater: ChannelUpdater_Mock!
     private var messageRepository: MessageRepository_Mock!
 
+    private let channelId = ChannelId.unique
     private let userId = UserId.unique
 
     override func setUp() {
@@ -204,7 +205,69 @@ final class ReadStateHandler_Tests: XCTestCase {
         XCTAssertEqual(channelUpdater.markReadLocally_userId, userId)
     }
 
+    // MARK: - Already read
+
+    func test_markRead_whenLastMessageAlreadyMarkedRead_skipsAPIRequest() {
+        // GIVEN
+        let handler = makeRemoteHandler()
+        let channel = makeChannel(lastMessageId: "message-1")
+        channelUpdater.markRead_completion_result = .success(())
+        handler.markRead(channel) { _ in }
+        channelUpdater.markRead_cid = nil
+
+        // WHEN
+        handler.markRead(channel) { _ in }
+
+        // THEN
+        XCTAssertNil(channelUpdater.markRead_cid)
+    }
+
+    func test_markRead_whenLastMessageAlreadyMarkedReadButChannelHasUnreads_sendsAPIRequest() {
+        // GIVEN
+        let handler = makeRemoteHandler()
+        channelUpdater.markRead_completion_result = .success(())
+        handler.markRead(makeChannel(lastMessageId: "message-1")) { _ in }
+        channelUpdater.markRead_cid = nil
+
+        // WHEN
+        let channel = makeChannel(lastMessageId: "message-1", unreadMessages: 1)
+        handler.markRead(channel) { _ in }
+
+        // THEN
+        XCTAssertEqual(channelUpdater.markRead_cid, channel.cid)
+    }
+
+    func test_markRead_whenLastMessageChanged_sendsAPIRequest() {
+        // GIVEN
+        let handler = makeRemoteHandler()
+        channelUpdater.markRead_completion_result = .success(())
+        handler.markRead(makeChannel(lastMessageId: "message-1")) { _ in }
+        channelUpdater.markRead_cid = nil
+
+        // WHEN
+        let channel = makeChannel(lastMessageId: "message-2")
+        handler.markRead(channel) { _ in }
+
+        // THEN
+        XCTAssertEqual(channelUpdater.markRead_cid, channel.cid)
+    }
+
     // MARK: - Helpers
+
+    private func makeRemoteHandler() -> ReadStateHandler {
+        var config = ChatClientConfig(apiKeyString: "test")
+        config.isLocalUnreadCountEnabled = false
+        return makeHandler(config: config)
+    }
+
+    private func makeChannel(lastMessageId: MessageId, unreadMessages: Int = 0) -> ChatChannel {
+        ChatChannel.mock(
+            cid: channelId,
+            config: .mock(readEventsEnabled: true),
+            unreadCount: ChannelUnreadCount(messages: unreadMessages, mentions: 0),
+            latestMessages: [.mock(id: lastMessageId, cid: channelId)]
+        )
+    }
 
     private func makeHandler(config: ChatClientConfig) -> ReadStateHandler {
         ReadStateHandler(
