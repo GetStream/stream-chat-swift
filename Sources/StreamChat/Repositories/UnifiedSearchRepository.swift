@@ -19,16 +19,7 @@ class UnifiedSearchRepository: @unchecked Sendable {
         completion: @escaping @Sendable (Result<UnifiedSearchResults, Error>) -> Void
     ) {
         apiClient.request(endpoint: .unifiedSearch(query: query, cursors: cursors)) { result in
-            completion(
-                result
-                    .map { $0.asModel(currentUserId: currentUserId) }
-                    .flatMapError { error in
-                        guard let results = UnifiedSearchResults(allSectionsFailedError: error, query: query) else {
-                            return .failure(error)
-                        }
-                        return .success(results)
-                    }
-            )
+            completion(result.map { $0.asModel(currentUserId: currentUserId) })
         }
     }
 
@@ -38,15 +29,8 @@ class UnifiedSearchRepository: @unchecked Sendable {
         cursors: [UnifiedSearchEntity: String],
         currentUserId: UserId?
     ) async throws -> UnifiedSearchResults {
-        do {
-            return try await apiClient
-                .cancellableRequest(endpoint: .unifiedSearch(query: query, cursors: cursors))
-                .asModel(currentUserId: currentUserId)
-        } catch {
-            guard let results = UnifiedSearchResults(allSectionsFailedError: error, query: query) else {
-                throw error
-            }
-            return results
-        }
+        try await apiClient
+            .cancellableRequest(endpoint: .unifiedSearch(query: query, cursors: cursors))
+            .asModel(currentUserId: currentUserId)
     }
 }
