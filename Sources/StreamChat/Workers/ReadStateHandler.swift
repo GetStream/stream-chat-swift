@@ -41,6 +41,8 @@ final class ReadStateHandler: @unchecked Sendable {
             return
         }
 
+        // The read state still needs an update when the unread count is 0, for example in a muted channel
+        // or after a local-only read. Skip only when the last successful request covered the newest message.
         let lastMessageId = channel.latestMessages.first?.id
         if channel.unreadCount.messages == 0, let lastMessageId, lastMessageId == markedReadMessageId {
             completion(nil)
