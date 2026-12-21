@@ -142,14 +142,16 @@ class ChannelRepository: @unchecked Sendable {
 
             nonisolated(unsafe) var channel: ChatChannel?
             self?.database.write({ session in
-                session.markChannelAsUnread(
-                    for: cid,
-                    userId: userId,
-                    from: request,
-                    lastReadMessageId: lastReadMessageId,
-                    lastReadAt: nil,
-                    unreadMessagesCount: nil
-                )
+                if !request.isSoftUnread || Self.hasActiveMembership(session.channel(cid: cid)) {
+                    session.markChannelAsUnread(
+                        for: cid,
+                        userId: userId,
+                        from: request,
+                        lastReadMessageId: lastReadMessageId,
+                        lastReadAt: nil,
+                        unreadMessagesCount: nil
+                    )
+                }
                 channel = try session.channel(cid: cid)?.asModel()
             }, completion: { error in
                 if let channel = channel, error == nil {
@@ -159,6 +161,14 @@ class ChannelRepository: @unchecked Sendable {
                 }
             })
         }
+    }
+
+    private static func hasActiveMembership(_ channel: ChannelDTO?) -> Bool {
+        guard let membership = channel?.membership else { return false }
+        if membership.inviteRejectedAt != nil {
+            return false
+        }
+        return !membership.isInvited || membership.inviteAcceptedAt != nil
     }
 }
 

@@ -298,7 +298,13 @@ final class ChannelRepository_Tests: XCTestCase {
                 lastReadMessageId: originalLastReadMessageId,
                 unreadMessagesCount: 0
             )
-            try session.saveChannel(payload: .dummy(channel: .dummy(cid: cid), channelReads: [read]))
+            try session.saveChannel(
+                payload: .dummy(
+                    channel: .dummy(cid: cid),
+                    membership: .dummy(user: currentUser),
+                    channelReads: [read]
+                )
+            )
         }
         database.writeSessionCounter = 0
 
@@ -325,6 +331,62 @@ final class ChannelRepository_Tests: XCTestCase {
         XCTAssertEqual(storedRead.unreadMessagesCount, 0)
         XCTAssertEqual(storedRead.lastReadAt, originalLastReadAt)
         XCTAssertEqual(storedRead.lastReadMessageId, originalLastReadMessageId)
+    }
+
+    func test_markUnread_softUnread_whenNotMember_doesNotSetSoftUnreadLocally() throws {
+        let cid = ChannelId.unique
+        let currentUser = UserPayload.dummy(userId: .unique)
+
+        try database.writeSynchronously { session in
+            try session.saveCurrentUser(payload: .dummy(userPayload: currentUser))
+            try session.saveChannel(payload: .dummy(channel: .dummy(cid: cid)))
+        }
+
+        let expectation = self.expectation(description: "soft markUnread completes")
+        nonisolated(unsafe) var updatedChannel: ChatChannel?
+        repository.markUnread(for: cid, userId: currentUser.id, from: .init(), lastReadMessageId: nil) { result in
+            updatedChannel = try? result.get()
+            expectation.fulfill()
+        }
+
+        apiClient.test_simulateResponse(Result<EmptyResponse, Error>.success(.init()))
+        waitForExpectations(timeout: defaultTimeout)
+
+        XCTAssertEqual(updatedChannel?.softUnread, false)
+        XCTAssertEqual(updatedChannel?.isUnread, false)
+        let storedRead = try database.readSynchronously { $0.loadChannelRead(cid: cid, userId: currentUser.id) }
+        XCTAssertNil(storedRead)
+    }
+
+    func test_markUnread_softUnread_whenPendingInvite_doesNotSetSoftUnreadLocally() throws {
+        let cid = ChannelId.unique
+        let currentUser = UserPayload.dummy(userId: .unique)
+
+        try database.writeSynchronously { session in
+            try session.saveCurrentUser(payload: .dummy(userPayload: currentUser))
+            let pendingMembership = MemberPayload(
+                user: currentUser,
+                userId: currentUser.id,
+                role: .member,
+                createdAt: .unique,
+                updatedAt: .unique,
+                isInvited: true
+            )
+            try session.saveChannel(payload: .dummy(channel: .dummy(cid: cid), membership: pendingMembership))
+        }
+
+        let expectation = self.expectation(description: "soft markUnread completes")
+        nonisolated(unsafe) var updatedChannel: ChatChannel?
+        repository.markUnread(for: cid, userId: currentUser.id, from: .init(), lastReadMessageId: nil) { result in
+            updatedChannel = try? result.get()
+            expectation.fulfill()
+        }
+
+        apiClient.test_simulateResponse(Result<EmptyResponse, Error>.success(.init()))
+        waitForExpectations(timeout: defaultTimeout)
+
+        XCTAssertEqual(updatedChannel?.softUnread, false)
+        XCTAssertEqual(updatedChannel?.isUnread, false)
     }
 
     func test_markRead_errorResponse_rollsBackSoftUnread() throws {
