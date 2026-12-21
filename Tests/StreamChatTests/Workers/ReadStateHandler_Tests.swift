@@ -264,9 +264,12 @@ final class ReadStateHandler_Tests: XCTestCase {
         XCTAssertEqual(channelUpdater.markRead_cid, channel.cid)
     }
 
-    func test_markUnread_whenSoftUnreadRequest_skipsMessageLookupAndSendsEmptyRequest() {
+    func test_markUnread_whenSoftUnreadRequest_skipsMessageLookupAndDoesNotSetIsMarkedAsUnread() {
         let handler = makeRemoteHandler()
         let channel = makeChannel(lastMessageId: "message-1")
+        channelUpdater.markRead_completion_result = .success(())
+        handler.markRead(channel) { _ in }
+        channelUpdater.markRead_cid = nil
         channelUpdater.markUnread_completion_result = .success(channel)
 
         let expectation = self.expectation(description: "markUnread completes")
@@ -278,7 +281,10 @@ final class ReadStateHandler_Tests: XCTestCase {
         XCTAssertEqual(channelUpdater.markUnread_cid, channel.cid)
         XCTAssertEqual(channelUpdater.markUnread_request, MarkUnreadRequest())
         XCTAssertNil(channelUpdater.markUnread_lastReadMessageId)
-        XCTAssertTrue(handler.isMarkedAsUnread)
+        XCTAssertFalse(handler.isMarkedAsUnread)
+
+        handler.markRead(channel) { _ in }
+        XCTAssertEqual(channelUpdater.markRead_cid, channel.cid)
     }
 
     // MARK: - Helpers

@@ -96,7 +96,6 @@ final class ReadStateHandler: @unchecked Sendable {
                 lastReadMessageId: nil
             ) { [weak self] result in
                 if case .success = result {
-                    self?.isMarkedAsUnread = true
                     self?.markedReadMessageId = nil
                 }
                 self?.markingRead = false
