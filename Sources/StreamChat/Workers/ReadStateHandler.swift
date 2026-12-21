@@ -14,6 +14,7 @@ final class ReadStateHandler: @unchecked Sendable {
     private let config: ChatClientConfig
     @Atomic private var markingRead = false
     @Atomic private(set) var isMarkedAsUnread = false
+    @Atomic private var markedReadMessageId: MessageId?
 
     init(
         authenticationRepository: AuthenticationRepository,
@@ -40,6 +41,14 @@ final class ReadStateHandler: @unchecked Sendable {
             return
         }
 
+        // The read state still needs an update when the unread count is 0, for example in a muted channel
+        // or after a local-only read. Skip only when the last successful request covered the newest message.
+        let lastMessageId = channel.latestMessages.first?.id
+        if channel.unreadCount.messages == 0, let lastMessageId, lastMessageId == markedReadMessageId {
+            completion(nil)
+            return
+        }
+
         markingRead = true
 
         if config.isLocalUnreadCountEnabled && !channel.config.readEventsEnabled {
@@ -54,6 +63,7 @@ final class ReadStateHandler: @unchecked Sendable {
         channelUpdater.markRead(cid: channel.cid, userId: currentUserId) { error in
             self.markingRead = false
             self.isMarkedAsUnread = false
+            self.markedReadMessageId = error == nil ? lastMessageId : nil
             completion(error)
         }
     }
@@ -89,6 +99,7 @@ final class ReadStateHandler: @unchecked Sendable {
                 ) { [weak self] result in
                     if case .success = result {
                         self?.isMarkedAsUnread = true
+                        self?.markedReadMessageId = nil
                     }
                     self?.markingRead = false
                     completion(result)

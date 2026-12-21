@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## StreamChat
 ### ✅ Added
 - Add `ChannelCapability.markRead` and `ChatChannel.canMarkRead` [#4492](https://github.com/GetStream/stream-chat-swift/pull/4492)
+### 🐞 Fixed
+- Fix duplicate mark read requests for channels that are already read [#4490](https://github.com/GetStream/stream-chat-swift/pull/4490)
 
 ## StreamChatUI
 ### 🔄 Changed
