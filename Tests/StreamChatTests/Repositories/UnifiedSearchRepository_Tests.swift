@@ -66,8 +66,15 @@ final class UnifiedSearchRepository_Tests: XCTestCase {
     }
 
     func test_search_whenAllSectionsFail_thenEachSectionHasItsError() async throws {
-        let message = "SearchAll failed with error: \"all sections failed: messages=backend_timeout, users=unsupported\""
-        mockFailure(code: 132, message: message, statusCode: 503)
+        let payload = SearchAllResponse(
+            messages: SearchAllMessagesSection(
+                error: SearchAllSectionError(code: .backendTimeout, message: "messages search timed out")
+            ),
+            users: SearchAllUsersSection(
+                error: SearchAllSectionError(code: .unsupported, message: "users search is unsupported")
+            )
+        )
+        apiClient.test_mockResponseResult(.success(payload))
 
         let results = try await repository.search(
             query: UnifiedSearchQuery(text: "han", entities: [.messages, .users]),
@@ -75,39 +82,33 @@ final class UnifiedSearchRepository_Tests: XCTestCase {
             currentUserId: nil
         )
 
-        XCTAssertEqual(UnifiedSearchSectionError(code: .backendTimeout, message: message), results.messages?.error)
+        XCTAssertEqual(
+            UnifiedSearchSectionError(code: .backendTimeout, message: "messages search timed out"),
+            results.messages?.error
+        )
         XCTAssertEqual(true, results.messages?.items.isEmpty)
-        XCTAssertEqual(UnifiedSearchSectionError(code: .unsupported, message: message), results.users?.error)
+        XCTAssertEqual(
+            UnifiedSearchSectionError(code: .unsupported, message: "users search is unsupported"),
+            results.users?.error
+        )
+        XCTAssertEqual(true, results.users?.items.isEmpty)
         XCTAssertNil(results.channels)
     }
 
-    func test_search_whenAllSectionsFailAndAnEntityIsNotListed_thenItsSectionHasTheFallbackError() async throws {
-        let message = "all sections failed: channels=unsupported, users=backend_timeout"
-        mockFailure(code: -1, message: message, statusCode: 500)
-
-        let results = try await repository.search(
-            query: UnifiedSearchQuery(text: "han", entities: [.messages, .users, .channels]),
-            cursors: [:],
-            currentUserId: nil
-        )
-
-        XCTAssertEqual(.internalError, results.messages?.error?.code)
-        XCTAssertEqual(.backendTimeout, results.users?.error?.code)
-        XCTAssertEqual(.unsupported, results.channels?.error?.code)
-    }
-
     func test_search_whenTheOnlyEntityFails_thenItsSectionHasTheError() async throws {
-        let cases: [(code: Int, statusCode: Int, message: String, expected: UnifiedSearchSectionError.Code)] = [
-            (132, 503, "all sections failed: users=backend_timeout", .backendTimeout),
-            (132, 503, "all sections failed: users=backend_unavailable", .backendUnavailable),
-            (132, 503, "search is unavailable", .backendUnavailable),
-            (17, 403, "all sections failed: users=unsupported", .unsupported),
-            (17, 403, "all sections failed", .unsupported),
-            (-1, 500, "all sections failed: users=internal_error", .internalError),
-            (-1, 500, "all sections failed: users=new_code", .init(rawValue: "new_code"))
+        let cases: [(code: SearchAllSectionErrorCode, expected: UnifiedSearchSectionError.Code)] = [
+            (.backendTimeout, .backendTimeout),
+            (.backendUnavailable, .backendUnavailable),
+            (.unsupported, .unsupported),
+            (.internalError, .internalError),
+            (.init(rawValue: "new_code"), .init(rawValue: "new_code"))
         ]
         for testCase in cases {
-            mockFailure(code: testCase.code, message: testCase.message, statusCode: testCase.statusCode)
+            let message = "users search failed: \(testCase.code.rawValue)"
+            let payload = SearchAllResponse(
+                users: SearchAllUsersSection(error: SearchAllSectionError(code: testCase.code, message: message))
+            )
+            apiClient.test_mockResponseResult(.success(payload))
 
             let results = try await repository.search(
                 query: UnifiedSearchQuery(text: "han", entities: [.users]),
@@ -115,18 +116,21 @@ final class UnifiedSearchRepository_Tests: XCTestCase {
                 currentUserId: nil
             )
 
-            XCTAssertEqual(testCase.expected, results.users?.error?.code, testCase.message)
+            XCTAssertEqual(UnifiedSearchSectionError(code: testCase.expected, message: message), results.users?.error)
+            XCTAssertEqual(true, results.users?.items.isEmpty)
             XCTAssertNil(results.messages)
             XCTAssertNil(results.channels)
         }
     }
 
-    func test_search_whenRequestFailsForAnotherReason_thenErrorIsThrown() async throws {
+    func test_search_whenAPIRequestFails_thenErrorIsThrown() async throws {
         let failures: [(code: Int, statusCode: Int, message: String)] = [
             (4, 400, "SearchAll failed with error: \"no valid pagination cursors\""),
+            (5, 401, "Unauthenticated"),
             (17, 403, "User is not allowed to search"),
+            (9, 429, "Too many requests"),
             (-1, 500, "internal server error"),
-            (9, 429, "Too many requests")
+            (132, 503, "all sections failed: users=backend_timeout")
         ]
         for failure in failures {
             mockFailure(code: failure.code, message: failure.message, statusCode: failure.statusCode)
@@ -178,15 +182,31 @@ final class UnifiedSearchRepository_Tests: XCTestCase {
             result = $0
             exp.fulfill()
         }
-        let error = ClientError(
-            with: APIError(code: 132, message: "all sections failed: channels=backend_timeout", statusCode: 503)
+        let payload = SearchAllResponse(
+            channels: SearchAllChannelsSection(
+                error: SearchAllSectionError(code: .backendTimeout, message: "channels search timed out")
+            )
         )
-        apiClient.test_simulateResponse(Result<SearchAllResponse, Error>.failure(error))
+        apiClient.test_simulateResponse(.success(payload))
         wait(for: [exp], timeout: defaultTimeout)
 
         let results = try XCTUnwrap(result).get()
         XCTAssertEqual(.backendTimeout, results.channels?.error?.code)
         XCTAssertEqual(true, results.channels?.error?.isRetryable)
+    }
+
+    func test_searchWithCompletion_whenRequestFails_thenErrorIsForwarded() {
+        nonisolated(unsafe) var result: Result<UnifiedSearchResults, Error>?
+        let exp = expectation(description: "completion is called")
+        repository.search(query: UnifiedSearchQuery(text: "han", entities: [.channels]), cursors: [:], currentUserId: nil) {
+            result = $0
+            exp.fulfill()
+        }
+        let error = ClientError(with: APIError(code: 9, message: "Too many requests", statusCode: 429))
+        apiClient.test_simulateResponse(Result<SearchAllResponse, Error>.failure(error))
+        wait(for: [exp], timeout: defaultTimeout)
+
+        XCTAssertEqual(429, (result?.error as? ClientError)?.apiError?.statusCode)
     }
 
     // MARK: - Helpers
