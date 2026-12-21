@@ -3,7 +3,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 # Upcoming
 
+## StreamChat
 ### 🔄 Changed
+- Send delivery receipts only in channels where the user has the `mark-delivered` capability [#4498](https://github.com/GetStream/stream-chat-swift/pull/4498)
 
 # [5.19.0](https://github.com/GetStream/stream-chat-swift/releases/tag/5.19.0)
 _December 18, 2026_
