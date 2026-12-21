@@ -118,6 +118,9 @@ public extension EventType {
     /// When a user was removed from a channel.
     static let notificationRemovedFromChannel: Self = "notification.removed_from_channel"
 
+    /// When a user's soft unread flag on a channel is cleared by their own activity or channel truncation.
+    static let notificationSoftUnreadCleared: Self = "notification.soft_unread_cleared"
+
     /// When a channel was deleted
     static let notificationChannelDeleted: Self = "notification.channel_deleted"
 

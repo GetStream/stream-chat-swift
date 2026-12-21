@@ -191,6 +191,14 @@ extension WSEvent: @unchecked Sendable, Event {
             return .init(createdAt: event.createdAt)
         case .typeNotificationRemovedFromChannelEvent(let event):
             return .init(createdAt: event.createdAt, channel: event.channel, cid: event.cid, user: event.user)
+        case .typeNotificationSoftUnreadClearedEvent(let event):
+            return .init(
+                createdAt: event.createdAt,
+                cid: event.cid,
+                groupedUnreadChannels: event.groupedUnreadChannels,
+                unreadCount: .init(channels: event.unreadChannels, messages: event.totalUnreadCount, threads: event.unreadThreads),
+                user: event.user
+            )
         case .typeNotificationThreadMessageNewEvent(let event):
             return .init(
                 createdAt: event.createdAt,

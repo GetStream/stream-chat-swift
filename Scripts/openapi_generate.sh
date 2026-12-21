@@ -48,6 +48,7 @@ done
 # Remove in the next major.
 optionalize_property Role createdAt
 optionalize_property Role updatedAt
+optionalize_property UnreadCountsChannel hasUnread
 optionalize_property UnreadCountsChannel lastRead
 optionalize_property UnreadCountsThread lastRead
 optionalize_property UnreadCountsThread lastReadMessageId
@@ -181,6 +182,8 @@ retype_property MessageDeliveredEventDTO lastDeliveredAt String Date
 rename_property PushPreference chatLevel level
 
 restore_nonoptional_property PushPreference level PushPreferenceLevel .all
+restore_nonoptional_property UnreadChannel hasUnread Bool "(unreadCount > 0 || softUnread)"
+restore_nonoptional_property UnreadChannel softUnread Bool false
 restore_nonoptional_property UserGroup members "[UserGroupMember]" "[]"
 
 # /sync replays events without fields the spec marks required.
@@ -221,6 +224,7 @@ require_property NotificationChannelDeletedEventDTO cid
 require_property NotificationInvitedEventDTO cid
 require_property NotificationMarkUnreadEventDTO cid
 require_property NotificationRemovedFromChannelEventDTO cid
+require_property NotificationSoftUnreadClearedEventDTO cid
 require_property NotificationThreadMessageNewEventDTO cid
 require_property ReactionDeletedEventDTO cid
 require_property ReactionNewEventDTO cid
