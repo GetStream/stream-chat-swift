@@ -56,6 +56,7 @@ final class DemoChatMessageActionsVC: ChatMessageActionsVC {
         DeleteActionItem(
             action: { [weak self] _ in
                 guard let self = self else { return }
+                if self.showDeleteWindowExpiredAlertIfNeeded() { return }
                 self.alertsRouter.showMessageDeletionConfirmationAlert { confirmed in
                     guard confirmed else { return }
 
@@ -76,6 +77,13 @@ final class DemoChatMessageActionsVC: ChatMessageActionsVC {
             },
             appearance: appearance
         )
+    }
+
+    /// Mirrors the delete window check of the SDK's delete action, which this class overrides.
+    private func showDeleteWindowExpiredAlertIfNeeded() -> Bool {
+        guard let message, channel?.isDeleteWindowExpired(for: message) == true else { return false }
+        alertsRouter.showMessageDeleteWindowExpiredAlert { self.delegate?.chatMessageActionsVCDidFinish(self) }
+        return true
     }
 
     func pinMessageActionItem() -> PinMessageActionItem {
@@ -107,6 +115,7 @@ final class DemoChatMessageActionsVC: ChatMessageActionsVC {
         HardDeleteActionItem(
             action: { [weak self] _ in
                 guard let self = self else { return }
+                if self.showDeleteWindowExpiredAlertIfNeeded() { return }
                 self.alertsRouter.showMessageDeletionConfirmationAlert { confirmed in
                     guard confirmed else { return }
 
