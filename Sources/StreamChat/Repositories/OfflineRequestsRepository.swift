@@ -172,10 +172,16 @@ class OfflineRequestsRepository: @unchecked Sendable {
                     group.leave()
                 case let .failure(error) where error.isMessageWindowExpiredError:
                     switch endpoint.path {
-                    case let .updateMessage(messageId), let .updateMessagePartial(messageId), let .deleteMessage(messageId):
+                    case let .updateMessage(messageId), let .updateMessagePartial(messageId):
                         self?.messageRepository.getMessage(messageId: messageId, discardingLocalChanges: true) { _ in
                             deleteQueuedRequestAndComplete()
                         }
+                    case let .deleteMessage(messageId):
+                        database.write({ session in
+                            let messageDTO = session.message(id: messageId)
+                            messageDTO?.localMessageState = nil
+                            messageDTO?.isHardDeleted = false
+                        }, completion: { _ in deleteQueuedRequestAndComplete() })
                     default:
                         deleteQueuedRequestAndComplete()
                     }

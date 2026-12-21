@@ -295,11 +295,23 @@ final class OfflineRequestsRepository_Tests: XCTestCase {
     }
 
     func test_runQueuedRequests_whenDeleteIsRefusedForDeleteWindow_discardsLocalDelete() throws {
-        try createRequest(id: .unique, path: .deleteMessage(id: .unique), method: .delete)
+        let messageId = MessageId.unique
+        try database.createMessage(id: messageId, localState: .deletingFailed)
+        try database.writeSynchronously { session in
+            session.message(id: messageId)?.isHardDeleted = true
+        }
+        try createRequest(id: .unique, path: .deleteMessage(id: messageId), method: .delete)
 
         runQueuedRequestRefusedForMessageWindow()
 
-        XCTAssertCall("getMessage(messageId:discardingLocalChanges:completion:)", on: messageRepository, times: 1)
+        XCTAssertNotCall("getMessage(messageId:discardingLocalChanges:completion:)", on: messageRepository)
+        let (localState, isHardDeleted, queuedRequestCount) = try database.readSynchronously { session in
+            let messageDTO = try XCTUnwrap(session.message(id: messageId))
+            return (messageDTO.localMessageState, messageDTO.isHardDeleted, session.allQueuedRequests().count)
+        }
+        XCTAssertNil(localState)
+        XCTAssertFalse(isHardDeleted)
+        XCTAssertEqual(queuedRequestCount, 0)
     }
 
     private func runQueuedRequestRefusedForMessageWindow() {
