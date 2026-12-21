@@ -21,6 +21,7 @@ private struct ChannelActionsContext {
     var canMuteChannel: Bool { channel?.canMuteChannel == true }
     var canSetChannelCooldown: Bool { channel?.canSetChannelCooldown == true }
     var canSendMessage: Bool { channel?.canSendMessage == true }
+    var canMarkRead: Bool { channel?.canMarkRead == true }
     var isPremiumMemberFeatureEnabled: Bool { AppConfig.shared.demoAppConfig.isPremiumMemberFeatureEnabled }
 }
 
@@ -831,6 +832,20 @@ extension DemoChatChannelListRouter {
 
         return [
             DemoActionSection(items: [
+                .item("Mark channel as unread", isEnabled: context.canMarkRead) { [unowned self] in
+                    channelController.markUnread { result in
+                        if case .failure(let error) = result {
+                            self.rootViewController.presentAlert(title: "Couldn't mark channel as unread \(cid)", message: "\(error)")
+                        }
+                    }
+                },
+                .item("Mark channel as read", isEnabled: context.canMarkRead) { [unowned self] in
+                    channelController.markRead { error in
+                        if let error {
+                            self.rootViewController.presentAlert(title: "Couldn't mark channel as read \(cid)", message: "\(error)")
+                        }
+                    }
+                },
                 .item("Mark channel unread with timestamp") { [unowned self] in
                     self.rootViewController.presentAlert(
                         title: "Mark messages as unread with timestamp",

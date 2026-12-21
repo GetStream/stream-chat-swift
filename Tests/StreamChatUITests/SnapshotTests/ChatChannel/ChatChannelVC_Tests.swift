@@ -1576,6 +1576,41 @@ import XCTest
         XCTAssertFalse(vc.chatMessageListShouldShowJumpToUnread(vc.messageListVC))
     }
 
+    func test_shouldMarkChannelRead_whenSoftUnread_returnsTrueEvenWhenLastReadAtIsAfterLastMessage() throws {
+        let mockedListView = makeMockMessageListView()
+        let currentUserId = UserId.unique
+        let lastMessage = ChatMessage.mock(createdAt: Date(timeIntervalSince1970: 100))
+        vc.mockIsViewVisible(true)
+        vc.components.isJumpToUnreadEnabled = true
+        vc.messages = [lastMessage]
+        channelControllerMock.messages_mock = [lastMessage]
+        channelControllerMock.state_mock = .remoteDataFetched
+        channelControllerMock.channel_mock = .mock(
+            cid: .unique,
+            ownCapabilities: [.markRead],
+            unreadCount: .noUnread,
+            softUnread: true,
+            reads: [
+                .mock(
+                    lastReadAt: Date(timeIntervalSince1970: 200),
+                    lastReadMessageId: lastMessage.id,
+                    unreadMessagesCount: 0,
+                    softUnread: true,
+                    user: .mock(id: currentUserId)
+                )
+            ]
+        )
+        mockedListView.mockIsLastCellFullyVisible = true
+        channelControllerMock.hasLoadedAllNextMessages_mock = true
+        channelControllerMock.markedAsUnread_mock = false
+        try XCTUnwrap(channelControllerMock.client as? ChatClient_Mock).currentUserId_mock = currentUserId
+
+        vc.channelController(channelControllerMock, didUpdateMessages: [])
+        mockedListView.updateMessagesCompletion?()
+
+        XCTAssertTrue(vc.shouldMarkChannelRead)
+    }
+
     func test_didUpdateChannel_whenShouldMarkChannelRead_doesNotAnchorUnreadBanner() throws {
         let mockedListView = makeMockMessageListView()
         let currentUserId = UserId.unique

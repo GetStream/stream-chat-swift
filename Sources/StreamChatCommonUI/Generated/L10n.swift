@@ -81,6 +81,8 @@ public enum L10n {
       public static var typingPlural: String { L10n.tr("Localizable", "channel.item.typing-plural") }
       /// is typing ...
       public static var typingSingular: String { L10n.tr("Localizable", "channel.item.typing-singular") }
+      /// Unread
+      public static var unread: String { L10n.tr("Localizable", "channel.item.unread") }
       /// Video
       public static var video: String { L10n.tr("Localizable", "channel.item.video") }
       public enum Search {

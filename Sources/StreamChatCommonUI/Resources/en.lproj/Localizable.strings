@@ -24,6 +24,8 @@
 "channel.item.photo" = "Photo";
 /// Shown in the channel list preview when the last message is a video attachment.
 "channel.item.video" = "Video";
+/// Accessibility label for a channel marked as unread without a numeric unread count.
+"channel.item.unread" = "Unread";
 
 /// Shown when the channel list is empty as a title text.
 "channelList.empty.title" = "Let's start chatting!";
