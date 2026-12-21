@@ -4009,8 +4009,8 @@ final class ChannelController_Tests: XCTestCase {
 
     // MARK: - Mark read
 
-    func test_markRead_whenReadEventsAreDisabled_errors() throws {
-        let payload = dummyPayload(with: channelId, ownCapabilities: [])
+    func test_markRead_whenMarkReadCapabilityIsMissing_errors() throws {
+        let payload = dummyPayload(with: channelId, ownCapabilities: [ChannelCapability.readEvents.rawValue])
         try client.databaseContainer.writeSynchronously { session in
             try session.saveChannel(payload: payload)
         }
@@ -4026,7 +4026,8 @@ final class ChannelController_Tests: XCTestCase {
             return
         }
 
-        XCTAssertEqual(channelFeatureError.localizedDescription, "Channel feature: read events is disabled for this channel.")
+        XCTAssertEqual(channelFeatureError.localizedDescription, "Channel feature: mark read is disabled for this channel.")
+        XCTAssertNil(env.channelUpdater?.markRead_cid)
     }
 
     func test_markRead_whenLocalUnreadCountEnabled_readEventsDisabled_callsMarkReadLocally() throws {
@@ -4099,7 +4100,7 @@ final class ChannelController_Tests: XCTestCase {
 
         // Simulate successful backend channel creation
         try client.databaseContainer.writeSynchronously { session in
-            try session.saveChannel(payload: self.dummyPayload(with: query.cid!, ownCapabilities: [ChannelCapability.readEvents.rawValue]))
+            try session.saveChannel(payload: self.dummyPayload(with: query.cid!, ownCapabilities: [ChannelCapability.markRead.rawValue]))
         }
         env.channelUpdater!.update_onChannelCreated?(query.cid!)
         AssertAsync.willBeTrue(controller.channel != nil)
@@ -4127,7 +4128,7 @@ final class ChannelController_Tests: XCTestCase {
             channel: .dummy(
                 cid: channelId,
                 lastMessageAt: lastMessage.createdAt,
-                ownCapabilities: [ChannelCapability.readEvents.rawValue]
+                ownCapabilities: [ChannelCapability.markRead.rawValue]
             ),
             messages: [lastMessage]
         )
@@ -4161,7 +4162,7 @@ final class ChannelController_Tests: XCTestCase {
         let currentUser: UserPayload = .dummy(userId: .unique, role: .user)
 
         let channel: ChannelPayload = .dummy(
-            channel: .dummy(cid: channelId, lastMessageAt: lastMessage.createdAt, ownCapabilities: [ChannelCapability.readEvents.rawValue]),
+            channel: .dummy(cid: channelId, lastMessageAt: lastMessage.createdAt, ownCapabilities: [ChannelCapability.markRead.rawValue]),
             messages: [lastMessage],
             channelReads: [
                 .init(
@@ -4196,7 +4197,7 @@ final class ChannelController_Tests: XCTestCase {
     }
 
     func test_markRead_propagatesErrorFromUpdater() throws {
-        let payload = dummyPayload(with: channelId, numberOfMessages: 3, ownCapabilities: [ChannelCapability.readEvents.rawValue])
+        let payload = dummyPayload(with: channelId, numberOfMessages: 3, ownCapabilities: [ChannelCapability.markRead.rawValue])
         let dummyUserPayload: CurrentUserPayload = .dummy(userId: try XCTUnwrap(payload.read?.first).user.id, role: .user)
 
         // This is needed to determine if the channel needs to be marked as read
@@ -4226,7 +4227,7 @@ final class ChannelController_Tests: XCTestCase {
 
     func test_markRead_keepsControllerAlive() throws {
         // GIVEN
-        let channel = dummyPayload(with: channelId, numberOfMessages: 3, ownCapabilities: [ChannelCapability.readEvents.rawValue])
+        let channel = dummyPayload(with: channelId, numberOfMessages: 3, ownCapabilities: [ChannelCapability.markRead.rawValue])
         let currentUser: CurrentUserPayload = .dummy(userId: try XCTUnwrap(channel.read?.first).user.id, role: .user)
         client.setToken(token: .unique(userId: currentUser.id))
 
@@ -4260,9 +4261,9 @@ final class ChannelController_Tests: XCTestCase {
         XCTAssertTrue(receivedError is ClientError.ChannelNotCreatedYet)
     }
 
-    func test_markUnread_whenReadEventsAreNotEnabled() throws {
+    func test_markUnread_whenMarkReadCapabilityIsMissing() throws {
         let channel: ChannelPayload = .dummy(
-            channel: .dummy(cid: channelId, ownCapabilities: [])
+            channel: .dummy(cid: channelId, ownCapabilities: [ChannelCapability.readEvents.rawValue])
         )
 
         writeAndWaitForMessageUpdates(count: 0, channelChanges: true) { session in
@@ -4279,6 +4280,7 @@ final class ChannelController_Tests: XCTestCase {
         waitForExpectations(timeout: defaultTimeout)
 
         XCTAssertTrue(receivedError is ClientError.ChannelFeatureDisabled)
+        XCTAssertNil(env.channelUpdater?.markUnread_cid)
     }
 
     private func simulateMarkingAsRead(userId: UserId) throws {
@@ -4291,7 +4293,7 @@ final class ChannelController_Tests: XCTestCase {
         let currentUser: UserPayload = .dummy(userId: userId, role: .user)
 
         let channel: ChannelPayload = .dummy(
-            channel: .dummy(cid: channelId, lastMessageAt: lastMessage.createdAt, ownCapabilities: [ChannelCapability.readEvents.rawValue]),
+            channel: .dummy(cid: channelId, lastMessageAt: lastMessage.createdAt, ownCapabilities: [ChannelCapability.markRead.rawValue]),
             messages: [lastMessage],
             channelReads: [
                 .init(
@@ -4313,7 +4315,7 @@ final class ChannelController_Tests: XCTestCase {
 
     func test_markUnread_whenIsMarkingAsRead_andCurrentUserIdIsPresent() throws {
         let channel: ChannelPayload = .dummy(
-            channel: .dummy(cid: channelId, ownCapabilities: [ChannelCapability.readEvents.rawValue])
+            channel: .dummy(cid: channelId, ownCapabilities: [ChannelCapability.markRead.rawValue])
         )
 
         try client.databaseContainer.writeSynchronously { session in
@@ -4338,7 +4340,7 @@ final class ChannelController_Tests: XCTestCase {
 
     func test_markUnread_whenIsNotMarkingAsRead_andCurrentUserIdIsNotPresent() throws {
         let channel: ChannelPayload = .dummy(
-            channel: .dummy(cid: channelId, ownCapabilities: [ChannelCapability.readEvents.rawValue])
+            channel: .dummy(cid: channelId, ownCapabilities: [ChannelCapability.markRead.rawValue])
         )
 
         writeAndWaitForMessageUpdates(count: 0, channelChanges: true) { session in
@@ -4359,7 +4361,7 @@ final class ChannelController_Tests: XCTestCase {
 
     func test_markUnread_whenIsNotMarkingAsRead_andCurrentUserIdIsPresent_whenUpdaterFails() throws {
         let channel: ChannelPayload = .dummy(
-            channel: .dummy(cid: channelId, ownCapabilities: [ChannelCapability.readEvents.rawValue])
+            channel: .dummy(cid: channelId, ownCapabilities: [ChannelCapability.markRead.rawValue])
         )
         try client.databaseContainer.writeSynchronously { session in
             try session.saveChannel(payload: channel)
@@ -4382,7 +4384,7 @@ final class ChannelController_Tests: XCTestCase {
 
     func test_markUnread_whenIsNotMarkingAsRead_andCurrentUserIdIsPresent_whenThereAreNoMessages_whenUpdaterSucceeds() throws {
         let channel: ChannelPayload = .dummy(
-            channel: .dummy(cid: channelId, ownCapabilities: [ChannelCapability.readEvents.rawValue])
+            channel: .dummy(cid: channelId, ownCapabilities: [ChannelCapability.markRead.rawValue])
         )
         try client.databaseContainer.writeSynchronously { session in
             try session.saveChannel(payload: channel)
@@ -4419,7 +4421,7 @@ final class ChannelController_Tests: XCTestCase {
         let previousMessageId = MessageId.unique
         let markedAsUnreadMessage = MessagePayload.dummy(messageId: messageId, createdAt: Date())
         let previousMessage = MessagePayload.dummy(messageId: previousMessageId, createdAt: Date().addingTimeInterval(-10))
-        let payload = dummyPayload(with: channelId, messages: [markedAsUnreadMessage, previousMessage], ownCapabilities: [ChannelCapability.readEvents.rawValue])
+        let payload = dummyPayload(with: channelId, messages: [markedAsUnreadMessage, previousMessage], ownCapabilities: [ChannelCapability.markRead.rawValue])
         try client.databaseContainer.writeSynchronously { session in
             try session.saveChannel(payload: payload)
         }
@@ -4455,9 +4457,9 @@ final class ChannelController_Tests: XCTestCase {
         XCTAssertTrue(receivedError is ClientError.ChannelNotCreatedYet)
     }
 
-    func test_markUnread_whenReadEventsAreNotEnabled_messageTimestamp() throws {
+    func test_markUnread_whenMarkReadCapabilityIsMissing_messageTimestamp() throws {
         let channel: ChannelPayload = .dummy(
-            channel: .dummy(cid: channelId, ownCapabilities: [])
+            channel: .dummy(cid: channelId, ownCapabilities: [ChannelCapability.readEvents.rawValue])
         )
 
         writeAndWaitForMessageUpdates(count: 0, channelChanges: true) { session in
@@ -4474,11 +4476,12 @@ final class ChannelController_Tests: XCTestCase {
         waitForExpectations(timeout: defaultTimeout)
 
         XCTAssertTrue(receivedError is ClientError.ChannelFeatureDisabled)
+        XCTAssertNil(env.channelUpdater?.markUnread_cid)
     }
 
     func test_markUnread_whenIsMarkingAsRead_andCurrentUserIdIsPresent_messageTimestamp() throws {
         let channel: ChannelPayload = .dummy(
-            channel: .dummy(cid: channelId, ownCapabilities: [ChannelCapability.readEvents.rawValue])
+            channel: .dummy(cid: channelId, ownCapabilities: [ChannelCapability.markRead.rawValue])
         )
 
         try client.databaseContainer.writeSynchronously { session in
@@ -4503,7 +4506,7 @@ final class ChannelController_Tests: XCTestCase {
 
     func test_markUnread_whenIsNotMarkingAsRead_andCurrentUserIdIsNotPresent_messageTimestamp() throws {
         let channel: ChannelPayload = .dummy(
-            channel: .dummy(cid: channelId, ownCapabilities: [ChannelCapability.readEvents.rawValue])
+            channel: .dummy(cid: channelId, ownCapabilities: [ChannelCapability.markRead.rawValue])
         )
 
         writeAndWaitForMessageUpdates(count: 0, channelChanges: true) { session in

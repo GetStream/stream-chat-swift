@@ -1041,6 +1041,8 @@ public class Chat: @unchecked Sendable {
     /// - Throws: An error while communicating with the Stream API.
     public func markRead() async throws {
         guard let channel = await state.channel else { throw ClientError.ChannelNotCreatedYet() }
+        let localReadEnabled = client.config.isLocalUnreadCountEnabled && !channel.config.readEventsEnabled
+        guard channel.canMarkRead || localReadEnabled else { return }
         try await readStateHandler.markRead(channel)
     }
     
@@ -1051,6 +1053,7 @@ public class Chat: @unchecked Sendable {
     /// - Throws: An error while communicating with the Stream API.
     public func markUnread(from messageId: MessageId) async throws {
         guard let channel = await state.channel else { throw ClientError.ChannelNotCreatedYet() }
+        guard channel.canMarkRead else { return }
         try await readStateHandler.markUnread(from: .init(messageId: messageId), in: channel)
     }
     
@@ -1061,6 +1064,7 @@ public class Chat: @unchecked Sendable {
     /// - Throws: An error while communicating with the Stream API.
     public func markUnread(from timestamp: Date) async throws {
         guard let channel = await state.channel else { throw ClientError.ChannelNotCreatedYet() }
+        guard channel.canMarkRead else { return }
         try await readStateHandler.markUnread(from: .init(messageTimestamp: timestamp), in: channel)
     }
     

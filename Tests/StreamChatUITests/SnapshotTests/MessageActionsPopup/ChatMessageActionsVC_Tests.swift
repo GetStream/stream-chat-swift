@@ -18,7 +18,7 @@ import XCTest
         chatMessageController = .mock()
         vc = ChatMessageActionsVC()
         vc.messageController = chatMessageController
-        vc.channel = .mock(cid: .unique, config: .mock(), ownCapabilities: [.sendReply, .quoteMessage, .readEvents, .flagMessage])
+        vc.channel = .mock(cid: .unique, config: .mock(), ownCapabilities: [.sendReply, .quoteMessage, .markRead, .flagMessage])
 
         chatMessageController.simulateInitial(
             message: ChatMessage.mock(id: .unique, cid: .unique, text: "test", author: ChatUser.mock(id: .unique)),
@@ -62,7 +62,7 @@ import XCTest
 
         let vc = TestView()
         vc.messageController = chatMessageController
-        vc.channel = .mock(cid: .unique, config: .mock(), ownCapabilities: [.sendReply, .quoteMessage, .readEvents, .flagMessage])
+        vc.channel = .mock(cid: .unique, config: .mock(), ownCapabilities: [.sendReply, .quoteMessage, .markRead, .flagMessage])
         AssertSnapshot(vc.embedded())
     }
 
@@ -225,38 +225,38 @@ import XCTest
         XCTAssertFalse(vc.messageActions.contains(where: { $0 is InlineReplyActionItem }))
     }
 
-    func test_messageActions_whenReadEventsEnabled_containsMarkAsUnreadAction() {
-        vc.channel = .mock(cid: .unique, ownCapabilities: [.readEvents])
+    func test_messageActions_whenCanMarkRead_containsMarkAsUnreadAction() {
+        vc.channel = .mock(cid: .unique, ownCapabilities: [.markRead])
 
         XCTAssertTrue(vc.messageActions.contains(where: { $0 is MarkUnreadActionItem }))
     }
 
-    func test_messageActions_whenReadEventsDisabled_doesNotContainMarkAsUnreadAction() {
-        vc.channel = .mock(cid: .unique, ownCapabilities: [])
+    func test_messageActions_whenCannotMarkRead_doesNotContainMarkAsUnreadAction() {
+        vc.channel = .mock(cid: .unique, ownCapabilities: [.readEvents])
 
         XCTAssertFalse(vc.messageActions.contains(where: { $0 is MarkUnreadActionItem }))
     }
 
-    func test_messageActions_whenReadEventsEnabled_threadReply_doesNotContainMarkAsUnreadAction() {
+    func test_messageActions_whenCanMarkRead_threadReply_doesNotContainMarkAsUnreadAction() {
         chatMessageController.simulateInitial(
             message: ChatMessage.mock(id: .unique, cid: .unique, text: "", author: ChatUser.mock(id: .unique), parentMessageId: "122"),
             replies: [],
             state: .remoteDataFetched
         )
 
-        vc.channel = .mock(cid: .unique, ownCapabilities: [.readEvents])
+        vc.channel = .mock(cid: .unique, ownCapabilities: [.markRead])
 
         XCTAssertFalse(vc.messageActions.contains(where: { $0 is MarkUnreadActionItem }))
     }
 
-    func test_messageActions_whenReadEventsEnabled_threadReplySentToChat_containsMarkAsUnreadAction() {
+    func test_messageActions_whenCanMarkRead_threadReplySentToChat_containsMarkAsUnreadAction() {
         chatMessageController.simulateInitial(
             message: ChatMessage.mock(id: .unique, cid: .unique, text: "", author: ChatUser.mock(id: .unique), parentMessageId: "122", showReplyInChannel: true),
             replies: [],
             state: .remoteDataFetched
         )
 
-        vc.channel = .mock(cid: .unique, ownCapabilities: [.readEvents])
+        vc.channel = .mock(cid: .unique, ownCapabilities: [.markRead])
 
         XCTAssertTrue(vc.messageActions.contains(where: { $0 is MarkUnreadActionItem }))
     }
@@ -518,7 +518,7 @@ import XCTest
             ownCapabilities: [
                 .quoteMessage,
                 .sendReply,
-                .readEvents,
+                .markRead,
                 .updateAnyMessage,
                 .deleteAnyMessage,
                 .flagMessage

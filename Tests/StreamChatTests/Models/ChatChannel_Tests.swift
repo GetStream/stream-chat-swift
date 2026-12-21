@@ -163,6 +163,14 @@ final class ChatChannel_Tests: XCTestCase {
         XCTAssertEqual(channelWithoutCapability.canReceiveReadEvents, false)
     }
 
+    func test_canMarkRead() throws {
+        let channel = setupChannel(withCapabilities: [.markRead])
+        XCTAssertEqual(channel.canMarkRead, true)
+
+        let channelWithReadEventsOnly = setupChannel(withCapabilities: [.readEvents])
+        XCTAssertEqual(channelWithReadEventsOnly.canMarkRead, false)
+    }
+
     func test_canSearchMessages() throws {
         let channel = setupChannel(withCapabilities: [.searchMessages])
         XCTAssertEqual(channel.canSearchMessages, true)
