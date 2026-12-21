@@ -67,8 +67,9 @@ import XCTest
         XCTAssertFalse(view.isHidden)
         XCTAssertTrue(view.badgeView.isHidden)
         XCTAssertFalse(view.softUnreadDotView.isHidden)
-        XCTAssertTrue(view.isAccessibilityElement)
-        XCTAssertEqual(view.accessibilityLabel, L10n.Channel.Item.unread)
+        XCTAssertFalse(view.isAccessibilityElement)
+        XCTAssertTrue(view.softUnreadDotView.isAccessibilityElement)
+        XCTAssertEqual(view.softUnreadDotView.accessibilityLabel, L10n.Channel.Item.unread)
 
         view.content = .mock(messages: 3)
 
@@ -77,10 +78,14 @@ import XCTest
         XCTAssertTrue(view.softUnreadDotView.isHidden)
         XCTAssertEqual(view.unreadCountLabel.text, "3")
         XCTAssertFalse(view.isAccessibilityElement)
+        XCTAssertFalse(view.softUnreadDotView.isAccessibilityElement)
+        XCTAssertNil(view.softUnreadDotView.accessibilityLabel)
 
         view.content = .noUnread
         view.isSoftUnread = false
 
         XCTAssertTrue(view.isHidden)
+        XCTAssertTrue(view.softUnreadDotView.isHidden)
+        XCTAssertFalse(view.softUnreadDotView.isAccessibilityElement)
     }
 }
