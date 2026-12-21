@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Add `ChannelCapability.markRead` and `ChatChannel.canMarkRead` [#4492](https://github.com/GetStream/stream-chat-swift/pull/4492)
 ### 🐞 Fixed
 - Fix duplicate mark read requests for channels that are already read [#4490](https://github.com/GetStream/stream-chat-swift/pull/4490)
+### 🔄 Changed
+- Send delivery receipts only in channels where the user has the `mark-delivered` capability [#4498](https://github.com/GetStream/stream-chat-swift/pull/4498)
 
 ## StreamChatUI
 ### 🔄 Changed

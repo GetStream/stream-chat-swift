@@ -35,6 +35,7 @@ final class MessageDeliveryCriteriaValidator_Tests: XCTestCase {
         messageIsShadowed: Bool = false,
         messageIsSentByCurrentUser: Bool = false,
         deliveryEventsEnabled: Bool = true,
+        ownCapabilities: Set<ChannelCapability> = [.markDelivered],
         channelIsMuted: Bool = false,
         channelIsHidden: Bool = false,
         deliveryReceiptsEnabled: Bool = true,
@@ -84,6 +85,7 @@ final class MessageDeliveryCriteriaValidator_Tests: XCTestCase {
             cid: .unique,
             isHidden: channelIsHidden,
             config: .mock(deliveryEventsEnabled: deliveryEventsEnabled),
+            ownCapabilities: ownCapabilities,
             reads: reads,
             muteDetails: channelIsMuted ? .init(createdAt: .unique, updatedAt: nil, expiresAt: nil) : nil
         )
@@ -93,10 +95,11 @@ final class MessageDeliveryCriteriaValidator_Tests: XCTestCase {
     
     // MARK: - Channel Configuration Tests
     
-    func test_canMarkMessageAsDelivered_whenChannelCannotBeMarkedAsDelivered_returnsFalse() {
+    func test_canMarkMessageAsDelivered_whenMarkDeliveredCapabilityIsMissing_returnsFalse() {
         // GIVEN
         let (message, currentUser, channel) = makeValidDeliveryScenario(
-            deliveryEventsEnabled: false
+            deliveryEventsEnabled: true,
+            ownCapabilities: [.deliveryEvents]
         )
         
         // WHEN
@@ -104,6 +107,20 @@ final class MessageDeliveryCriteriaValidator_Tests: XCTestCase {
         
         // THEN
         XCTAssertFalse(result)
+    }
+    
+    func test_canMarkMessageAsDelivered_whenMarkDeliveredCapabilityIsPresent_ignoresDeliveryEventsConfig() {
+        // GIVEN
+        let (message, currentUser, channel) = makeValidDeliveryScenario(
+            deliveryEventsEnabled: false,
+            ownCapabilities: [.markDelivered]
+        )
+        
+        // WHEN
+        let result = validator.canMarkMessageAsDelivered(message, for: currentUser, in: channel)
+        
+        // THEN
+        XCTAssertTrue(result)
     }
     
     func test_canMarkMessageAsDelivered_whenChannelIsMuted_returnsFalse() {
