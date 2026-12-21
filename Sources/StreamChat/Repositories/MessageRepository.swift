@@ -338,6 +338,36 @@ class MessageRepository: @unchecked Sendable {
         }
     }
 
+    /// Fetches a message and saves it to the database.
+    /// - Parameters:
+    ///   - messageId: The message identifier.
+    ///   - discardingLocalChanges: Replaces local changes the server has not accepted, such as a refused edit or delete, with the server copy.
+    ///   - completion: Called with an error if fetching or saving the message failed.
+    func getMessage(messageId: MessageId, discardingLocalChanges: Bool, completion: @escaping @Sendable (Error?) -> Void) {
+        let endpoint: Endpoint<GetMessageResponse> = .getMessage(id: messageId)
+        apiClient.request(endpoint: endpoint) { [database] result in
+            switch result {
+            case let .success(response):
+                database.write({ session in
+                    if discardingLocalChanges {
+                        // Saving skips messages with local text changes, so those are cleared first.
+                        let messageDTO = session.message(id: messageId)
+                        messageDTO?.localMessageState = nil
+                        messageDTO?.textUpdatedAt = nil
+                    }
+                    try session.saveMessage(
+                        payload: response.message.asMessageResponse(),
+                        syncOwnReactions: true,
+                        skipDraftUpdate: false,
+                        cache: nil
+                    )
+                }, completion: completion)
+            case let .failure(error):
+                completion(error)
+            }
+        }
+    }
+
     /// Fetches a message id before the specified message when sorting by the creation date in the local database.
     func getMessage(
         before request: MarkUnreadRequest,

@@ -33,6 +33,8 @@ final class ChannelConfigDTO: NSManagedObject {
     @NSManaged var scheduledMessagesMaxLeadTime: NSNumber?
     @NSManaged var scheduledMessagesMinLeadTime: NSNumber?
     @NSManaged var markTypes: [String]?
+    @NSManaged var messageEditWindow: Int32
+    @NSManaged var messageDeleteWindow: Int32
 
     func asModel() throws -> ChannelConfig {
         try isNotDeleted()
@@ -58,6 +60,8 @@ final class ChannelConfigDTO: NSManagedObject {
             scheduledMessagesMaxLeadTime: scheduledMessagesMaxLeadTime?.doubleValue,
             scheduledMessagesMinLeadTime: scheduledMessagesMinLeadTime?.doubleValue,
             markTypes: (markTypes ?? []).map(MessageMarkType.init(rawValue:)),
+            messageEditWindow: TimeInterval(messageEditWindow),
+            messageDeleteWindow: TimeInterval(messageDeleteWindow),
             messageRetention: messageRetention,
             maxMessageLength: Int(maxMessageLength),
             commands: Array(Set(
@@ -107,6 +111,8 @@ extension ChannelConfig {
         dto.scheduledMessagesMaxLeadTime = scheduledMessagesMaxLeadTime.map { NSNumber(value: $0) }
         dto.scheduledMessagesMinLeadTime = scheduledMessagesMinLeadTime.map { NSNumber(value: $0) }
         dto.markTypes = markTypes.isEmpty ? nil : markTypes.map(\.rawValue)
+        dto.messageEditWindow = Int32(messageEditWindow)
+        dto.messageDeleteWindow = Int32(messageDeleteWindow)
         return dto
     }
 }
