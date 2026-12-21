@@ -936,10 +936,6 @@ lane :impact_analysis do
     size: {
       sources: ['Sources', 'StreamChat.xcodeproj'],
       checks: ['Size Metrics']
-    },
-    xcmetrics: {
-      sources: ['Sources', 'Package.swift'],
-      checks: ['Performance Metrics']
     }
   }
 end
