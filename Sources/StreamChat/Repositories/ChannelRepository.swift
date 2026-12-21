@@ -88,6 +88,7 @@ class ChannelRepository: @unchecked Sendable {
                 read.lastReadAt = previousReadState.lastReadAt.bridgeDate
                 read.lastReadMessageId = previousReadState.lastReadMessageId
                 read.unreadMessageCount = previousReadState.unreadMessageCount
+                read.softUnread = previousReadState.softUnread
             } else {
                 // The optimistic write created a read object that did not exist before.
                 session.markChannelAsUnread(cid: cid, by: userId)
@@ -166,6 +167,7 @@ private struct PreviousChannelReadState: Sendable {
     let lastReadAt: Date
     let lastReadMessageId: MessageId?
     let unreadMessageCount: Int32
+    let softUnread: Bool
 
     init(from read: ChannelReadDTO?) {
         if let read {
@@ -173,11 +175,13 @@ private struct PreviousChannelReadState: Sendable {
             lastReadAt = read.lastReadAt.bridgeDate
             lastReadMessageId = read.lastReadMessageId
             unreadMessageCount = read.unreadMessageCount
+            softUnread = read.softUnread
         } else {
             existed = false
             lastReadAt = .distantPast
             lastReadMessageId = nil
             unreadMessageCount = 0
+            softUnread = false
         }
     }
 }

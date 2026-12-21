@@ -11,6 +11,7 @@ class ChannelReadDTO: NSManagedObject {
     @NSManaged private(set) var id: String?
     @NSManaged var lastReadAt: DBDate
     @NSManaged var lastReadMessageId: MessageId?
+    @NSManaged var softUnread: Bool
     @NSManaged var unreadMessageCount: Int32
     @NSManaged var lastDeliveredAt: DBDate?
     @NSManaged var lastDeliveredMessageId: MessageId?
@@ -110,6 +111,7 @@ extension NSManagedObjectContext {
             dto.lastReadAt = payload.lastRead.bridgeDate
             dto.lastReadMessageId = payload.lastReadMessageId
             dto.unreadMessageCount = Int32(payload.unreadMessages)
+            dto.softUnread = payload.unreadMessages == 0 && (payload.softUnread ?? false)
         }
         dto.lastDeliveredAt = payload.lastDeliveredAt?.bridgeDate
         dto.lastDeliveredMessageId = payload.lastDeliveredMessageId
@@ -124,6 +126,7 @@ extension NSManagedObjectContext {
             // We have a read object saved, we can update it
             read.lastReadAt = at.bridgeDate
             read.unreadMessageCount = 0
+            read.softUnread = false
 
             // Mark messages authored by the current user sent within `previousLastReadAt...at` window
             // as seen by the channel member with `userId`.
@@ -139,6 +142,7 @@ extension NSManagedObjectContext {
             read.user = member.user
             read.lastReadAt = at.bridgeDate
             read.unreadMessageCount = 0
+            read.softUnread = false
 
             // Mark all locally existed messages authored by the current user
             // as seen by the channel member with `userId`.
@@ -165,8 +169,27 @@ extension NSManagedObjectContext {
         lastReadAt: Date?,
         unreadMessagesCount: Int?
     ) {
+        if request.isSoftUnread {
+            let read: ChannelReadDTO
+            if let existing = loadChannelRead(cid: cid, userId: userId) {
+                read = existing
+            } else if let channel = channel(cid: cid) {
+                read = ChannelReadDTO.loadOrCreate(cid: cid, userId: userId, context: self, cache: nil)
+                read.channel = channel
+                read.lastReadAt = (lastReadAt ?? Date()).bridgeDate
+                read.unreadMessageCount = 0
+            } else {
+                return
+            }
+
+            if read.unreadMessageCount == 0 {
+                read.softUnread = true
+            }
+            return
+        }
+
         guard let read = loadChannelRead(cid: cid, userId: userId) else { return }
-        
+
         let findMessageDTO: () -> MessageDTO? = {
             if let messageId = request.messageId {
                 return self.message(id: messageId)
@@ -196,6 +219,7 @@ extension NSManagedObjectContext {
             context: self
         )
         read.unreadMessageCount = Int32(messagesCount)
+        read.softUnread = false
     }
 
     func markChannelAsUnread(cid: ChannelId, by userId: UserId) {
@@ -251,9 +275,16 @@ extension ChatChannelRead {
             lastReadAt: dto.lastReadAt.bridgeDate,
             lastReadMessageId: dto.lastReadMessageId,
             unreadMessagesCount: Int(dto.unreadMessageCount),
+            softUnread: dto.softUnread,
             user: dto.user.asModel(),
             lastDeliveredAt: dto.lastDeliveredAt?.bridgeDate,
             lastDeliveredMessageId: dto.lastDeliveredMessageId
         )
+    }
+}
+
+extension MarkUnreadRequest {
+    var isSoftUnread: Bool {
+        messageId == nil && messageTimestamp == nil && threadId == nil
     }
 }

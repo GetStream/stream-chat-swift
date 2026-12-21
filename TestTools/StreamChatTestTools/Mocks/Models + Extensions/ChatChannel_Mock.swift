@@ -70,6 +70,7 @@ public extension ChatChannelRead {
         lastReadAt: Date,
         lastReadMessageId: MessageId?,
         unreadMessagesCount: Int,
+        softUnread: Bool = false,
         user: ChatUser,
         lastDeliveredAt: Date? = nil,
         lastDeliveredMessageId: MessageId? = nil
@@ -78,6 +79,7 @@ public extension ChatChannelRead {
             lastReadAt: lastReadAt,
             lastReadMessageId: lastReadMessageId,
             unreadMessagesCount: unreadMessagesCount,
+            softUnread: softUnread,
             user: user,
             lastDeliveredAt: lastDeliveredAt,
             lastDeliveredMessageId: lastDeliveredMessageId
@@ -113,6 +115,7 @@ public extension ChatChannel {
         isAutoTranslationEnabled: Bool = false,
         autoTranslationLanguages: Set<TranslationLanguage> = [],
         unreadCount: ChannelUnreadCount = .noUnread,
+        softUnread: Bool = false,
         watcherCount: Int = 0,
         memberCount: Int = 0,
         reads: [ChatChannelRead] = [],
@@ -154,6 +157,7 @@ public extension ChatChannel {
             isAutoTranslationEnabled: isAutoTranslationEnabled,
             autoTranslationLanguages: autoTranslationLanguages,
             unreadCount: unreadCount,
+            softUnread: softUnread,
             watcherCount: watcherCount,
             memberCount: memberCount,
             reads: reads,

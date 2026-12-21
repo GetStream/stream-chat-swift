@@ -283,4 +283,81 @@ final class ChannelRepository_Tests: XCTestCase {
         XCTAssertEqual(database.writeSessionCounter, 0)
         XCTAssertEqual(receivedError, error)
     }
+
+    func test_markUnread_softUnread_sendsEmptyBodyAndSetsSoftUnreadWithoutChangingReadCursor() throws {
+        let cid = ChannelId.unique
+        let currentUser = UserPayload.dummy(userId: .unique)
+        let originalLastReadAt = Date(timeIntervalSince1970: 500)
+        let originalLastReadMessageId = MessageId.unique
+
+        try database.writeSynchronously { session in
+            try session.saveCurrentUser(payload: .dummy(userPayload: currentUser))
+            let read = ChannelReadPayload(
+                user: currentUser,
+                lastReadAt: originalLastReadAt,
+                lastReadMessageId: originalLastReadMessageId,
+                unreadMessagesCount: 0
+            )
+            try session.saveChannel(payload: .dummy(channel: .dummy(cid: cid), channelReads: [read]))
+        }
+        database.writeSessionCounter = 0
+
+        let expectation = self.expectation(description: "soft markUnread completes")
+        nonisolated(unsafe) var updatedChannel: ChatChannel?
+        repository.markUnread(for: cid, userId: currentUser.id, from: .init(), lastReadMessageId: nil) { result in
+            updatedChannel = try? result.get()
+            expectation.fulfill()
+        }
+
+        apiClient.test_simulateResponse(Result<EmptyResponse, Error>.success(.init()))
+        waitForExpectations(timeout: defaultTimeout)
+
+        let referenceEndpoint = Endpoint<EmptyResponse>.markUnread(type: cid.type.rawValue, id: cid.id, markUnreadRequest: MarkUnreadRequest())
+        XCTAssertEqual(apiClient.request_endpoint, AnyEndpoint(referenceEndpoint))
+        XCTAssertEqual(updatedChannel?.softUnread, true)
+        XCTAssertEqual(updatedChannel?.unreadCount, .noUnread)
+        XCTAssertEqual(updatedChannel?.isUnread, true)
+
+        let storedRead = try database.readSynchronously { session -> ChatChannelRead in
+            try XCTUnwrap(session.loadChannelRead(cid: cid, userId: currentUser.id)).asModel()
+        }
+        XCTAssertTrue(storedRead.softUnread)
+        XCTAssertEqual(storedRead.unreadMessagesCount, 0)
+        XCTAssertEqual(storedRead.lastReadAt, originalLastReadAt)
+        XCTAssertEqual(storedRead.lastReadMessageId, originalLastReadMessageId)
+    }
+
+    func test_markRead_errorResponse_rollsBackSoftUnread() throws {
+        let cid = ChannelId.unique
+        let currentUser = UserPayload.dummy(userId: .unique)
+        let originalLastReadAt = Date(timeIntervalSince1970: 500)
+
+        try database.writeSynchronously { session in
+            try session.saveCurrentUser(payload: .dummy(userPayload: currentUser))
+            let read = ChannelReadPayload(
+                user: currentUser,
+                lastReadAt: originalLastReadAt,
+                lastReadMessageId: "msg-1",
+                unreadMessagesCount: 0,
+                softUnread: true
+            )
+            try session.saveChannel(payload: .dummy(channel: .dummy(cid: cid), channelReads: [read]))
+        }
+
+        apiClient.test_mockResponseResult(Result<EmptyResponse, Error>.failure(TestError()))
+
+        let expectation = self.expectation(description: "markRead fails and rolls back")
+        repository.markRead(cid: cid, userId: currentUser.id) { _ in
+            expectation.fulfill()
+        }
+        waitForExpectations(timeout: defaultTimeout)
+
+        let storedRead = try database.readSynchronously { session -> ChatChannelRead in
+            try XCTUnwrap(session.loadChannelRead(cid: cid, userId: currentUser.id)).asModel()
+        }
+        XCTAssertTrue(storedRead.softUnread)
+        XCTAssertEqual(storedRead.unreadMessagesCount, 0)
+        XCTAssertEqual(storedRead.lastReadAt, originalLastReadAt)
+        XCTAssertEqual(storedRead.lastReadMessageId, "msg-1")
+    }
 }

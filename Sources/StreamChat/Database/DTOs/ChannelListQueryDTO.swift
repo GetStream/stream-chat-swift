@@ -35,12 +35,19 @@ class ChannelListQueryDTO: NSManagedObject {
     @NSManaged var channels: Set<ChannelDTO>
 
     func loadedUnreadChannelsCount(currentUserId: UserId) -> Int {
-        channels.filter { Self.unreadMessageCount(of: $0, currentUserId: currentUserId) > 0 }.count
+        channels.filter { Self.hasUnread(of: $0, currentUserId: currentUserId) }.count
     }
 
     func updateGroupNotLoadedUnreadCount(unreadChannels: Int, currentUserId: UserId) {
         guard groupFilterJSONData != nil else { return }
         groupNotLoadedUnreadCount = Int64(max(0, unreadChannels - loadedUnreadChannelsCount(currentUserId: currentUserId)))
+    }
+
+    static func hasUnread(of channel: ChannelDTO, currentUserId: UserId) -> Bool {
+        // Reads `reads` because `ChannelDTO.hasUnreadSorting` is only updated on save.
+        guard !channel.isHidden, !channel.isDisabled, channel.deletedAt == nil else { return false }
+        guard let read = channel.reads.first(where: { $0.user.id == currentUserId }) else { return false }
+        return read.unreadMessageCount > 0 || read.softUnread
     }
 
     static func unreadMessageCount(of channel: ChannelDTO, currentUserId: UserId) -> Int {
