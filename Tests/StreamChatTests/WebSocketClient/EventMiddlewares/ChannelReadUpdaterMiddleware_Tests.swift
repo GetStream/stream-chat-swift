@@ -1697,6 +1697,42 @@ final class ChannelReadUpdaterMiddleware_Tests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(database.readSynchronously { $0.loadChannelRead(cid: cid, userId: self.currentUserPayload.id)?.softUnread }))
     }
 
+    func test_reactionUpdatedEvent_fromCurrentUserClearsSoftUnread_fromOtherUserDoesNot() throws {
+        let cid = channelPayload.channel.cid
+        try database.writeSynchronously { session in
+            let read = session.loadOrCreateChannelRead(cid: cid, userId: self.currentUserPayload.id)
+            read?.unreadMessageCount = 0
+            read?.softUnread = true
+        }
+
+        let message = MessagePayload.dummy(messageId: .unique, authorUserId: anotherUserPayload.id)
+        let otherReaction = ReactionUpdatedEventDTO(
+            channel: channelPayload.channel,
+            cid: cid,
+            createdAt: Date(),
+            message: message,
+            reaction: .dummy(messageId: message.id, user: anotherUserPayload),
+            user: anotherUserPayload
+        )
+        try database.writeSynchronously { session in
+            _ = self.middleware.handle(event: otherReaction, session: session)
+        }
+        XCTAssertTrue(try XCTUnwrap(database.readSynchronously { $0.loadChannelRead(cid: cid, userId: self.currentUserPayload.id)?.softUnread }))
+
+        let ownReaction = ReactionUpdatedEventDTO(
+            channel: channelPayload.channel,
+            cid: cid,
+            createdAt: Date(),
+            message: message,
+            reaction: .dummy(messageId: message.id, user: currentUserPayload),
+            user: currentUserPayload
+        )
+        try database.writeSynchronously { session in
+            _ = self.middleware.handle(event: ownReaction, session: session)
+        }
+        XCTAssertFalse(try XCTUnwrap(database.readSynchronously { $0.loadChannelRead(cid: cid, userId: self.currentUserPayload.id)?.softUnread }))
+    }
+
     func test_notificationMarkAllReadEvent_clearsSoftUnread() throws {
         let cid = channelPayload.channel.cid
         try database.writeSynchronously { session in

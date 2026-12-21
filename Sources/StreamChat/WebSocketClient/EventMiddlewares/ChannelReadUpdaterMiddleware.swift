@@ -109,11 +109,10 @@ struct ChannelReadUpdaterMiddleware: EventMiddleware {
             read.softUnread = false
 
         case let event as ReactionNewEventDTO:
-            guard let currentUser = session.currentUser,
-                  event.user?.id == currentUser.user.id,
-                  let read = session.loadChannelRead(cid: event.cid, userId: currentUser.user.id)
-            else { break }
-            read.softUnread = false
+            clearSoftUnreadIfCurrentUser(userId: event.user?.id, cid: event.cid, session: session)
+
+        case let event as ReactionUpdatedEventDTO:
+            clearSoftUnreadIfCurrentUser(userId: event.user?.id, cid: event.cid, session: session)
 
         case let event as ChannelUpdatedEventDTO:
             adjustUnreadChannelCountsForGroupChange(cid: event.channel.cid, newGroup: event.channel.group, session: session)
@@ -126,6 +125,18 @@ struct ChannelReadUpdaterMiddleware: EventMiddleware {
         }
 
         return event
+    }
+
+    private func clearSoftUnreadIfCurrentUser(
+        userId: UserId?,
+        cid: ChannelId,
+        session: DatabaseSession
+    ) {
+        guard let currentUser = session.currentUser,
+              userId == currentUser.user.id,
+              let read = session.loadChannelRead(cid: cid, userId: currentUser.user.id)
+        else { return }
+        read.softUnread = false
     }
 
     /// Adjusts the current user's per-group unread-channel counts when a `ChannelUpdatedEvent`
