@@ -28,6 +28,7 @@ import XCTest
         cid = .unique
         channelControllerMock = ChatChannelController_Mock.mock()
         channelControllerMock.mockCid = cid
+        channelControllerMock.channel_mock = .mock(cid: cid, ownCapabilities: [.markRead])
         vc.channelController = channelControllerMock
         let mockedComposer = vc.messageComposerVC as! ComposerVC_Mock
         mockedComposer.mockChannelController = channelControllerMock
@@ -933,6 +934,19 @@ import XCTest
         XCTAssertTrue(vc.shouldMarkChannelRead)
     }
 
+    func test_shouldMarkChannelRead_whenMarkReadCapabilityIsMissing_shouldReturnFalse() {
+        let mockedListView = makeMockMessageListView()
+        vc.mockIsViewVisible(true)
+        vc.components.isJumpToUnreadEnabled = false
+        channelControllerMock.channel_mock = .mock(cid: cid, ownCapabilities: [.readEvents])
+        channelControllerMock.state_mock = .remoteDataFetched
+        mockedListView.mockIsLastCellFullyVisible = true
+        channelControllerMock.hasLoadedAllNextMessages_mock = true
+        channelControllerMock.markedAsUnread_mock = false
+
+        XCTAssertFalse(vc.shouldMarkChannelRead)
+    }
+
     func test_shouldMarkChannelRead_jumpToUnreadEnabled_viewIsVisible_remoteDataFetched_lastMessageVisible_hasLoadedAllNextMessages_hasNotMarkedMessageAsUnread_withCurrentUserReadLessThanLastMessage_shouldReturnTrue() throws {
         let mockedListView = makeMockMessageListView()
         let currentUserId = UserId.unique
@@ -940,7 +954,7 @@ import XCTest
         vc.components.isJumpToUnreadEnabled = true
         vc.messages = [.mock()]
         channelControllerMock.state_mock = .remoteDataFetched
-        channelControllerMock.channel_mock = .mock(cid: .unique, reads: [.mock(lastReadAt: .distantPast, lastReadMessageId: .unique, unreadMessagesCount: 0, user: .mock(id: currentUserId))])
+        channelControllerMock.channel_mock = .mock(cid: .unique, ownCapabilities: [.markRead], reads: [.mock(lastReadAt: .distantPast, lastReadMessageId: .unique, unreadMessagesCount: 0, user: .mock(id: currentUserId))])
         mockedListView.mockIsLastCellFullyVisible = true
         channelControllerMock.hasLoadedAllNextMessages_mock = true
         channelControllerMock.markedAsUnread_mock = false
@@ -965,7 +979,7 @@ import XCTest
         vc.components.isJumpToUnreadEnabled = true
         vc.messages = [.mock()]
         channelControllerMock.state_mock = .remoteDataFetched
-        channelControllerMock.channel_mock = .mock(cid: .unique, reads: [])
+        channelControllerMock.channel_mock = .mock(cid: .unique, ownCapabilities: [.markRead], reads: [])
         mockedListView.mockIsLastCellFullyVisible = true
         channelControllerMock.hasLoadedAllNextMessages_mock = true
         channelControllerMock.markedAsUnread_mock = false
@@ -990,7 +1004,7 @@ import XCTest
         vc.components.isJumpToUnreadEnabled = true
         vc.messages = [.mock()]
         channelControllerMock.state_mock = .remoteDataFetched
-        channelControllerMock.channel_mock = .mock(cid: .unique, reads: [.mock(lastReadAt: .distantFuture, lastReadMessageId: .unique, unreadMessagesCount: 0, user: .mock(id: currentUserId))])
+        channelControllerMock.channel_mock = .mock(cid: .unique, ownCapabilities: [.markRead], reads: [.mock(lastReadAt: .distantFuture, lastReadMessageId: .unique, unreadMessagesCount: 0, user: .mock(id: currentUserId))])
         mockedListView.mockIsLastCellFullyVisible = true
         channelControllerMock.hasLoadedAllNextMessages_mock = true
         channelControllerMock.markedAsUnread_mock = false
@@ -1025,7 +1039,7 @@ import XCTest
         vc.components.isJumpToUnreadEnabled = true
         vc.messages = [.mock()]
         channelControllerMock.state_mock = .remoteDataFetched
-        channelControllerMock.channel_mock = .mock(cid: .unique, reads: [.mock(lastReadAt: .distantPast, lastReadMessageId: .unique, unreadMessagesCount: 0, user: .mock(id: currentUserId))])
+        channelControllerMock.channel_mock = .mock(cid: .unique, ownCapabilities: [.markRead], reads: [.mock(lastReadAt: .distantPast, lastReadMessageId: .unique, unreadMessagesCount: 0, user: .mock(id: currentUserId))])
         mockedListView.mockIsLastCellFullyVisible = true
         channelControllerMock.hasLoadedAllNextMessages_mock = true
         channelControllerMock.markedAsUnread_mock = false
@@ -1319,6 +1333,7 @@ import XCTest
         // Catch up so hasSeenFirstUnreadMessage is true (read channel, no first unread).
         channelControllerMock.channel_mock = .mock(
             cid: .unique,
+            ownCapabilities: [.markRead],
             unreadCount: .noUnread,
             reads: [
                 .mock(
@@ -1336,6 +1351,7 @@ import XCTest
         // New unread arrives while still at the bottom.
         channelControllerMock.channel_mock = .mock(
             cid: .unique,
+            ownCapabilities: [.markRead],
             unreadCount: ChannelUnreadCount(messages: 1, mentions: 0),
             reads: [
                 .mock(
@@ -1514,6 +1530,7 @@ import XCTest
         channelControllerMock.state_mock = .remoteDataFetched
         channelControllerMock.channel_mock = .mock(
             cid: .unique,
+            ownCapabilities: [.markRead],
             unreadCount: ChannelUnreadCount(messages: 1, mentions: 0),
             reads: [
                 .mock(
@@ -1532,6 +1549,7 @@ import XCTest
         // Establish hasSeenFirstUnreadMessage via a prior read state.
         channelControllerMock.channel_mock = .mock(
             cid: .unique,
+            ownCapabilities: [.markRead],
             unreadCount: .noUnread,
             reads: [.mock(lastReadAt: .distantFuture, lastReadMessageId: lastMessage.id, unreadMessagesCount: 0, user: .mock(id: currentUserId))]
         )
@@ -1542,6 +1560,7 @@ import XCTest
         // Restore the unread channel update that races ahead of the message list.
         channelControllerMock.channel_mock = .mock(
             cid: .unique,
+            ownCapabilities: [.markRead],
             unreadCount: ChannelUnreadCount(messages: 1, mentions: 0),
             reads: [
                 .mock(
@@ -1576,6 +1595,7 @@ import XCTest
         // Catch up so hasSeenFirstUnreadMessage is true (read channel, no first unread).
         channelControllerMock.channel_mock = .mock(
             cid: .unique,
+            ownCapabilities: [.markRead],
             unreadCount: .noUnread,
             reads: [.mock(lastReadAt: .distantFuture, lastReadMessageId: lastMessage.id, unreadMessagesCount: 0, user: .mock(id: currentUserId))]
         )
@@ -1588,6 +1608,7 @@ import XCTest
         channelControllerMock.mockFirstUnreadMessageId = lastMessage.id
         let unreadChannel = ChatChannel.mock(
             cid: .unique,
+            ownCapabilities: [.markRead],
             unreadCount: ChannelUnreadCount(messages: 1, mentions: 0),
             reads: [
                 .mock(
@@ -1631,7 +1652,7 @@ import XCTest
         ]
 
         // The channel opens with an unread message (e.g. it was previously marked as unread).
-        let unreadChannel = ChatChannel.mock(cid: .unique, unreadCount: ChannelUnreadCount(messages: 1, mentions: 0))
+        let unreadChannel = ChatChannel.mock(cid: .unique, ownCapabilities: [.markRead], unreadCount: ChannelUnreadCount(messages: 1, mentions: 0))
         channelControllerMock.simulateInitial(channel: unreadChannel, messages: vc.messages, state: .remoteDataFetched)
         vc.channelController(vc.channelController, didUpdateChannel: .update(unreadChannel))
 

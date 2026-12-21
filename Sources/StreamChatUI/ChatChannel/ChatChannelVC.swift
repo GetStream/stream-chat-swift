@@ -85,17 +85,19 @@ open class ChatChannelVC: _ViewController,
             return false
         }
 
+        guard let channel = channelController.channel else { return false }
+        let isLocalReadEnabled = client.config.isLocalUnreadCountEnabled && !channel.config.readEventsEnabled
+        guard channel.canMarkRead || isLocalReadEnabled else { return false }
+
         guard components.isJumpToUnreadEnabled else {
             return isLastMessageFullyVisible && isFirstPageLoaded
         }
         guard isLastMessageVisibleOrSeen else { return false }
         guard isFirstPageLoaded else { return false }
         guard !hasMarkedMessageAsUnread else { return false }
-        let isLocalReadEnabled = client.config.isLocalUnreadCountEnabled
-            && channelController.channel?.config.readEventsEnabled == false
         guard hasSeenFirstUnreadMessage || isLocalReadEnabled else { return false }
 
-        guard let channel = channelController.channel, let currentUserId = client.currentUserId else { return false }
+        guard let currentUserId = client.currentUserId else { return false }
         // Prefer the controller's latest messages — `self.messages` can still be stale when
         // `didUpdateChannel` fires for a newly incremented unread count before `didUpdateMessages`.
         // In that race, treating outstanding unreads as "should mark read" prevents the unread

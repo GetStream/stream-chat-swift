@@ -109,7 +109,7 @@ open class ChatMessageActionsVC: _ViewController, ThemeProvider {
             // If a channel is not set, we fallback to using channelConfig only.
             let canQuoteMessage = channel?.canQuoteMessage ?? channelConfig.quotesEnabled
             let canSendReply = channel?.canSendReply ?? channelConfig.repliesEnabled
-            let canReceiveReadEvents = channel?.canReceiveReadEvents ?? channelConfig.readEventsEnabled
+            let canMarkRead = channel?.canMarkRead ?? channelConfig.readEventsEnabled
             let canUpdateAnyMessage = channel?.canUpdateAnyMessage ?? false
             let canUpdateOwnMessage = channel?.canUpdateOwnMessage ?? true
             let canDeleteAnyMessage = channel?.canDeleteAnyMessage ?? false
@@ -125,7 +125,7 @@ open class ChatMessageActionsVC: _ViewController, ThemeProvider {
                 actions.append(threadReplyActionItem())
             }
 
-            if canReceiveReadEvents {
+            if canMarkRead {
                 // If message is root of thread, it can be marked unread independent of other logic.
                 if message.isRootOfThread {
                     actions.append(markUnreadActionItem())

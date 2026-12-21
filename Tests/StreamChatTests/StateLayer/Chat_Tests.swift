@@ -1479,7 +1479,8 @@ final class Chat_Tests: XCTestCase {
             let payload = ChannelPayload.dummy(
                 channel: .dummy(
                     cid: self.channelId,
-                    lastMessageAt: messages.last?.createdAt
+                    lastMessageAt: messages.last?.createdAt,
+                    ownCapabilities: [ChannelCapability.markRead.rawValue]
                 ),
                 channelReads: [
                     ChannelReadPayload(
@@ -1519,7 +1520,8 @@ final class Chat_Tests: XCTestCase {
             let payload = ChannelPayload.dummy(
                 channel: .dummy(
                     cid: self.channelId,
-                    lastMessageAt: lastMessage.createdAt
+                    lastMessageAt: lastMessage.createdAt,
+                    ownCapabilities: [ChannelCapability.markRead.rawValue]
                 ),
                 channelReads: [
                     ChannelReadPayload(
@@ -1557,7 +1559,8 @@ final class Chat_Tests: XCTestCase {
             let payload = ChannelPayload.dummy(
                 channel: .dummy(
                     cid: self.channelId,
-                    lastMessageAt: lastMessage.createdAt
+                    lastMessageAt: lastMessage.createdAt,
+                    ownCapabilities: [ChannelCapability.markRead.rawValue]
                 ),
                 channelReads: [
                     ChannelReadPayload(
@@ -1581,6 +1584,30 @@ final class Chat_Tests: XCTestCase {
         await XCTAssertEqual(2, chat.state.channel?.reads.first?.unreadMessagesCount)
     }
     
+    func test_markRead_whenMarkReadCapabilityIsMissing_thenNoRequestIsSent() async throws {
+        try await setUpChatWithLoadedChannel(ownCapabilities: [ChannelCapability.readEvents.rawValue])
+
+        try await chat.markRead()
+
+        XCTAssertNil(env.client.mockAPIClient.request_endpoint)
+    }
+
+    func test_markUnread_whenMarkReadCapabilityIsMissing_thenNoRequestIsSent() async throws {
+        try await setUpChatWithLoadedChannel(ownCapabilities: [ChannelCapability.readEvents.rawValue])
+
+        try await chat.markUnread(from: MessageId.unique)
+
+        XCTAssertNil(env.client.mockAPIClient.request_endpoint)
+    }
+
+    func test_markUnread_whenMarkReadCapabilityIsMissing_thenNoRequestIsSent_messageTimestamp() async throws {
+        try await setUpChatWithLoadedChannel(ownCapabilities: [ChannelCapability.readEvents.rawValue])
+
+        try await chat.markUnread(from: Date())
+
+        XCTAssertNil(env.client.mockAPIClient.request_endpoint)
+    }
+
     // MARK: - Updating the Channel
     
     func test_update_whenChannelUpdaterSucceeds_thenUpdateSucceeds() async throws {
