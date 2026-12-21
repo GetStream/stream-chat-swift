@@ -19,7 +19,22 @@ This repository is public. Every commit, and every pull request, even a closed o
 - internal environment variables, feature flags, test profiles and credentials;
 - logs, configs or command output from those systems.
 
-The public API, as the SDK uses it, is fine. Tooling and agent skills that need backend internals, such as running the backend locally, belong in a private repository. If a change needs such details, stop and ask instead of committing them. The few references that already exist, such as the backend checkout the OpenAPI generator uses (see "OpenAPI code generation"), stay as they are: don't add detail to them.
+The public API, as the SDK uses it, is fine. Tooling and agent skills that need backend internals, such as running the backend locally, belong in a private repository. If a change needs such details, stop and ask instead of committing them. The few references that already exist, such as the backend checkout the OpenAPI generator uses (see the development skill), stay as they are: don't add detail to them.
+
+### Skills
+
+Skills live in `skills/`. Read only the relevant skills. Open `SKILL.md` directly if automatic discovery is unavailable.
+For optional companion skills, see [skill setup](skills/setup.md) during onboarding or when a capability is missing.
+
+| Task | Skill |
+| --- | --- |
+| Implement or fix behavior, run a code generator | [development](skills/development/SKILL.md) |
+| Add tests, run checks, verify a change | [test](skills/test/SKILL.md) |
+| Review a branch or pull request, check PR comments | [review-pr](skills/review-pr/SKILL.md) |
+
+### Plans
+
+Write plan files to `.plans/` (gitignored), never to `docs/`. This overrides skill defaults such as `docs/superpowers/plans/`. Other agents may read and edit the same file.
 
 ### Tech & toolchain
 
@@ -111,7 +126,10 @@ Documentation.docc         # DocC documentation catalog
 
 Each module folder under `Sources/` and `Tests/` is a synchronized folder owned by its target (`Sources/StreamChat/` → StreamChat; `Tests/StreamChatTests/` → StreamChatTests). Adding, moving or deleting a file there needs no `project.pbxproj` change. Edit the project only to keep a file out of its folder's target (such as `Info.plist`) or to share a file with another target. StreamChatUITests sets `EXCLUDED_SOURCE_FILE_NAMES = *.png` so the snapshot images in `__Snapshots__` folders stay out of its test bundle.
 
-Other folders (`DemoApp/`, `Examples/`, `TestTools/`, …) still list files per target in `project.pbxproj`: when adding a file there, add it to the same target(s) as its sibling files, or it is left out of the build.
+`DemoApp/`, `Examples/` and `TestTools/` are synchronized folders too, but each holds files for more than one target:
+- `TestTools/` belongs to StreamChatTestTools. A file under `TestTools/StreamChatTestTools/` needs no project change. A file under `TestTools/StreamChatTestMockServer/` must be excluded from StreamChatTestTools and added to the same target(s) as its sibling files.
+- `DemoApp/` belongs to DemoApp. A file there needs a project change only when another target, such as DemoShare or StreamChatUITestsApp, also uses it.
+- `Examples/` has no owning target. Add a new file there to the same target as its sibling files, or it is left out of the build.
 
 ### Local setup (SPM)
 
@@ -142,45 +160,7 @@ Agents must query existing schemes before invoking xcodebuild.
 
 ### Build & test commands (CLI)
 
-Prefer Xcode for day-to-day work; use CLI for CI parity & automation.
-
-Build (Debug):
-
-```
-xcodebuild \
-  -project StreamChat.xcodeproj \
-  -scheme StreamChat \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
-  -configuration Debug build
-```
-
-Run tests:
-
-```
-xcodebuild \
-  -project StreamChat.xcodeproj \
-  -scheme StreamChatTests \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
-  -configuration Debug test
-```
-
-```
-xcodebuild \
-  -project StreamChat.xcodeproj \
-  -scheme StreamChatUI \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
-  -configuration Debug test
-```
-
-If the device is not available, use one of the active booted devices, like so:
-
-```
-xcodebuild \
-  -project StreamChat.xcodeproj \
-  -scheme StreamChatTests \
-  -destination "platform=iOS Simulator,OS=any,name=$(xcrun simctl list devices booted | grep '(Booted)' | head -1 | sed 's/ (.*)//')" \
-  -configuration Debug test
-```
+Build and test commands, and the checks to run before handoff, are in the [test](skills/test/SKILL.md) skill.
 
 ### Linting & formatting
 
@@ -224,38 +204,12 @@ The `smoke-checks.yml` workflow is the primary PR gate. It runs linting, formatt
 
 ### Generated code
 
-Do not manually edit files in `Sources/StreamChat/Generated/`:
-- `SystemEnvironment+Version.swift` — updated automatically during releases.
-- `OpenAPI/` — produced by `Scripts/openapi_generate.sh`. Regenerate instead of editing (see below).
-
-Do not manually edit files in `Sources/StreamChatCommonUI/Generated/`:
-- `L10n.swift` — generated by SwiftGen from localization `.strings` files. Edit the `.strings` source files instead.
-- `L10n_template.stencil` — the SwiftGen template for localization generation.
+Generated and vendored paths, and how to change each, are listed in `Scripts/generated-paths.tsv`. Never edit those files by hand. Edit the generator's inputs and regenerate. `L10n_template.stencil` is locked: ask before changing it.
+Agent hooks enforce this and need `jq`. See [skill setup](skills/setup.md).
 
 ### OpenAPI code generation
 
-`Scripts/openapi_generate.sh` regenerates `Sources/StreamChat/Generated/OpenAPI/` from the backend spec. The lists (allowed endpoints, events and models, coding conformances, removed properties) live in `Scripts/openapi-allowed.json`. The ordered pipeline steps and one-off fixes live in the script, and the transform functions live in `Scripts/openapi_generate_helpers.sh` (alphabetical).
-
-Running it:
-- Requires the `chat` backend repo checked out at `../chat` (the script runs `make openapi` and builds the generator there), plus `jq`, `swiftformat`, and `python3`.
-- Run `Scripts/openapi_generate.sh` from the repo root. It deletes and rebuilds the output directory and ends by printing the endpoints the spec offers but `allowedEndpoints` prunes.
-- If unrelated files change because the spec moved on, revert them with `git checkout HEAD -- <file>`.
-
-Adding an endpoint:
-1. Add it to `allowedEndpoints` in `Scripts/openapi-allowed.json`, but only if production code calls it. The "Unused endpoints" report lists the candidate names.
-2. Add every model the endpoint reaches (the full transitive closure) to `allowedModels`, using the generator's original names. A missing model surfaces as a build failure.
-3. Rename new models onto the SDK names they replace with `rename_generated` (the model file and its references) or `rename_generated_type` (references only). Point unused responses at `EmptyResponse`.
-4. Classify every retained model, under its post-rename name, into exactly one of `encodableOnlyModels`, `decodableOnlyModels`, or `codableModels`. The script fails on any model that is unclassified or classified twice. Add the model to `allowedHashableModels` only if it needs `Hashable`.
-5. Add any new WebSocket events to `allowedEvents`.
-6. Drop properties the SDK never reads by adding them to `removedProperties`. Each entry is `{ "<property>": "<reason>" }` with a short reason: Unused, Never set by the backend, Server-side only, Video only, Feeds only, or Deprecated (name the replacement). The script fails when an entry lacks a reason.
-7. To expose a model publicly, use `publicize_model` or `publicize_raw_representable`.
-
-Rules:
-- Keep every list and every block of calls alphabetical. The only exception is the commented order-sensitive renames.
-- Steps before the rename step (step 4) use the generator's original names; steps after it use the renamed names.
-- In `Scripts/openapi-allowed.json`, `allowedEndpoints`, `allowedEvents` and `allowedModels` use the generator's original names. The other keys use the renamed names.
-- Workarounds for backend spec bugs need a CHA ticket comment, e.g. `# Remove when fixed: CHA-XXXX`.
-- Verify by regenerating, building the `StreamChat` scheme, running the unit tests, and reviewing `git diff Sources/StreamChat/Generated/OpenAPI`.
+Regenerate OpenAPI code with `Scripts/openapi_generate.sh`. See [development](skills/development/SKILL.md).
 
 ### Localization
 
@@ -347,10 +301,11 @@ Compatibility & distribution
 
 ### Review comments
 
-When asked to reply to review comments on GitHub:
+To review a change, or to check, address or reply to review comments, use the [review-pr](skills/review-pr/SKILL.md) skill. Never post a reply or resolve a thread unless asked for that reply.
 
-- Keep replies clear and concise: state the outcome and the fact that decides it in a sentence or two, without restating the comment.
-- A reply that says a change was made must let the reviewer see it without searching a larger diff: link the commit when it holds only this fix; otherwise link the exact lines in the commit's diff as a bare URL, `https://github.com/GetStream/<repo>/commit/<full sha>#diff-<sha256 of the file path>R<start>-R<end>` (`L` instead of `R` for removed lines), or quote the changed lines. Don't mention the plain SHA as well, since GitHub turns it into a link to the whole commit.
-- Commit each review fix separately, so its reply can link the whole commit.
-- A no-action reply explains the reason with the facts found, and links no commit.
-- To correct a posted reply, edit it with `gh api -X PATCH repos/GetStream/<repo>/pulls/comments/<id>` instead of adding another.
+### Maintain the skills
+
+When a verified correction exposes missing or incorrect repository guidance, identify the affected skill and propose a concise update. Apply it when skill maintenance is within the requested scope.
+Keep core steps in `SKILL.md` and conditional detail in a linked reference.
+Current repository configuration and verified behavior take precedence over older notes.
+Never add backend internals (see "Public repository").
