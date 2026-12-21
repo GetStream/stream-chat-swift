@@ -42,6 +42,24 @@ final class DataStore_Tests: XCTestCase {
         }
     }
 
+    func test_directMessageChannelIsLoaded() throws {
+        let userId: UserId = .unique
+        let cid = ChannelId(type: .messaging, id: "!members-\(String.unique)")
+
+        XCTAssertNil(dataStore.directMessageChannel(with: userId))
+
+        try _client.databaseContainer.writeSynchronously { session in
+            try session.saveChannel(
+                payload: .dummy(
+                    channel: .dummy(cid: cid),
+                    members: [.dummy(user: .dummy(userId: userId)), .dummy(user: .dummy(userId: .unique))]
+                )
+            )
+        }
+
+        XCTAssertEqual(dataStore.directMessageChannel(with: userId)?.cid, cid)
+    }
+
     func test_channelIsLoaded() throws {
         let cid: ChannelId = .unique
         XCTAssertNil(dataStore.channel(cid: cid))

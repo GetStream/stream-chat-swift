@@ -34,6 +34,7 @@ actor AsyncSearchDebouncer {
         queryLength: Int,
         operation: @escaping @Sendable () async throws -> Success
     ) async throws -> Success? {
+        try Task.checkCancellation()
         guard let task = startDebounced(queryLength: queryLength, operation: operation) else {
             return nil
         }

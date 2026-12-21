@@ -15,14 +15,18 @@ public struct PushDevice {
     /// Name of your push configuration in the Stream's dashboard.
     public let providerName: String?
 
+    let idType: CreateDeviceRequest.IdType?
+
     private init(
         deviceId: DeviceId,
         pushProvider: PushProvider,
-        providerName: String? = nil
+        providerName: String? = nil,
+        idType: CreateDeviceRequest.IdType? = nil
     ) {
         self.deviceId = deviceId
         self.pushProvider = pushProvider
         self.providerName = providerName
+        self.idType = idType
     }
 
     /// Creates a Push Device for APN Push Notifications.
@@ -46,6 +50,22 @@ public struct PushDevice {
             deviceId: DeviceId(token),
             pushProvider: .firebase,
             providerName: providerName
+        )
+    }
+
+    /// Creates a Push Device for Firebase Push Notifications registered by a Firebase Installation ID (FID).
+    ///
+    /// Use it when the app turns on Firebase's FID mode, which stops returning an FCM registration token.
+    /// The device registered with the previous FCM token stays registered. Remove it with `removeDevice`.
+    /// - Parameter installationId: The Firebase Installation ID.
+    /// - Parameter providerName: Name of your push configuration in the Stream's dashboard.
+    /// - Returns: The instantiated `PushDevice` struct.
+    public static func firebase(installationId: String, providerName: String? = nil) -> Self {
+        .init(
+            deviceId: DeviceId(installationId),
+            pushProvider: .firebase,
+            providerName: providerName,
+            idType: .fid
         )
     }
 }

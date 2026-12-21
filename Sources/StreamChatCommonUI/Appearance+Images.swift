@@ -673,8 +673,12 @@ public extension Appearance {
 
         // MARK: - V5 - Notification Icons
 
+        /// The icon of an error notification.
+        public var notificationError: UIImage = loadSafely(systemName: "exclamationmark.circle")
         /// The icon of an informational notification.
         public var notificationInfo: UIImage = loadSafely(systemName: "info.circle")
+        /// The icon of a warning notification.
+        public var notificationWarning: UIImage = loadSafely(systemName: "exclamationmark.triangle.fill")
         /// The icon of an error snack bar.
         public var snackBarError: UIImage = loadSafely(systemName: "exclamationmark.circle.fill")
 
