@@ -794,3 +794,77 @@ public extension ChatChannel {
         ownCapabilities.contains(.notifyRole)
     }
 }
+
+// MARK: - Message Edit and Delete Windows
+
+extension ChatChannel {
+    /// Returns `true` when the current user can no longer edit the message because its edit window has passed.
+    ///
+    /// The window is ``ChannelConfig/messageEditWindow``, counted from the message's creation date.
+    /// It limits only the author's own messages that are on the server.
+    /// Users who can update any message are not limited.
+    ///
+    /// The default message actions keep showing Edit after the window and tell the user it has passed.
+    /// To hide Edit instead, filter it out of the default actions with this check.
+    ///
+    /// - Parameter message: The message to check.
+    public func isEditWindowExpired(for message: ChatMessage) -> Bool {
+        isEditWindowExpired(for: message, now: Date())
+    }
+
+    /// Returns `true` when the current user can no longer delete the message because its delete window has passed.
+    ///
+    /// The window is ``ChannelConfig/messageDeleteWindow``, counted from the message's creation date.
+    /// It limits only the author's own messages that are on the server.
+    /// Users who can delete any message are not limited, and deleting a message only for oneself is never limited.
+    ///
+    /// The default message actions keep showing Delete after the window and tell the user it has passed.
+    /// To hide Delete instead, filter it out of the default actions with this check.
+    ///
+    /// - Parameter message: The message to check.
+    public func isDeleteWindowExpired(for message: ChatMessage) -> Bool {
+        isDeleteWindowExpired(for: message, now: Date())
+    }
+
+    /// Checks the edit window against the given date instead of the current one.
+    func isEditWindowExpired(for message: ChatMessage, now: Date) -> Bool {
+        Self.isMessageWindowExpired(
+            duration: config.messageEditWindow,
+            anyMessageCapability: canUpdateAnyMessage,
+            sentByCurrentUser: message.isSentByCurrentUser,
+            localOnly: message.isLocalOnly,
+            createdAt: message.createdAt,
+            now: now
+        )
+    }
+
+    /// Checks the delete window against the given date instead of the current one.
+    func isDeleteWindowExpired(for message: ChatMessage, now: Date) -> Bool {
+        Self.isMessageWindowExpired(
+            duration: config.messageDeleteWindow,
+            anyMessageCapability: canDeleteAnyMessage,
+            sentByCurrentUser: message.isSentByCurrentUser,
+            localOnly: message.isLocalOnly,
+            createdAt: message.createdAt,
+            now: now
+        )
+    }
+
+    /// The window rule shared by the models and the DTOs.
+    ///
+    /// A duration of 0 means no limit. The window expires once the age of the message is more than the duration.
+    static func isMessageWindowExpired(
+        duration: TimeInterval,
+        anyMessageCapability: Bool,
+        sentByCurrentUser: Bool,
+        localOnly: Bool,
+        createdAt: Date,
+        now: Date
+    ) -> Bool {
+        guard duration > 0 else { return false }
+        guard !anyMessageCapability else { return false }
+        guard sentByCurrentUser else { return false }
+        guard !localOnly else { return false }
+        return now.timeIntervalSince(createdAt) > duration
+    }
+}

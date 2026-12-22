@@ -33,6 +33,11 @@ extension Error {
         return false
     }
     
+    /// The server refused to edit or delete a message because the message's edit or delete window has passed.
+    var isMessageWindowExpiredError: Bool {
+        (self as? ClientError)?.apiError?.code == 142
+    }
+
     var isBackendNotFound404StatusCode: Bool {
         if let error = (self as? ClientError)?.apiError,
            error.statusCode == 404 {

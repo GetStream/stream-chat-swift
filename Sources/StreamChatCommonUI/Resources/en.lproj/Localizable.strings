@@ -51,10 +51,14 @@
 "message.actions.thread-reply" = "Thread Reply";
 /// Shown in the message actions popup for the edit message action.
 "message.actions.edit" = "Edit Message";
+/// Shown when the user taps the edit message action after the message's edit window has passed.
+"message.actions.edit.window-expired" = "You can no longer edit this message";
 /// Shown in the message actions popup for the copy message action.
 "message.actions.copy" = "Copy Message";
 /// Shown in the message actions popup for the delete message action.
 "message.actions.delete" = "Delete Message";
+/// Shown when the user taps the delete message action after the message's delete window has passed.
+"message.actions.delete.window-expired" = "You can no longer delete this message";
 /// Shown as a title in the confirmation popup when deleting a message.
 "message.actions.delete.confirmation-title" = "Delete Message";
 /// Shown as a text in the confirmation popup when deleting a message.
