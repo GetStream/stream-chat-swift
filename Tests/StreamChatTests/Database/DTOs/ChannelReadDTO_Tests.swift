@@ -1072,7 +1072,7 @@ final class ChannelReadDTO_Tests: XCTestCase {
         XCTAssertEqual(unreadCount, 3)
     }
 
-    func test_optimisticCreateNewMessageAndAddReaction_clearSoftUnread() throws {
+    func test_optimisticCreateNewMessageAndAddReaction_preserveSoftUnread() throws {
         let currentUser = UserPayload.dummy(userId: .unique)
         let cid = ChannelId.unique
         let existingMessage = MessagePayload.dummy(messageId: .unique, authorUserId: .unique)
@@ -1111,11 +1111,8 @@ final class ChannelReadDTO_Tests: XCTestCase {
                 extraData: [:]
             )
         }
-        XCTAssertFalse(try XCTUnwrap(database.readSynchronously { $0.loadChannelRead(cid: cid, userId: currentUser.id)?.softUnread }))
+        XCTAssertTrue(try XCTUnwrap(database.readSynchronously { $0.loadChannelRead(cid: cid, userId: currentUser.id)?.softUnread }))
 
-        try database.writeSynchronously { session in
-            session.loadChannelRead(cid: cid, userId: currentUser.id)?.softUnread = true
-        }
         try database.writeSynchronously { session in
             _ = try session.addReaction(
                 to: existingMessage.id,
@@ -1126,7 +1123,19 @@ final class ChannelReadDTO_Tests: XCTestCase {
                 localState: .sending
             )
         }
-        XCTAssertFalse(try XCTUnwrap(database.readSynchronously { $0.loadChannelRead(cid: cid, userId: currentUser.id)?.softUnread }))
+        XCTAssertTrue(try XCTUnwrap(database.readSynchronously { $0.loadChannelRead(cid: cid, userId: currentUser.id)?.softUnread }))
+
+        try database.writeSynchronously { session in
+            _ = try session.addReaction(
+                to: existingMessage.id,
+                type: "love",
+                score: 1,
+                enforceUnique: false,
+                extraData: [:],
+                localState: .deletingFailed
+            )
+        }
+        XCTAssertTrue(try XCTUnwrap(database.readSynchronously { $0.loadChannelRead(cid: cid, userId: currentUser.id)?.softUnread }))
     }
 }
 

@@ -905,10 +905,6 @@ extension NSManagedObjectContext: MessageDatabaseSession {
             parentMessageDTO.replyCount += 1
         }
 
-        if let read = loadChannelRead(cid: cid, userId: currentUserDTO.user.id) {
-            read.softUnread = false
-        }
-
         return message
     }
 
@@ -1596,12 +1592,6 @@ extension NSManagedObjectContext: MessageDatabaseSession {
 
         if !message.latestReactions.contains(reactionId) {
             message.latestReactions.append(reactionId)
-        }
-
-        if let rawCid = message.cid,
-           let cid = try? ChannelId(cid: rawCid),
-           let read = loadChannelRead(cid: cid, userId: currentUserDTO.user.id) {
-            read.softUnread = false
         }
 
         if !message.ownReactions.contains(reactionId) {
