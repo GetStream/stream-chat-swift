@@ -6,12 +6,12 @@ import Foundation
 @testable import StreamChat
 
 /// A mock implementation of `MessageDeliveryCriteriaValidating` for testing purposes.
-final class MessageDeliveryCriteriaValidator_Mock: MessageDeliveryCriteriaValidating {
-    var canMarkMessageAsDeliveredClosure: ((ChatMessage, CurrentChatUser, ChatChannel) -> Bool)?
-    var canMarkMessageAsDeliveredCallCount = 0
-    var canMarkMessageAsDeliveredCalledWithMessage: ChatMessage?
-    var canMarkMessageAsDeliveredCalledWithCurrentUser: CurrentChatUser?
-    var canMarkMessageAsDeliveredCalledWithChannel: ChatChannel?
+final class MessageDeliveryCriteriaValidator_Mock: MessageDeliveryCriteriaValidating, @unchecked Sendable {
+    @Atomic var canMarkMessageAsDeliveredClosure: ((ChatMessage, CurrentChatUser, ChatChannel) -> Bool)?
+    @Atomic var canMarkMessageAsDeliveredCallCount = 0
+    @Atomic var canMarkMessageAsDeliveredCalledWithMessage: ChatMessage?
+    @Atomic var canMarkMessageAsDeliveredCalledWithCurrentUser: CurrentChatUser?
+    @Atomic var canMarkMessageAsDeliveredCalledWithChannel: ChatChannel?
     
     func canMarkMessageAsDelivered(
         _ message: ChatMessage,

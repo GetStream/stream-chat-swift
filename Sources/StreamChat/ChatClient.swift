@@ -81,6 +81,8 @@ public class ChatClient: @unchecked Sendable {
     /// Tracker for managing channel delivery status and throttling
     let channelDeliveryTracker: ChannelDeliveryTracker
 
+    let channelListDeliveryMarker: ChannelListDeliveryMarker
+
     /// Repository for handling draft messages
     lazy var draftMessagesRepository: DraftMessagesRepository = {
         environment.draftMessagesRepositoryBuilder(databaseContainer, apiClient)
@@ -259,6 +261,10 @@ public class ChatClient: @unchecked Sendable {
         )
         pollsRepository = environment.pollsRepositoryBuilder(databaseContainer, apiClient)
         self.channelDeliveryTracker = channelDeliveryTracker
+        channelListDeliveryMarker = ChannelListDeliveryMarker(
+            database: databaseContainer,
+            currentUserUpdater: currentUserUpdater
+        )
         channelWatcherHandler = ChannelWatcherHandler(
             channelListUpdater: channelListUpdater
         )
@@ -677,6 +683,8 @@ public class ChatClient: @unchecked Sendable {
     /// ``ChannelGroup/groupKey`` via ``ChatClient/makeChannelList(with:)-(String)`` and read
     /// ``ChannelListState/channels``.
     ///
+    /// Marks the latest message of the returned channels as delivered when delivery receipts apply.
+    ///
     /// - Parameters:
     ///   - groups: The group keys to fetch.
     ///   - limit: The number of channels to return per group. `nil` uses the backend default.
@@ -694,29 +702,35 @@ public class ChatClient: @unchecked Sendable {
         let groupRequests: [String: GroupedChannelsGroupRequest]? = groups.isEmpty ? nil : groups.reduce(into: [:]) { result, key in
             result[key] = GroupedChannelsGroupRequest(limit: limit, next: nil)
         }
-        return try await channelListUpdater.queryGroupedChannels(
+        let channelGroups = try await channelListUpdater.queryGroupedChannels(
             groups: groupRequests,
             limit: groupRequests == nil ? limit : nil,
             watch: watch,
             presence: presence
         )
+        await channelListDeliveryMarker.markLatestMessagesAsDelivered(in: channelGroups.flatMap(\.channels))
+        return channelGroups
     }
 
     /// Fetches the first page of channels for the groups in the query in a single request.
     ///
     /// A group's filter and the query's sort are reused when its channels are paginated and refreshed.
     ///
+    /// Marks the latest message of the returned channels as delivered when delivery receipts apply.
+    ///
     /// - Parameter query: The query describing the groups, their filters, the sort and the limit.
     /// - Returns: The fetched ``ChannelGroup`` values.
     /// - Throws: An error while communicating with the Stream API.
     @discardableResult public func queryGroupedChannels(with query: GroupedChannelsQuery) async throws -> [ChannelGroup] {
-        try await channelListUpdater.queryGroupedChannels(
+        let channelGroups = try await channelListUpdater.queryGroupedChannels(
             groups: query.groupRequests,
             limit: query.limit,
             sort: query.sortRequests,
             watch: query.watch,
             presence: query.presence
         )
+        await channelListDeliveryMarker.markLatestMessagesAsDelivered(in: channelGroups.flatMap(\.channels))
+        return channelGroups
     }
     
     // MARK: - Upload attachments
