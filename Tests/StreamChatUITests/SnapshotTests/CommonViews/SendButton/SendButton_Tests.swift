@@ -28,34 +28,22 @@ import XCTest
         AssertSnapshot(container, variants: .onlyUserInterfaceStyles, suffix: "new-disabled")
     }
 
-    func test_isEnabled_whenLeftToRight_thenRotatesArrowCounterclockwise() {
-        let view = SendButton()
-        view.semanticContentAttribute = .forceLeftToRight
+    func test_arrowDirection() {
+        for variant in SnapshotVariant.all {
+            let container = UIView().withoutAutoresizingMaskConstraints
+            let disabledButton = SendButton()
+            let enabledButton = SendButton()
+            // Button images flip only with the semantic content attribute, not with the layout direction trait of the variant.
+            let isRightToLeft = variant.traits.layoutDirection == .rightToLeft
+            disabledButton.semanticContentAttribute = isRightToLeft ? .forceRightToLeft : .forceLeftToRight
+            enabledButton.semanticContentAttribute = disabledButton.semanticContentAttribute
+            let stackView = UIStackView(arrangedSubviews: [disabledButton, enabledButton]).withoutAutoresizingMaskConstraints
+            container.embed(stackView)
 
-        view.isEnabled = true
-
-        XCTAssertEqual(view.transform, CGAffineTransform(rotationAngle: -.pi / 2))
-    }
-
-    func test_isEnabled_whenRightToLeft_thenRotatesFlippedArrowClockwise() {
-        let view = SendButton()
-        view.semanticContentAttribute = .forceRightToLeft
-        let container = UIView()
-        container.addSubview(view)
-
-        view.isEnabled = true
-
-        XCTAssertEqual(view.transform, CGAffineTransform(rotationAngle: .pi / 2))
-    }
-
-    func test_isEnabled_whenRightToLeftWithUnflippedImage_thenRotatesArrowCounterclockwise() {
-        let view = SendButton()
-        view.semanticContentAttribute = .forceRightToLeft
-        view.setImage(TestImages.vader.image, for: .normal)
-
-        view.isEnabled = true
-
-        XCTAssertEqual(view.transform, CGAffineTransform(rotationAngle: -.pi / 2))
+            disabledButton.isEnabled = false
+            enabledButton.isEnabled = true
+            AssertSnapshot(container, variants: [variant])
+        }
     }
 
     func test_appearanceCustomization_usingAppearance() {
