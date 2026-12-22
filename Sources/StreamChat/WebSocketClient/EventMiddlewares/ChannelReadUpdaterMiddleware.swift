@@ -106,7 +106,11 @@ struct ChannelReadUpdaterMiddleware: EventMiddleware {
             guard let userId = event.user?.id ?? session.currentUser?.user.id,
                   let read = session.loadChannelRead(cid: event.cid, userId: userId)
             else { break }
+            let wasUnread = ChannelListQueryDTO.hasUnread(of: read.channel, currentUserId: userId)
             read.softUnread = false
+            if userId == session.currentUser?.user.id {
+                session.updateFilteredGroupUnreadChannelCountsForUnreadTransition(of: read.channel, wasUnread: wasUnread)
+            }
 
         case let event as ReactionNewEventDTO:
             clearSoftUnreadIfCurrentUser(userId: event.user?.id, cid: event.cid, session: session)
@@ -136,7 +140,9 @@ struct ChannelReadUpdaterMiddleware: EventMiddleware {
               userId == currentUser.user.id,
               let read = session.loadChannelRead(cid: cid, userId: currentUser.user.id)
         else { return }
+        let wasUnread = ChannelListQueryDTO.hasUnread(of: read.channel, currentUserId: currentUser.user.id)
         read.softUnread = false
+        session.updateFilteredGroupUnreadChannelCountsForUnreadTransition(of: read.channel, wasUnread: wasUnread)
     }
 
     /// Adjusts the current user's per-group unread-channel counts when a `ChannelUpdatedEvent`
@@ -242,7 +248,9 @@ struct ChannelReadUpdaterMiddleware: EventMiddleware {
         channelRead.softUnreadClearedInCurrentTransaction = false
 
         if message.user.id == currentUser.user.id {
-            clearSoftUnread(on: channelRead)
+            let wasUnread = ChannelListQueryDTO.hasUnread(of: channelRead.channel, currentUserId: currentUser.user.id)
+            channelRead.softUnread = false
+            session.updateFilteredGroupUnreadChannelCountsForUnreadTransition(of: channelRead.channel, wasUnread: wasUnread)
         }
 
         if let skipReason = unreadCountUpdateSkippingReason(

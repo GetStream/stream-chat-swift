@@ -531,7 +531,9 @@ class MessageRepository: @unchecked Sendable {
             let cid = try? ChannelId(cid: rawCid),
             let read = session.loadChannelRead(cid: cid, userId: currentUserId)
         else { return }
+        let wasUnread = ChannelListQueryDTO.hasUnread(of: read.channel, currentUserId: currentUserId)
         read.softUnread = false
+        session.updateFilteredGroupUnreadChannelCountsForUnreadTransition(of: read.channel, wasUnread: wasUnread)
     }
 }
 

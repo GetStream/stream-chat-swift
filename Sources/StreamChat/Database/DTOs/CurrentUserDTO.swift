@@ -258,6 +258,28 @@ extension NSManagedObjectContext: CurrentUserDatabaseSession {
         dto.unreadChannelCountsByGroup = counts
     }
 
+    func updateFilteredGroupUnreadChannelCountsForUnreadTransition(of channel: ChannelDTO, wasUnread: Bool) {
+        guard let currentUserId = currentUser?.user.id else { return }
+        let isNowUnread = ChannelListQueryDTO.hasUnread(of: channel, currentUserId: currentUserId)
+        let filteredQueries = loadFilteredGroupChannelListQueries()
+        guard !filteredQueries.isEmpty else { return }
+
+        var queriesToUpdate = [ChannelListQueryDTO]()
+        for query in filteredQueries {
+            if query.channels.contains(channel) {
+                queriesToUpdate.append(query)
+            } else if wasUnread != isNowUnread,
+                      (try? canLinkChannel(channel, toGroup: query.filterHash)) == true {
+                let delta: Int64 = isNowUnread ? 1 : -1
+                query.groupNotLoadedUnreadCount = max(0, query.groupNotLoadedUnreadCount + delta)
+                queriesToUpdate.append(query)
+            }
+        }
+        if !queriesToUpdate.isEmpty {
+            updateFilteredGroupUnreadChannelCounts(for: queriesToUpdate)
+        }
+    }
+
     func saveCurrentUserDevices(_ devices: [Device], clearExisting: Bool) throws -> [DeviceDTO] {
         invalidateCurrentUserCache()
 

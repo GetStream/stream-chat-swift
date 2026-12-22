@@ -82,6 +82,8 @@ protocol CurrentUserDatabaseSession {
 
     func updateFilteredGroupUnreadChannelCounts(for queries: [ChannelListQueryDTO])
 
+    func updateFilteredGroupUnreadChannelCountsForUnreadTransition(of channel: ChannelDTO, wasUnread: Bool)
+
     /// Adds the provided muted users to `CurrentUserDTO.mutedUsers`.
     /// If there's no current user set, an error will be thrown.
     @discardableResult

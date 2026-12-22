@@ -227,6 +227,10 @@ class DatabaseSession_Mock: DatabaseSession {
         underlyingSession.updateFilteredGroupUnreadChannelCounts(for: queries)
     }
 
+    func updateFilteredGroupUnreadChannelCountsForUnreadTransition(of channel: ChannelDTO, wasUnread: Bool) {
+        underlyingSession.updateFilteredGroupUnreadChannelCountsForUnreadTransition(of: channel, wasUnread: wasUnread)
+    }
+
     func deleteDevice(id: DeviceId) {
         underlyingSession.deleteDevice(id: id)
     }

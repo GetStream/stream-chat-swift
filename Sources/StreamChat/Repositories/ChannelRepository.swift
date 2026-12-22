@@ -85,10 +85,14 @@ class ChannelRepository: @unchecked Sendable {
 
             if previousReadState.existed {
                 guard let read = session.loadChannelRead(cid: cid, userId: userId) else { return }
+                let wasUnread = ChannelListQueryDTO.hasUnread(of: read.channel, currentUserId: userId)
                 read.lastReadAt = previousReadState.lastReadAt.bridgeDate
                 read.lastReadMessageId = previousReadState.lastReadMessageId
                 read.unreadMessageCount = previousReadState.unreadMessageCount
                 read.softUnread = previousReadState.softUnread
+                if userId == session.currentUser?.user.id {
+                    session.updateFilteredGroupUnreadChannelCountsForUnreadTransition(of: read.channel, wasUnread: wasUnread)
+                }
             } else {
                 // The optimistic write created a read object that did not exist before.
                 session.markChannelAsUnread(cid: cid, by: userId)

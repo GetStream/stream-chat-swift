@@ -134,11 +134,15 @@ extension NSManagedObjectContext {
     func markChannelAsRead(cid: ChannelId, userId: UserId, at: Date) {
         if let read = loadChannelRead(cid: cid, userId: userId) {
             let previousLastReadAt = read.lastReadAt
+            let wasUnread = ChannelListQueryDTO.hasUnread(of: read.channel, currentUserId: userId)
 
             // We have a read object saved, we can update it
             read.lastReadAt = at.bridgeDate
             read.unreadMessageCount = 0
             read.softUnread = false
+            if userId == currentUser?.user.id {
+                updateFilteredGroupUnreadChannelCountsForUnreadTransition(of: read.channel, wasUnread: wasUnread)
+            }
 
             // Mark messages authored by the current user sent within `previousLastReadAt...at` window
             // as seen by the channel member with `userId`.
@@ -194,8 +198,12 @@ extension NSManagedObjectContext {
                 return
             }
 
+            let wasUnread = ChannelListQueryDTO.hasUnread(of: read.channel, currentUserId: userId)
             if read.unreadMessageCount == 0 {
                 read.softUnread = true
+            }
+            if userId == currentUser?.user.id {
+                updateFilteredGroupUnreadChannelCountsForUnreadTransition(of: read.channel, wasUnread: wasUnread)
             }
             return
         }
@@ -219,6 +227,7 @@ extension NSManagedObjectContext {
         }
         guard let message = findMessageDTO() else { return }
 
+        let wasUnread = ChannelListQueryDTO.hasUnread(of: read.channel, currentUserId: userId)
         let lastReadAt = lastReadAt ?? message.createdAt.bridgeDate
         read.lastReadAt = lastReadAt.bridgeDate
         read.lastReadMessageId = lastReadMessageId
@@ -232,6 +241,9 @@ extension NSManagedObjectContext {
         )
         read.unreadMessageCount = Int32(messagesCount)
         read.softUnread = false
+        if userId == currentUser?.user.id {
+            updateFilteredGroupUnreadChannelCountsForUnreadTransition(of: read.channel, wasUnread: wasUnread)
+        }
     }
 
     func markChannelAsUnread(cid: ChannelId, by userId: UserId) {

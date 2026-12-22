@@ -422,4 +422,67 @@ final class ChannelRepository_Tests: XCTestCase {
         XCTAssertEqual(storedRead.lastReadAt, originalLastReadAt)
         XCTAssertEqual(storedRead.lastReadMessageId, "msg-1")
     }
+
+    func test_markReadLocally_whenLinkedSoftUnreadChannel_updatesFilteredGroupCount() throws {
+        let cid = ChannelId.unique
+        let currentUser = UserPayload.dummy(userId: .unique)
+
+        try database.writeSynchronously { session in
+            try session.saveCurrentUser(payload: .dummy(userPayload: currentUser))
+            let queryDTO = try session.saveQuery(query: ChannelListQuery(groupKey: "current"))
+            queryDTO.groupFilterJSONData = Data(#"{"query_timestamp":{"$gte":"now-14d"}}"#.utf8)
+            queryDTO.groupNotLoadedUnreadCount = 0
+            let read = ChannelReadPayload(
+                user: currentUser,
+                lastReadAt: Date(timeIntervalSince1970: 500),
+                lastReadMessageId: "msg-1",
+                unreadMessagesCount: 0,
+                softUnread: true
+            )
+            queryDTO.channels.insert(try session.saveChannel(payload: .dummy(channel: .dummy(cid: cid), channelReads: [read])))
+            session.updateFilteredGroupUnreadChannelCounts(for: [queryDTO])
+        }
+
+        let initialCounts = try database.readSynchronously { $0.currentUser?.unreadChannelCountsByGroup }
+        XCTAssertEqual(["current": 1], initialCounts)
+
+        let error = try waitFor {
+            repository.markReadLocally(cid: cid, userId: currentUser.id, completion: $0)
+        }
+        XCTAssertNil(error)
+
+        let updatedCounts = try database.readSynchronously { $0.currentUser?.unreadChannelCountsByGroup }
+        XCTAssertEqual(["current": 0], updatedCounts)
+    }
+
+    func test_markRead_errorResponse_restoresFilteredGroupCountOnRollback() throws {
+        let cid = ChannelId.unique
+        let currentUser = UserPayload.dummy(userId: .unique)
+
+        try database.writeSynchronously { session in
+            try session.saveCurrentUser(payload: .dummy(userPayload: currentUser))
+            let queryDTO = try session.saveQuery(query: ChannelListQuery(groupKey: "current"))
+            queryDTO.groupFilterJSONData = Data(#"{"query_timestamp":{"$gte":"now-14d"}}"#.utf8)
+            queryDTO.groupNotLoadedUnreadCount = 0
+            let read = ChannelReadPayload(
+                user: currentUser,
+                lastReadAt: Date(timeIntervalSince1970: 500),
+                lastReadMessageId: "msg-1",
+                unreadMessagesCount: 0,
+                softUnread: true
+            )
+            queryDTO.channels.insert(try session.saveChannel(payload: .dummy(channel: .dummy(cid: cid), channelReads: [read])))
+            session.updateFilteredGroupUnreadChannelCounts(for: [queryDTO])
+        }
+
+        apiClient.test_mockResponseResult(Result<EmptyResponse, Error>.failure(TestError()))
+
+        let error = try waitFor {
+            repository.markRead(cid: cid, userId: currentUser.id, completion: $0)
+        }
+        XCTAssertNotNil(error)
+
+        let restoredCounts = try database.readSynchronously { $0.currentUser?.unreadChannelCountsByGroup }
+        XCTAssertEqual(["current": 1], restoredCounts)
+    }
 }
