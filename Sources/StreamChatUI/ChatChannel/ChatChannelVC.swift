@@ -102,7 +102,7 @@ open class ChatChannelVC: _ViewController,
         // `didUpdateChannel` fires for a newly incremented unread count before `didUpdateMessages`.
         // In that race, treating outstanding unreads as "should mark read" prevents the unread
         // banner/pill from being anchored for messages the user is already looking at.
-        if channel.unreadCount.messages > 0 || channel.softUnread {
+        if channel.unreadCount.messages > 0 {
             return true
         }
         guard let read = channel.read(for: currentUserId),

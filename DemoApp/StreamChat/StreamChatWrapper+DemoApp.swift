@@ -36,6 +36,7 @@ extension StreamChatWrapper {
         Components.default.messageComposerVC = DemoComposerVC.self
         Components.default.inputTextView = DemoInputTextView.self
         Components.default.channelContentView = DemoChatChannelListItemView.self
+        Components.default.channelUnreadCountView = DemoChatChannelUnreadCountView.self
         Components.default.channelListRouter = DemoChatChannelListRouter.self
         Components.default.channelVC = DemoChatChannelVC.self
         Components.default.threadVC = DemoChatThreadVC.self

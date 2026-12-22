@@ -362,14 +362,12 @@ open class ChatChannelListItemView: _View, ThemeProvider {
             userAvatarView.isHidden = true
         }
 
+        unreadCountView.content = content?.channel.unreadCount ?? .noUnread
+        unreadCountView.invalidateIntrinsicContentSize()
+
         if content?.searchedMessage != nil {
             unreadCountView.content = .noUnread
-            unreadCountView.isSoftUnread = false
-        } else {
-            unreadCountView.content = content?.channel.unreadCount ?? .noUnread
-            unreadCountView.isSoftUnread = content?.channel.softUnread ?? false
         }
-        unreadCountView.invalidateIntrinsicContentSize()
 
         let checkmarkContent = previewMessageDeliveryStatus.map {
             ChatMessageDeliveryStatusCheckmarkView.Content(deliveryStatus: $0)

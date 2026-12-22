@@ -55,32 +55,4 @@ import XCTest
         view.content = .mock(messages: 1000)
         AssertSnapshot(view)
     }
-
-    func test_softUnread_displaysDotAndAccessibilityLabel() {
-        let container = UIView()
-        let view = ChatChannelUnreadCountView().withoutAutoresizingMaskConstraints
-        container.addSubview(view)
-
-        view.content = .noUnread
-        view.isSoftUnread = true
-
-        XCTAssertFalse(view.isHidden)
-        XCTAssertTrue(view.badgeView.isHidden)
-        XCTAssertFalse(view.softUnreadDotView.isHidden)
-        XCTAssertTrue(view.isAccessibilityElement)
-        XCTAssertEqual(view.accessibilityLabel, L10n.Channel.Item.unread)
-
-        view.content = .mock(messages: 3)
-
-        XCTAssertFalse(view.isHidden)
-        XCTAssertFalse(view.badgeView.isHidden)
-        XCTAssertTrue(view.softUnreadDotView.isHidden)
-        XCTAssertEqual(view.unreadCountLabel.text, "3")
-        XCTAssertFalse(view.isAccessibilityElement)
-
-        view.content = .noUnread
-        view.isSoftUnread = false
-
-        XCTAssertTrue(view.isHidden)
-    }
 }

@@ -28,6 +28,22 @@ final class DemoChatChannelVC: ChatChannelVC, UIGestureRecognizerDelegate {
 
     var scheduledMessageToEdit: ScheduledMessage?
 
+    override var shouldMarkChannelRead: Bool {
+        if super.shouldMarkChannelRead {
+            return true
+        }
+        guard viewIfLoaded?.window != nil,
+              case .remoteDataFetched = channelController.state,
+              let channel = channelController.channel,
+              channel.softUnread,
+              channel.canMarkRead,
+              isFirstPageLoaded,
+              isLastMessageFullyVisible else {
+            return false
+        }
+        return true
+    }
+
     // MARK: - Lifecycle
 
     override func viewWillAppear(_ animated: Bool) {
