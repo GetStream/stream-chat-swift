@@ -53,6 +53,7 @@ open class VideoPlaybackControlView: _View, ThemeProvider {
     private var playerStatusObserver: NSKeyValueObservation?
     private var playerItemObserver: NSKeyValueObservation?
     private var itemDurationObserver: NSKeyValueObservation?
+    private var itemStatusObserver: NSKeyValueObservation?
 
     /// Whether the timeline is being scrubbed, so periodic time updates do not move it back.
     open private(set) var isScrubbing = false
@@ -87,6 +88,11 @@ open class VideoPlaybackControlView: _View, ThemeProvider {
     open private(set) lazy var loadingIndicator: ChatLoadingIndicator = components
         .loadingIndicator.init()
         .withoutAutoresizingMaskConstraints
+
+    /// The label shown when the video fails to play.
+    open private(set) lazy var errorLabel: UILabel = UILabel()
+        .withoutAutoresizingMaskConstraints
+        .withAdjustingFontForContentSizeCategory
 
     /// A playback control button.
     open private(set) lazy var playPauseButton: UIButton = UIButton()
@@ -156,10 +162,19 @@ open class VideoPlaybackControlView: _View, ThemeProvider {
 
         addSubview(loadingIndicator)
         loadingIndicator.pin(anchors: [.centerX, .centerY], to: playPauseButton)
+
+        addSubview(errorLabel)
+        errorLabel.pin(to: self)
     }
 
     override open func setUpAppearance() {
         super.setUpAppearance()
+
+        errorLabel.font = appearance.fonts.footnoteBold
+        errorLabel.textColor = appearance.colorPalette.textPrimary
+        errorLabel.textAlignment = .center
+        errorLabel.numberOfLines = 0
+        errorLabel.text = L10n.Gallery.Playback.error
 
         playPauseButton.setTitleColor(.black, for: .normal)
         timestampLabel.text = videoDurationFormatter.format(0)
@@ -173,6 +188,10 @@ open class VideoPlaybackControlView: _View, ThemeProvider {
 
     override open func updateContent() {
         super.updateContent()
+
+        let failed = player?.currentItem?.status == .failed
+        errorLabel.isHidden = !failed
+        rootContainer.isHidden = failed
 
         timeSlider.value = .init(content.playingProgress)
         timestampLabel.text = videoDurationFormatter.format(content.currentTime)
@@ -196,7 +215,7 @@ open class VideoPlaybackControlView: _View, ThemeProvider {
             playPauseButton.accessibilityUserInputLabels = [L10n.Gallery.Playback.play]
         }
 
-        let showLoader = playPauseButton.isHidden
+        let showLoader = !failed && playPauseButton.isHidden
         if loadingIndicator.isVisible != showLoader {
             loadingIndicator.isVisible = showLoader
         }
@@ -297,6 +316,8 @@ open class VideoPlaybackControlView: _View, ThemeProvider {
 
         itemDurationObserver?.invalidate()
         itemDurationObserver = nil
+        itemStatusObserver?.invalidate()
+        itemStatusObserver = nil
     }
 
     /// Unsubscribes to current player notifications.
@@ -334,6 +355,13 @@ open class VideoPlaybackControlView: _View, ThemeProvider {
         playerItemObserver = player.observe(\.currentItem, options: [.new, .initial]) { [weak self] player, _ in
             guard let self = self else { return }
             StreamConcurrency.onMain {
+                guard self.player === player else { return }
+                self.itemStatusObserver = player.currentItem?.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
+                    StreamConcurrency.onMain {
+                        guard let self, self.player?.currentItem === item else { return }
+                        self.updateContentIfNeeded()
+                    }
+                }
                 self.content.videoDuration = 0
                 self.itemDurationObserver = player.currentItem?.observe(\.duration, options: [.new, .initial]) { [weak self] item, _ in
                     StreamConcurrency.onMain { [weak self] in
