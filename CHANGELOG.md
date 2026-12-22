@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### ✅ Added
 - Add `ChannelCapability.markRead` and `ChatChannel.canMarkRead` [#4492](https://github.com/GetStream/stream-chat-swift/pull/4492)
 - Add `ChannelConfig.messageEditWindow` and `messageDeleteWindow`, and `ChatChannel.isEditWindowExpired(for:)` and `isDeleteWindowExpired(for:)` [#4495](https://github.com/GetStream/stream-chat-swift/pull/4495)
+- Add soft unread support for marking channels unread without a message [#4503](https://github.com/GetStream/stream-chat-swift/pull/4503)
+- Add `includeLargeChannels` to `CurrentChatUserController.loadAllUnreads` and expose `UnreadChannel.hasUnread` [#4503](https://github.com/GetStream/stream-chat-swift/pull/4503)
 ### 🐞 Fixed
 - Fix duplicate mark read requests for channels that are already read [#4490](https://github.com/GetStream/stream-chat-swift/pull/4490)
 ### 🔄 Changed
