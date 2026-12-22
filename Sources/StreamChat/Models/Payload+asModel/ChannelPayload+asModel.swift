@@ -18,8 +18,8 @@ extension ChannelPayload {
             $0.asModel(cid: channel.cid, currentUserId: currentUserId, channelReads: reads)
         }
         let resolvedUnreadCount = unreadCount ?? .noUnread
-        let softUnread = resolvedUnreadCount.messages == 0
-            && (currentUserId.flatMap { id in reads.first(where: { $0.user.id == id })?.softUnread } ?? false)
+        let currentUserRead = reads.first { $0.user.id == currentUserId }
+        let softUnread = resolvedUnreadCount.messages == 0 && (currentUserRead?.softUnread ?? false)
         return channel.asModel(
             members: members,
             membership: membership,
