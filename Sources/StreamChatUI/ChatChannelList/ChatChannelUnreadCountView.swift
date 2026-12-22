@@ -19,8 +19,6 @@ open class ChatChannelUnreadCountView: _View, ThemeProvider {
             .withAccessibilityIdentifier(identifier: "softUnreadDotView")
         view.layer.masksToBounds = true
         view.layer.cornerRadius = 5
-        view.isAccessibilityElement = true
-        view.accessibilityLabel = L10n.Channel.Item.unread
         return view
     }()
 
@@ -77,18 +75,20 @@ open class ChatChannelUnreadCountView: _View, ThemeProvider {
         isHidden = content.messages == 0 && !isSoftUnread
         badgeView.isHidden = showSoftUnreadDot
         softUnreadDotView.isHidden = !showSoftUnreadDot
-        softUnreadDotView.isAccessibilityElement = showSoftUnreadDot
-        softUnreadDotView.accessibilityLabel = showSoftUnreadDot ? L10n.Channel.Item.unread : nil
 
         if showSoftUnreadDot {
             NSLayoutConstraint.deactivate(badgeViewConstraints)
             NSLayoutConstraint.activate(softUnreadDotConstraints)
             softUnreadDotView.backgroundColor = badgeView.backgroundColor ?? appearance.colorPalette.accentError
             unreadCountLabel.text = nil
+            isAccessibilityElement = true
+            accessibilityLabel = L10n.Channel.Item.unread
         } else {
             NSLayoutConstraint.deactivate(softUnreadDotConstraints)
             NSLayoutConstraint.activate(badgeViewConstraints)
             unreadCountLabel.text = String(content.messages)
+            isAccessibilityElement = false
+            accessibilityLabel = nil
         }
     }
 }

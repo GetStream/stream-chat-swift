@@ -261,35 +261,11 @@ open class ChatChannelListVC: _ViewController,
         isApplyingChangesets = true
         let previousChannels = channels
         let newChannels = Array(controller.channels)
-        let newChannelsByCID = Dictionary(uniqueKeysWithValues: newChannels.map { ($0.cid, $0) })
         let stagedChangeset = StagedChangeset(source: previousChannels, target: newChannels)
-        collectionView.reload(
-            using: stagedChangeset,
-            reconfigure: { indexPath in
-                guard previousChannels.indices.contains(indexPath.item) else { return true }
-                let previous = previousChannels[indexPath.item]
-                guard let updated = newChannelsByCID[previous.cid] else { return true }
-                // Reload instead of reconfigure when unread indicator visibility/style changes
-                // so UICollectionViewCell refreshes its cached accessibility hierarchy.
-                return Self.unreadIndicatorKind(for: previous) == Self.unreadIndicatorKind(for: updated)
-            }
-        ) { [weak self] newChannels in
+        collectionView.reload(using: stagedChangeset, reconfigure: { _ in true }) { [weak self] newChannels in
             self?.channels = newChannels
         }
         isApplyingChangesets = false
-    }
-
-    private enum UnreadIndicatorKind {
-        case none
-        case softUnread
-        case count
-    }
-
-    private static func unreadIndicatorKind(for channel: ChatChannel) -> UnreadIndicatorKind {
-        if channel.unreadCount.messages > 0 {
-            return .count
-        }
-        return channel.softUnread ? .softUnread : .none
     }
 
     /// Loads the next page of channels.
