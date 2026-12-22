@@ -16,7 +16,7 @@ Tests live in the module's folder under `Tests/`, which mirrors the source tree.
 - `pitfall` Compare a `Date` that went through Core Data with `XCTAssertNearlySameDate`.
 - `convention` In a new or edited mock under `TestTools/StreamChatTestTools/Mocks`, mark stored properties `@Atomic`: call counts, captured arguments, captured completions.
 - `convention` New snapshot tests use `AssertSnapshot(view)` with its default variants.
-- `pitfall` The right-to-left snapshot variant sets the direction through traits only, so it does not prove that a `UIButton` image flips. Check image direction in DemoApp, launched with `-AppleTextDirection YES -NSForceRightToLeftWritingDirection YES`.
+- `pitfall` The right-to-left snapshot variant sets the direction through traits only, so it does not prove that a `UIButton` image flips. To cover the flip in a test, set `semanticContentAttribute = .forceRightToLeft` on the button itself. Also check image direction in DemoApp, launched with `-AppleTextDirection YES -NSForceRightToLeftWritingDirection YES`.
 - `pitfall` `UIFontMetrics` without a trait collection reads the app's text size, not the snapshot's. The large text variant therefore misses fonts that are scaled twice. Check font scaling in a simulator with a larger text size.
 - `pitfall` `updateContentIfNeeded()` does nothing while a view has no superview, and a view does not retain its superview. In a test that sets `content` directly, add the view to a container and keep the container in a property.
 
