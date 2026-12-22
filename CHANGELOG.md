@@ -20,6 +20,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## StreamChatUI
 ### ✅ Added
 - Show an alert when editing or deleting a message after the channel's edit or delete window [#4495](https://github.com/GetStream/stream-chat-swift/pull/4495)
+### 🐞 Fixed
+- Fix the send button and composer arrows pointing the wrong way in right-to-left layouts [#4502](https://github.com/GetStream/stream-chat-swift/pull/4502)
+- Fix the avatar's online indicator staying on the right in right-to-left layouts [#4502](https://github.com/GetStream/stream-chat-swift/pull/4502)
 ### 🔄 Changed
 - Show the Mark Unread action only with the `mark-read` capability [#4492](https://github.com/GetStream/stream-chat-swift/pull/4492)
 
