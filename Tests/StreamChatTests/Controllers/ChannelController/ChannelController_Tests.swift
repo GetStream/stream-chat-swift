@@ -4310,6 +4310,46 @@ final class ChannelController_Tests: XCTestCase {
         XCTAssertEqual(receivedChannel?.softUnread, true)
     }
 
+    func test_markUnread_softUnread_deliversCompletionWhenControllerIsEphemeral() throws {
+        let channel: ChannelPayload = .dummy(
+            channel: .dummy(cid: channelId, ownCapabilities: [ChannelCapability.markRead.rawValue])
+        )
+        try client.databaseContainer.writeSynchronously { session in
+            try session.saveChannel(payload: channel)
+        }
+        client.setToken(token: .unique(userId: .unique))
+
+        nonisolated(unsafe) var receivedChannel: ChatChannel?
+        weak var weakController: ChatChannelController?
+        let expectation = self.expectation(description: "Ephemeral soft Mark Unread completes")
+        do {
+            let ephemeralController = ChatChannelController(
+                channelQuery: .init(cid: channelId),
+                channelListQuery: nil,
+                client: client,
+                environment: env.environment
+            )
+            weakController = ephemeralController
+            ephemeralController.markUnread { result in
+                receivedChannel = try? result.get()
+                expectation.fulfill()
+            }
+        }
+
+        let updater = try XCTUnwrap(env.channelUpdater)
+        XCTAssertNotNil(weakController)
+        do {
+            let completion = try XCTUnwrap(updater.markUnread_completion)
+            updater.markUnread_completion = nil
+            completion(.success(ChatChannel.mock(cid: channelId, softUnread: true)))
+        }
+
+        waitForExpectations(timeout: defaultTimeout)
+
+        XCTAssertEqual(receivedChannel?.softUnread, true)
+        XCTAssertNil(weakController)
+    }
+
     func test_markUnread_whenChannelDoesNotExist() {
         nonisolated(unsafe) var receivedError: Error?
         let expectation = self.expectation(description: "Mark Unread completes")

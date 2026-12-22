@@ -1481,8 +1481,8 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
         readStateHandler.markUnread(
             from: .init(),
             in: channel
-        ) { [weak self] result in
-            self?.callback {
+        ) { result in
+            self.callback {
                 completion?(result)
             }
         }
@@ -1516,8 +1516,8 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
         readStateHandler.markUnread(
             from: .init(messageId: messageId),
             in: channel
-        ) { [weak self] result in
-            self?.callback {
+        ) { result in
+            self.callback {
                 completion?(result)
             }
         }
@@ -1555,8 +1555,8 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
         readStateHandler.markUnread(
             from: .init(messageTimestamp: timestamp),
             in: channel
-        ) { [weak self] result in
-            self?.callback {
+        ) { result in
+            self.callback {
                 completion?(result)
             }
         }
