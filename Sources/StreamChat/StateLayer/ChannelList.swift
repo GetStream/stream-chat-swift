@@ -73,6 +73,7 @@ public class ChannelList: @unchecked Sendable {
             if let updatedQuery = result.updatedQuery {
                 await state.setQuery(updatedQuery)
             }
+            await client.channelListDeliveryMarker.markLatestMessagesAsDelivered(in: result.channels)
             return result.channels
         }
     }
@@ -129,7 +130,9 @@ public class ChannelList: @unchecked Sendable {
         if let updatedQuery = channelListUpdater.loadPredefinedFilter(for: query), !updatedQuery.isFilterEqual(to: query) {
             await state.setQuery(updatedQuery)
         }
-        return channelGroups.first { $0.groupKey == groupKey }
+        let channelGroup = channelGroups.first { $0.groupKey == groupKey }
+        await client.channelListDeliveryMarker.markLatestMessagesAsDelivered(in: channelGroup?.channels ?? [])
+        return channelGroup
     }
 
     @MainActor private func setHasLoadedAllPreviousChannels(_ hasLoadedAllPreviousChannels: Bool) {
