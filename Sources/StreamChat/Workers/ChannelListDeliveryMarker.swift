@@ -4,7 +4,7 @@
 
 import Foundation
 
-struct ChannelListDeliveryMarker: Sendable {
+final class ChannelListDeliveryMarker: Sendable {
     let database: DatabaseContainer
     let currentUserUpdater: CurrentUserUpdater
     let validator: MessageDeliveryCriteriaValidating
