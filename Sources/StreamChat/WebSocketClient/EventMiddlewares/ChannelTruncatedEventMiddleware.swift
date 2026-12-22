@@ -22,27 +22,10 @@ struct ChannelTruncatedEventMiddleware: EventMiddleware {
             channelDTO.truncatedAt = truncatedEvent.channel.truncatedAt?.bridgeDate
 
             // Until BE returns valid values for user's read after truncation, we are clearing them.
-            let currentUserId = session.currentUser?.user.id
-            let wasCurrentUserUnread = currentUserId.map {
-                ChannelListQueryDTO.hasUnread(of: channelDTO, currentUserId: $0)
-            } ?? false
-
             if let userId = truncatedEvent.user?.id, let read = session.loadChannelRead(cid: cid, userId: userId) {
                 read.lastReadMessageId = nil
                 read.lastReadAt = truncatedEvent.channel.truncatedAt?.bridgeDate ?? DBDate()
                 read.unreadMessageCount = 0
-                read.softUnread = false
-            }
-            if let currentUserId,
-               currentUserId != truncatedEvent.user?.id,
-               let read = session.loadChannelRead(cid: cid, userId: currentUserId) {
-                read.softUnread = false
-            }
-            if currentUserId != nil {
-                session.updateFilteredGroupUnreadChannelCountsForUnreadTransition(
-                    of: channelDTO,
-                    wasUnread: wasCurrentUserUnread
-                )
             }
         } catch {
             log.error("Failed to write the `truncatedAt` field update in the database, error: \(error)")

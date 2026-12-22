@@ -80,7 +80,7 @@ final class ChannelTruncatedEventMiddleware_Tests: XCTestCase {
         XCTAssert(forwardedEvent is ChannelTruncatedEventDTO)
     }
 
-    func test_middleware_clearsCurrentUserSoftUnread_evenWhenTruncatedByAnotherUser() throws {
+    func test_middleware_keepsCurrentUserSoftUnread_onTruncation() throws {
         let cid: ChannelId = .unique
         let currentUser = UserPayload.dummy(userId: .unique)
         let adminUser = UserPayload.dummy(userId: .unique)
@@ -96,71 +96,21 @@ final class ChannelTruncatedEventMiddleware_Tests: XCTestCase {
             try session.saveChannel(payload: .dummy(channel: .dummy(cid: cid), channelReads: [read]))
         }
 
-        let event = ChannelTruncatedEventDTO(
-            channel: .dummy(cid: cid, truncatedAt: Date()),
-            createdAt: .unique,
-            user: adminUser
-        )
-
-        try database.writeSynchronously { session in
-            _ = self.middleware.handle(event: event, session: session)
-        }
-
-        let softUnread = try database.readSynchronously { session -> Bool in
-            try XCTUnwrap(session.loadChannelRead(cid: cid, userId: currentUser.id)).softUnread
-        }
-        XCTAssertFalse(softUnread)
-    }
-
-    func test_middleware_whenUnlinkedSoftUnreadChannelTruncated_updatesFilteredGroupUnreadCount() throws {
-        let cid: ChannelId = .unique
-        let currentUser = UserPayload.dummy(userId: .unique)
-        let adminUser = UserPayload.dummy(userId: .unique)
-
-        let filterJSONData = try JSONEncoder.stream.encode(
-            Filter<GroupedChannelsFilterScope>.greaterOrEqual(.queryTimestamp, than: .daysAgo(14))
-        )
-
-        try database.writeSynchronously { session in
-            try session.saveCurrentUser(payload: .dummy(userPayload: currentUser))
-            let queryDTO = session.saveQuery(query: ChannelListQuery(groupKey: "current"))
-            queryDTO.groupFilterJSONData = filterJSONData
-            queryDTO.groupNotLoadedUnreadCount = 1
-
-            let read = ChannelReadPayload(
-                user: currentUser,
-                lastReadAt: Date(),
-                unreadMessagesCount: 0,
-                softUnread: true
+        for actor in [adminUser, currentUser] {
+            let event = ChannelTruncatedEventDTO(
+                channel: .dummy(cid: cid, truncatedAt: Date()),
+                createdAt: .unique,
+                user: actor
             )
-            let channelPayload = ChannelPayload.dummy(
-                channel: .dummy(
-                    cid: cid,
-                    extraData: [GroupedChannelKey.group: .string("current")],
-                    lastMessageAt: Date(),
-                    createdAt: Date()
-                ),
-                membership: .dummy(user: currentUser),
-                channelReads: [read]
-            )
-            try session.saveChannel(payload: channelPayload)
-            session.updateFilteredGroupUnreadChannelCounts(for: [queryDTO])
+
+            try database.writeSynchronously { session in
+                _ = self.middleware.handle(event: event, session: session)
+            }
+
+            let softUnread = try database.readSynchronously { session -> Bool in
+                try XCTUnwrap(session.loadChannelRead(cid: cid, userId: currentUser.id)).softUnread
+            }
+            XCTAssertTrue(softUnread)
         }
-
-        let initialCounts = try database.readSynchronously { $0.currentUser?.unreadChannelCountsByGroup }
-        XCTAssertEqual(["current": 1], initialCounts)
-
-        let event = ChannelTruncatedEventDTO(
-            channel: .dummy(cid: cid, truncatedAt: Date()),
-            createdAt: .unique,
-            user: adminUser
-        )
-
-        try database.writeSynchronously { session in
-            _ = self.middleware.handle(event: event, session: session)
-        }
-
-        let updatedCounts = try database.readSynchronously { $0.currentUser?.unreadChannelCountsByGroup }
-        XCTAssertEqual(["current": 0], updatedCounts)
     }
 }
