@@ -128,13 +128,13 @@ public final class NotificationMarkUnreadEvent: ChannelSpecificEvent, HasUnreadC
     /// The event timestamp.
     public let createdAt: Date
 
-    /// The id of the first unread message id
+    /// The id of the first unread message, or empty when ``softUnread`` is `true`.
     public let firstUnreadMessageId: MessageId
 
     /// The id of the last read message id
     public let lastReadMessageId: MessageId?
 
-    /// The timestamp of the last read message
+    /// The timestamp of the last read message, or ``createdAt`` when ``softUnread`` is `true` and no prior read timestamp is present.
     public let lastReadAt: Date
 
     /// The unread counts of the current user.
@@ -143,7 +143,7 @@ public final class NotificationMarkUnreadEvent: ChannelSpecificEvent, HasUnreadC
     /// Unread channel counts keyed by the backend-provided group identifier.
     public let unreadChannelCountsByGroup: [String: Int]?
 
-    /// The number of unread messages for the channel
+    /// The number of unread messages for the channel (`0` when ``softUnread`` is `true`).
     public let unreadMessagesCount: Int
 
     /// Whether the channel was marked unread without a message (soft unread).
