@@ -27,10 +27,8 @@ open class SendButton: _Button, AppearanceProvider {
 
     /// The animation when the `isEnabled` state changes.
     open func isEnabledChangeAnimation(_ isEnabled: Bool) {
-        // A flipped arrow points the other way in right-to-left layouts, so it needs the opposite rotation to point up.
-        let isArrowFlipped = effectiveUserInterfaceLayoutDirection == .rightToLeft
-            && image(for: .normal)?.flipsForRightToLeftLayoutDirection == true
-        let rotationAngle: CGFloat = isArrowFlipped ? .pi / 2.0 : -.pi / 2.0
+        // The arrow is flipped in right-to-left layouts, so it needs the opposite rotation to point up.
+        let rotationAngle: CGFloat = effectiveUserInterfaceLayoutDirection == .rightToLeft ? .pi / 2.0 : -.pi / 2.0
         Animate {
             self.transform = isEnabled
                 ? CGAffineTransform(rotationAngle: rotationAngle)
