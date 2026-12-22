@@ -28,6 +28,36 @@ import XCTest
         AssertSnapshot(container, variants: .onlyUserInterfaceStyles, suffix: "new-disabled")
     }
 
+    func test_isEnabled_whenLeftToRight_thenRotatesArrowCounterclockwise() {
+        let view = SendButton()
+        view.semanticContentAttribute = .forceLeftToRight
+
+        view.isEnabled = true
+
+        XCTAssertEqual(view.transform, CGAffineTransform(rotationAngle: -.pi / 2))
+    }
+
+    func test_isEnabled_whenRightToLeft_thenRotatesFlippedArrowClockwise() {
+        let view = SendButton()
+        view.semanticContentAttribute = .forceRightToLeft
+        let container = UIView()
+        container.addSubview(view)
+
+        view.isEnabled = true
+
+        XCTAssertEqual(view.transform, CGAffineTransform(rotationAngle: .pi / 2))
+    }
+
+    func test_isEnabled_whenRightToLeftWithUnflippedImage_thenRotatesArrowCounterclockwise() {
+        let view = SendButton()
+        view.semanticContentAttribute = .forceRightToLeft
+        view.setImage(TestImages.vader.image, for: .normal)
+
+        view.isEnabled = true
+
+        XCTAssertEqual(view.transform, CGAffineTransform(rotationAngle: -.pi / 2))
+    }
+
     func test_appearanceCustomization_usingAppearance() {
         let appearance = Appearance()
         appearance.images.sendArrow = TestImages.vader.image.tinted(with: .systemPink)!
