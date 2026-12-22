@@ -603,11 +603,10 @@ extension ChatChannel {
         let channelMessageDTOs = allSortedMessageDTOs
             .filter { $0.parentMessageId == nil || $0.showReplyInChannel }
         let reads: [ChatChannelRead] = try dto.reads.map { try $0.asModel() }
-        let currentUserRead = context.currentUser.flatMap { currentUserDTO in
-            reads.first(where: { $0.user.id == currentUserDTO.user.id })
-        }
+        let currentUserDTO = context.currentUser
+        let currentUserRead = reads.first { $0.user.id == currentUserDTO?.user.id }
         let unreadCount: ChannelUnreadCount = {
-            guard let currentUserDTO = context.currentUser else {
+            guard let currentUserDTO else {
                 return .noUnread
             }
             let allUnreadMessages = currentUserRead?.unreadMessagesCount ?? 0
