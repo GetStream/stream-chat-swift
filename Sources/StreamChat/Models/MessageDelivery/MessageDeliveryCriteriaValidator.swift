@@ -73,6 +73,6 @@ struct MessageDeliveryCriteriaValidator: MessageDeliveryCriteriaValidating {
 
 private extension ChatChannel {
     var canBeMarkedAsDelivered: Bool {
-        config.deliveryEventsEnabled && !isMuted && !isHidden
+        ownCapabilities.contains(.markDelivered) && !isMuted && !isHidden
     }
 }

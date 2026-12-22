@@ -1189,7 +1189,11 @@ open class ComposerVC: _ViewController,
             attachments: content.attachments,
             mentionedUserIds: content.mentionedUsers.map(\.id),
             extraData: content.extraData
-        )
+        ) { [weak self] error in
+            if error is ClientError.MessageEditWindowExpired {
+                self?.presentAlert(message: L10n.Message.Actions.Edit.windowExpired)
+            }
+        }
     }
 
     /// Returns a potential user mention in case the user is currently typing a username.

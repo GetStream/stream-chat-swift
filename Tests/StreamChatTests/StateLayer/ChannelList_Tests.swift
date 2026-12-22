@@ -99,7 +99,8 @@ final class ChannelList_Tests: XCTestCase {
                 with: cid,
                 members: [.dummy(user: .dummy(userId: memberId))],
                 messages: [dummyMessagePayload(id: messageId, cid: cid)],
-                channelConfig: .init(deliveryEventsEnabled: true)
+                channelConfig: .init(deliveryEventsEnabled: true),
+                ownCapabilities: [ChannelCapability.markDelivered.rawValue]
             )
         ])
         env.client.mockAPIClient.test_mockResponseResult(.success(payload))
@@ -254,7 +255,7 @@ final class ChannelList_Tests: XCTestCase {
             queryDTO.next = "cursor-1"
         }
         let message = ChatMessage.mock()
-        let channel = ChatChannel.mock(cid: .unique, latestMessages: [message])
+        let channel = ChatChannel.mock(cid: .unique, ownCapabilities: [.markDelivered], latestMessages: [message])
         env.channelListUpdaterMock.queryGroupedChannels_result = .success([
             ChannelGroup(
                 groupKey: "all",

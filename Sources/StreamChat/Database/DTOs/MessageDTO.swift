@@ -701,6 +701,32 @@ extension MessageDTO {
         return type == MessageType.ephemeral.rawValue || type == MessageType.error.rawValue
     }
 
+    /// Checks the edit window like ``ChatChannel/isEditWindowExpired(for:)`` without converting to models.
+    var isEditWindowExpired: Bool {
+        guard let channel else { return false }
+        return ChatChannel.isMessageWindowExpired(
+            duration: TimeInterval(channel.config.messageEditWindow),
+            anyMessageCapability: channel.ownCapabilities.contains(ChannelCapability.updateAnyMessage.rawValue),
+            sentByCurrentUser: managedObjectContext?.currentUser?.user.id == user.id,
+            localOnly: isLocalOnly,
+            createdAt: createdAt.bridgeDate,
+            now: Date()
+        )
+    }
+
+    /// Checks the delete window like ``ChatChannel/isDeleteWindowExpired(for:)`` without converting to models.
+    var isDeleteWindowExpired: Bool {
+        guard let channel else { return false }
+        return ChatChannel.isMessageWindowExpired(
+            duration: TimeInterval(channel.config.messageDeleteWindow),
+            anyMessageCapability: channel.ownCapabilities.contains(ChannelCapability.deleteAnyMessage.rawValue),
+            sentByCurrentUser: managedObjectContext?.currentUser?.user.id == user.id,
+            localOnly: isLocalOnly,
+            createdAt: createdAt.bridgeDate,
+            now: Date()
+        )
+    }
+
     func updateMemberInfo(from member: MemberInfoPayload) {
         updateMemberInfo(
             channelRole: MemberRole(rawChannelValue: member.channelRole),

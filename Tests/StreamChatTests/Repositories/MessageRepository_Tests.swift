@@ -412,6 +412,38 @@ final class MessageRepositoryTests: XCTestCase {
         XCTAssertNotNil(database.viewContext.message(id: messageId))
     }
 
+    func test_getMessage_whenDiscardingLocalChanges_replacesLocallyEditedMessage() throws {
+        let currentUserId: UserId = .unique
+        let messageId: MessageId = .unique
+        try database.createCurrentUser(id: currentUserId)
+        try database.createMessage(id: messageId, authorId: currentUserId, cid: cid, text: "Server text")
+        try database.writeSynchronously { session in
+            let message = session.message(id: messageId)
+            message?.text = "Local text"
+            message?.textUpdatedAt = DBDate()
+            message?.localMessageState = .syncing
+        }
+
+        let restored = expectation(description: "restore completion")
+        nonisolated(unsafe) var restoreError: Error?
+        repository.getMessage(messageId: messageId, discardingLocalChanges: true) { error in
+            restoreError = error
+            restored.fulfill()
+        }
+        let response: GetMessageResponse = .dummy(
+            message: .dummy(messageId: messageId, text: "Server text", authorUserId: currentUserId, cid: cid)
+        )
+        apiClient.test_simulateResponse(Result<GetMessageResponse, Error>.success(response))
+        wait(for: [restored], timeout: defaultTimeout)
+
+        XCTAssertNil(restoreError)
+        let state = try database.readSynchronously { session in
+            (session.message(id: messageId)?.text, session.message(id: messageId)?.localMessageState)
+        }
+        XCTAssertEqual(state.0, "Server text")
+        XCTAssertNil(state.1)
+    }
+
     func test_getMessage_doesNotSaveMessageToDatabase_whenStoreIsFalse() throws {
         let currentUserId: UserId = .unique
         let messageId: MessageId = .unique

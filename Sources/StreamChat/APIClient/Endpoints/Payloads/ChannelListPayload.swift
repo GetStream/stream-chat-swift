@@ -38,6 +38,8 @@ public final class ChannelConfig: Codable, Sendable {
         case scheduledMessagesMaxLeadTime = "scheduled_messages_max_lead_time_seconds"
         case scheduledMessagesMinLeadTime = "scheduled_messages_min_lead_time_seconds"
         case markTypes = "mark_types"
+        case messageEditWindow = "message_edit_window"
+        case messageDeleteWindow = "message_delete_window"
     }
 
     /// If users are allowed to add reactions to messages. Enabled by default.
@@ -105,6 +107,14 @@ public final class ChannelConfig: Codable, Sendable {
     ///
     /// Empty when message marks are off for the channel type.
     public let markTypes: [MessageMarkType]
+    /// How long, in seconds after sending, the author can edit a message. 0 means no limit.
+    ///
+    /// Users who can update any message are not limited. See ``ChatChannel/isEditWindowExpired(for:)``.
+    public let messageEditWindow: TimeInterval
+    /// How long, in seconds after sending, the author can delete a message. 0 means no limit.
+    ///
+    /// Users who can delete any message are not limited. See ``ChatChannel/isDeleteWindowExpired(for:)``.
+    public let messageDeleteWindow: TimeInterval
 
     public required init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -139,6 +149,8 @@ public final class ChannelConfig: Codable, Sendable {
         scheduledMessagesMaxLeadTime = try container.decodeIfPresent(TimeInterval.self, forKey: .scheduledMessagesMaxLeadTime)
         scheduledMessagesMinLeadTime = try container.decodeIfPresent(TimeInterval.self, forKey: .scheduledMessagesMinLeadTime)
         markTypes = try container.decodeIfPresent([MessageMarkType].self, forKey: .markTypes) ?? []
+        messageEditWindow = try container.decodeIfPresent(TimeInterval.self, forKey: .messageEditWindow) ?? 0
+        messageDeleteWindow = try container.decodeIfPresent(TimeInterval.self, forKey: .messageDeleteWindow) ?? 0
     }
 
     internal required init(
@@ -163,6 +175,8 @@ public final class ChannelConfig: Codable, Sendable {
         scheduledMessagesMaxLeadTime: TimeInterval? = nil,
         scheduledMessagesMinLeadTime: TimeInterval? = nil,
         markTypes: [MessageMarkType] = [],
+        messageEditWindow: TimeInterval = 0,
+        messageDeleteWindow: TimeInterval = 0,
         messageRetention: String = "",
         maxMessageLength: Int = 0,
         commands: [Command] = [],
@@ -195,5 +209,7 @@ public final class ChannelConfig: Codable, Sendable {
         self.scheduledMessagesMaxLeadTime = scheduledMessagesMaxLeadTime
         self.scheduledMessagesMinLeadTime = scheduledMessagesMinLeadTime
         self.markTypes = markTypes
+        self.messageEditWindow = messageEditWindow
+        self.messageDeleteWindow = messageDeleteWindow
     }
 }

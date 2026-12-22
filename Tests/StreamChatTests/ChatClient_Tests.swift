@@ -322,7 +322,8 @@ final class ChatClient_Tests: XCTestCase {
         let channelPayload = dummyPayload(
             with: cid,
             messages: [dummyMessagePayload(id: messageId, cid: cid)],
-            channelConfig: .init(deliveryEventsEnabled: true)
+            channelConfig: .init(deliveryEventsEnabled: true),
+            ownCapabilities: [ChannelCapability.markDelivered.rawValue]
         )
         let payload = GroupedQueryChannelsResponse(
             groups: [
