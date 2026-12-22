@@ -52,7 +52,8 @@ The repository blocks agent edits to generated and vendored paths (`Scripts/gene
 
 - Prerequisite: `jq` (`brew install jq`). `Scripts/bootstrap.sh` does not install it. Without it the hook blocks every edit and prints "jq is required".
 - Check the installation: `Scripts/agent-hooks/test-protect-generated.sh` exits 0.
-- Codex: trust the project, then approve the hook definition once in `/hooks`. A new or changed definition is skipped until approved, so an unapproved hook protects nothing. A linked worktree can inherit a hook from the main checkout, so check `/hooks` for duplicates.
+- Codex: trust the project, then approve the hook definition once in `/hooks`. A new or changed definition is skipped until approved, so an unapproved hook protects nothing. Then check that `/hooks` lists `protect-generated.sh`.
+- Codex in a linked worktree (`git worktree add`) loads `.codex/hooks.json` from the main checkout and ignores the worktree's own copy. When the main checkout is on a branch without that file, no hook runs and Codex prints no warning.
 - The hook covers the agents' edit tools only. Shell writes bypass it, and `Scripts/verify.sh fast` checks the resulting diff.
 
 Troubleshooting:
@@ -61,4 +62,4 @@ Troubleshooting:
 | --- | --- |
 | "jq is required" | Install jq. |
 | "cannot read …/generated-paths.tsv" or "malformed row" | Fix the inventory. `Scripts/verify.sh fast` names the row. |
-| An edit that should be blocked goes through | Codex: approve the hook in `/hooks`. Claude Code: check that `.claude/settings.json` is loaded. |
+| An edit that should be blocked goes through | Codex: approve the hook in `/hooks`. If it is not listed there, check that the main checkout has `.codex/hooks.json`. Claude Code: check that `.claude/settings.json` is loaded. |

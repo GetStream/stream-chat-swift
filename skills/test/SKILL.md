@@ -16,6 +16,7 @@ Tests live in the module's folder under `Tests/`, which mirrors the source tree.
 - `pitfall` Compare a `Date` that went through Core Data with `XCTAssertNearlySameDate`.
 - `convention` In a new or edited mock under `TestTools/StreamChatTestTools/Mocks`, mark stored properties `@Atomic`: call counts, captured arguments, captured completions.
 - `convention` New snapshot tests use `AssertSnapshot(view)` with its default variants.
+- `pitfall` `updateContentIfNeeded()` does nothing while a view has no superview, and a view does not retain its superview. In a test that sets `content` directly, add the view to a container and keep the container in a property.
 
 ## Mocks and spies
 
@@ -45,6 +46,7 @@ Module folders under `Sources/` and `Tests/`, and `TestTools/StreamChatTestTools
   2. `XcodeListRunDestinations` and `XcodeSwitchRunDestination` to the simulator in `IOS_SIMULATOR_DEVICE`.
   3. For each printed plan: `XcodeSwitchScheme` to the plan's name, `XcodeSwitchTestPlan`, `RunAllTests`. Confirm the executed test count is above zero.
   4. `git status`. If opening the project rewrote `project.pbxproj`, tell the user.
+- `pitfall` A test call that times out in the client keeps running in Xcode, and a second call fails with "There is already a test running". Do not start the plan again. Wait for the run to end, then read the newest `Test-<scheme>-*.xcresult` in `$(getconf DARWIN_USER_TEMP_DIR)ActionArtifacts/default/RunAllTests/` (or `RunSomeTests/`) with `xcrun xcresulttool get test-results summary --path <bundle>`. Check that its start time matches your call.
 - Without the Xcode MCP tools: `Scripts/verify.sh full`. It runs the same plans with xcodebuild, fails a plan that ran no tests and lists the failing tests.
 
 ## Public interface check
