@@ -15,12 +15,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Send delivery receipts only in channels where the user has the `mark-delivered` capability [#4498](https://github.com/GetStream/stream-chat-swift/pull/4498)
 
 ## StreamChatCommonUI
-### ✅ Added
-- Add the `message.actions.edit.window-expired` and `message.actions.delete.window-expired` localization keys [#4495](https://github.com/GetStream/stream-chat-swift/pull/4495)
+### 🎭 New Localizations
+- Add `message.actions.edit.window-expired` and `message.actions.delete.window-expired` keys [#4495](https://github.com/GetStream/stream-chat-swift/pull/4495)
+- Add `gallery.playback.error` key [#4501](https://github.com/GetStream/stream-chat-swift/pull/4501)
 
 ## StreamChatUI
 ### ✅ Added
 - Show an alert when editing or deleting a message after the channel's edit or delete window [#4495](https://github.com/GetStream/stream-chat-swift/pull/4495)
+### 🐞 Fixed
+- Fix the gallery loading endlessly when a video cannot be played, and show an error instead [#4501](https://github.com/GetStream/stream-chat-swift/pull/4501)
 ### 🔄 Changed
 - Show the Mark Unread action only with the `mark-read` capability [#4492](https://github.com/GetStream/stream-chat-swift/pull/4492)
 
