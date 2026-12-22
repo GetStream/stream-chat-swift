@@ -16,6 +16,8 @@ class ChannelReadDTO: NSManagedObject {
     @NSManaged var lastDeliveredAt: DBDate?
     @NSManaged var lastDeliveredMessageId: MessageId?
 
+    var softUnreadClearedInCurrentTransaction = false
+
     // MARK: - Relationships
 
     @NSManaged var channel: ChannelDTO
@@ -36,6 +38,16 @@ class ChannelReadDTO: NSManagedObject {
             // this will not change object, but mark it as dirty, triggering updates
             channel.cid = channel.cid
         }
+    }
+
+    override func didSave() {
+        super.didSave()
+        softUnreadClearedInCurrentTransaction = false
+    }
+
+    override func didTurnIntoFault() {
+        super.didTurnIntoFault()
+        softUnreadClearedInCurrentTransaction = false
     }
 
     static func fetchRequest(userId: String) -> NSFetchRequest<ChannelReadDTO> {

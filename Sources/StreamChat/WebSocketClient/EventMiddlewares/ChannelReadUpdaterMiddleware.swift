@@ -239,8 +239,10 @@ struct ChannelReadUpdaterMiddleware: EventMiddleware {
             return log.error("Channel read is missing", subsystems: .webSocket)
         }
 
+        channelRead.softUnreadClearedInCurrentTransaction = false
+
         if message.user.id == currentUser.user.id {
-            channelRead.softUnread = false
+            clearSoftUnread(on: channelRead)
         }
 
         if let skipReason = unreadCountUpdateSkippingReason(
@@ -260,6 +262,12 @@ struct ChannelReadUpdaterMiddleware: EventMiddleware {
         )
 
         channelRead.unreadMessageCount += 1
+        clearSoftUnread(on: channelRead)
+    }
+
+    private func clearSoftUnread(on channelRead: ChannelReadDTO) {
+        guard channelRead.softUnread else { return }
+        channelRead.softUnreadClearedInCurrentTransaction = true
         channelRead.softUnread = false
     }
 

@@ -57,7 +57,13 @@ final class GroupedChannelListLinker: Sendable, ChannelListLinking {
             EventObserver(
                 notificationCenter: nc,
                 transform: { $0 as? MessageNewEvent },
-                callback: { [weak self] event in self?.updateLinking(for: event.channel.cid, isNewMessage: true) }
+                callback: { [weak self] event in
+                    self?.updateLinking(
+                        for: event.channel.cid,
+                        isNewMessage: true,
+                        wasChannelSoftUnread: event.wasChannelSoftUnread
+                    )
+                }
             ),
             EventObserver(
                 notificationCenter: nc,
@@ -67,9 +73,18 @@ final class GroupedChannelListLinker: Sendable, ChannelListLinking {
                 callback: { [weak self] event in
                     guard let self else { return }
                     if event.channel.membership != nil {
-                        self.updateLinking(for: event.cid, isNewMessage: true)
+                        self.updateLinking(
+                            for: event.cid,
+                            isNewMessage: true,
+                            wasChannelSoftUnread: event.wasChannelSoftUnread
+                        )
                     } else if self.isInGroup(event.channel.extraData[GroupedChannelKey.group]?.stringValue) {
-                        self.watchAndLinkIfNeeded(event.cid, queryTimestamp: event.queryTimestamp, isNewMessage: true)
+                        self.watchAndLinkIfNeeded(
+                            event.cid,
+                            queryTimestamp: event.queryTimestamp,
+                            isNewMessage: true,
+                            wasChannelSoftUnread: event.wasChannelSoftUnread
+                        )
                     }
                 }
             ),
@@ -126,7 +141,12 @@ final class GroupedChannelListLinker: Sendable, ChannelListLinking {
         }
     }
 
-    private func watchAndLinkIfNeeded(_ cid: ChannelId, queryTimestamp: Date, isNewMessage: Bool = false) {
+    private func watchAndLinkIfNeeded(
+        _ cid: ChannelId,
+        queryTimestamp: Date,
+        isNewMessage: Bool = false,
+        wasChannelSoftUnread: Bool = false
+    ) {
         // Watching fetches and saves the channel, then it can be linked to the query.
         databaseContainer.read({ [query] session in
             guard let queryDTO = session.channelListQuery(query) else { return false }
@@ -137,7 +157,12 @@ final class GroupedChannelListLinker: Sendable, ChannelListLinking {
                     if let error {
                         log.warning("Failed to start watching channel before linking: \(cid), error: \(error.localizedDescription)")
                     } else {
-                        self?.updateLinking(for: cid, isNewMessage: isNewMessage, startsWatching: false)
+                        self?.updateLinking(
+                            for: cid,
+                            isNewMessage: isNewMessage,
+                            wasChannelSoftUnread: wasChannelSoftUnread,
+                            startsWatching: false
+                        )
                     }
                 }
             }
@@ -158,7 +183,13 @@ final class GroupedChannelListLinker: Sendable, ChannelListLinking {
     /// whether it should belong to the query and whether it is already part of the list.
     /// After a fresh link, starts watching the channel when the query was issued with
     /// ``QueryOptions/watch`` and the channel isn't already linked to another query.
-    private func updateLinking(for cid: ChannelId, isNewMessage: Bool = false, skipsBelowLoadedChannels: Bool = false, startsWatching: Bool = true) {
+    private func updateLinking(
+        for cid: ChannelId,
+        isNewMessage: Bool = false,
+        wasChannelSoftUnread: Bool = false,
+        skipsBelowLoadedChannels: Bool = false,
+        startsWatching: Bool = true
+    ) {
         databaseContainer.write(converting: { [query] session -> Bool in
             guard let groupKey = query.groupKey, let (channelDTO, queryDTO) = session.getChannelWithQuery(cid: cid, query: query) else { return false }
             let shouldBelong = try session.canLinkChannel(channelDTO, toGroup: groupKey)
@@ -167,9 +198,11 @@ final class GroupedChannelListLinker: Sendable, ChannelListLinking {
                 // Channel isn't linked to any query yet, so it isn't already being watched.
                 let shouldStartWatching = startsWatching && queryDTO.watch && channelDTO.queries.isEmpty
                 queryDTO.channels.insert(channelDTO)
-                // A channel that was already unread before this message was counted as not loaded.
+                // A channel that was already unread (by message count or soft unread) before this message was counted as not loaded.
                 if isNewMessage, queryDTO.groupFilterJSONData != nil, let currentUserId = session.currentUser?.user.id,
-                   ChannelListQueryDTO.unreadMessageCount(of: channelDTO, currentUserId: currentUserId) > 1 {
+                   wasChannelSoftUnread
+                   || ChannelListQueryDTO.isSoftUnread(of: channelDTO, currentUserId: currentUserId)
+                   || ChannelListQueryDTO.unreadMessageCount(of: channelDTO, currentUserId: currentUserId) > 1 {
                     queryDTO.groupNotLoadedUnreadCount = max(0, queryDTO.groupNotLoadedUnreadCount - 1)
                 }
                 session.updateFilteredGroupUnreadChannelCounts(for: [queryDTO])

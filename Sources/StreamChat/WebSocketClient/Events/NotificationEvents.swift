@@ -25,6 +25,7 @@ public final class NotificationMessageNewEvent: ChannelSpecificEvent, HasUnreadC
     public let unreadChannelCountsByGroup: [String: Int]?
 
     let queryTimestamp: Date
+    let wasChannelSoftUnread: Bool
 
     init(
         channel: ChatChannel,
@@ -32,7 +33,8 @@ public final class NotificationMessageNewEvent: ChannelSpecificEvent, HasUnreadC
         queryTimestamp: Date,
         createdAt: Date,
         unreadCount: UnreadCount?,
-        unreadChannelCountsByGroup: [String: Int]? = nil
+        unreadChannelCountsByGroup: [String: Int]? = nil,
+        wasChannelSoftUnread: Bool = false
     ) {
         self.channel = channel
         self.message = message
@@ -40,6 +42,7 @@ public final class NotificationMessageNewEvent: ChannelSpecificEvent, HasUnreadC
         self.createdAt = createdAt
         self.unreadCount = unreadCount
         self.unreadChannelCountsByGroup = unreadChannelCountsByGroup
+        self.wasChannelSoftUnread = wasChannelSoftUnread
     }
 }
 
@@ -51,13 +54,17 @@ extension NotificationNewMessageEventDTO: EventDTO {
             let currentUser = session.currentUser
         else { return nil }
 
+        let channelRead = session.loadChannelRead(cid: channel.cid, userId: currentUser.user.id)
+        let wasChannelSoftUnread = channelRead?.softUnreadClearedInCurrentTransaction ?? false
+
         return try? NotificationMessageNewEvent(
             channel: channelDTO.asModel(),
             message: messageDTO.asModel(),
             queryTimestamp: GroupedChannelKey.queryTimestamp(createdAt: channel.createdAt, lastMessageAt: channel.lastMessageAt, touchedAt: channel.touchedAt),
             createdAt: createdAt,
             unreadCount: UnreadCount(currentUserDTO: currentUser),
-            unreadChannelCountsByGroup: currentUser.unreadChannelCountsByGroup
+            unreadChannelCountsByGroup: currentUser.unreadChannelCountsByGroup,
+            wasChannelSoftUnread: wasChannelSoftUnread
         )
     }
 }

@@ -50,6 +50,11 @@ class ChannelListQueryDTO: NSManagedObject {
         return read.unreadMessageCount > 0 || read.softUnread
     }
 
+    static func isSoftUnread(of channel: ChannelDTO, currentUserId: UserId) -> Bool {
+        guard !channel.isHidden, !channel.isDisabled, channel.deletedAt == nil else { return false }
+        return channel.reads.first(where: { $0.user.id == currentUserId })?.softUnread ?? false
+    }
+
     static func unreadMessageCount(of channel: ChannelDTO, currentUserId: UserId) -> Int {
         // Reads `reads` because `ChannelDTO.currentUserUnreadMessagesCount` is only updated on save.
         guard !channel.isHidden, !channel.isDisabled, channel.deletedAt == nil else { return 0 }
