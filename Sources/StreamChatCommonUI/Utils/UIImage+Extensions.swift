@@ -38,6 +38,6 @@ public extension UIImage {
         }
 
         UIGraphicsEndImageContext()
-        return flipsForRightToLeftLayoutDirection ? imageColored.imageFlippedForRightToLeftLayoutDirection() : imageColored
+        return imageColored
     }
 }

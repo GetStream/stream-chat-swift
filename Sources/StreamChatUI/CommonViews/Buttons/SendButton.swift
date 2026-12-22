@@ -21,7 +21,7 @@ open class SendButton: _Button, AppearanceProvider {
         setImage(normalStateImage, for: .normal)
 
         let buttonColor: UIColor = appearance.colorPalette.inputSendIconDisabled
-        let disabledStateImage = appearance.images.sendArrow.tinted(with: buttonColor)
+        let disabledStateImage = appearance.images.sendArrow.withTintColor(buttonColor, renderingMode: .alwaysOriginal)
         setImage(disabledStateImage, for: .disabled)
     }
 
