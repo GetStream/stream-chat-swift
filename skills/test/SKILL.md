@@ -46,7 +46,7 @@ Module folders under `Sources/` and `Tests/`, and `TestTools/StreamChatTestTools
   2. `XcodeListRunDestinations` and `XcodeSwitchRunDestination` to the simulator in `IOS_SIMULATOR_DEVICE`.
   3. For each printed plan: `XcodeSwitchScheme` to the plan's name, `XcodeSwitchTestPlan`, `RunAllTests`. Confirm the executed test count is above zero.
   4. `git status`. If opening the project rewrote `project.pbxproj`, tell the user.
-- `pitfall` A test call that times out in the client keeps running in Xcode, and a second call fails with "There is already a test running". Do not start the plan again. Wait for the run to end, then read the newest `Test-<scheme>-*.xcresult` in `$(getconf DARWIN_USER_TEMP_DIR)ActionArtifacts/default/RunAllTests/` (or `RunSomeTests/`) with `xcrun xcresulttool get test-results summary --path <bundle>`. Check that its start time matches your call.
+- `pitfall` The StreamChatUI plan takes longer than 300 seconds, which is Codex's default limit for a tool call. At the limit the run is cancelled, the remaining tests never run, and the summary still shows over a thousand passes. A test that failed with "Testing was canceled" means the plan did not complete: report it as incomplete, not as passed. In Codex, set `tool_timeout_sec = 1800` under `[mcp_servers.xcode]` in `~/.codex/config.toml`, or run `Scripts/verify.sh full`. Read a cancelled run with `xcrun xcresulttool get test-results summary --path <bundle>`, where the bundle is the newest `Test-<scheme>-*.xcresult` in the checkout's DerivedData folder under `Logs/Test/`.
 - Without the Xcode MCP tools: `Scripts/verify.sh full`. It runs the same plans with xcodebuild, fails a plan that ran no tests and lists the failing tests.
 
 ## Public interface check
