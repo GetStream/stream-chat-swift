@@ -9,6 +9,18 @@ Applies to `Sources/StreamChatUI/` and `Sources/StreamChatCommonUI/`. The second
 - `convention` Theming and customization go through `Appearance` and `Components`. Do not hard-code colors, fonts or view classes.
 - `convention` Every component has accessibility labels and traits, scales with Dynamic Type and works in light and dark mode.
 
+## Right-to-left layout
+
+- `required` Pin with leading and trailing anchors. Use left and right only for a layout that must not mirror.
+- `convention` A directional image, such as an arrow or a chevron, is declared in `Appearance+Images.swift` with `imageFlippedForRightToLeftLayoutDirection()`.
+- `pitfall` Rotating a flipped image by a fixed angle points it the wrong way. Choose the angle from `effectiveUserInterfaceLayoutDirection` and the image's `flipsForRightToLeftLayoutDirection`.
+- `pitfall` In an app that runs right to left, redrawing a flipped image with `draw(in:)`, as `tinted(with:)` does, already paints the mirrored pixels. Flipping the result again points it the wrong way.
+- `pitfall` Custom drawing in `draw(_:)` does not mirror by itself. Mirror the context, as `AudioVisualizationView` does.
+
+## Dynamic Type
+
+- `pitfall` Fonts from `preferredFont(forTextStyle:)` are already scaled. Passing one through `UIFontMetrics` scales it twice. Use `UIFontMetrics` only for fonts with a fixed size.
+
 ## Animated images
 
 `StreamAnimatedImageView` (`Sources/StreamChatCommonUI/AnimatedImage/`) plays GIFs with its own engine.

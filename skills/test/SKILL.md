@@ -16,6 +16,8 @@ Tests live in the module's folder under `Tests/`, which mirrors the source tree.
 - `pitfall` Compare a `Date` that went through Core Data with `XCTAssertNearlySameDate`.
 - `convention` In a new or edited mock under `TestTools/StreamChatTestTools/Mocks`, mark stored properties `@Atomic`: call counts, captured arguments, captured completions.
 - `convention` New snapshot tests use `AssertSnapshot(view)` with its default variants.
+- `pitfall` The right-to-left snapshot variant sets the direction through traits only, so it does not prove that a `UIButton` image flips. Check image direction in DemoApp, launched with `-AppleTextDirection YES -NSForceRightToLeftWritingDirection YES`.
+- `pitfall` `UIFontMetrics` without a trait collection reads the app's text size, not the snapshot's. The large text variant therefore misses fonts that are scaled twice. Check font scaling in a simulator with a larger text size.
 - `pitfall` `updateContentIfNeeded()` does nothing while a view has no superview, and a view does not retain its superview. In a test that sets `content` directly, add the view to a container and keep the container in a property.
 
 ## Mocks and spies
@@ -77,7 +79,7 @@ The report compares members by position. One member added in the middle of a typ
 
 - Use the Xcode MCP tools when they are available (`BuildProject`, `RunSomeTests`, `RunAllTests`). Otherwise use the commands below.
 - `required` A run that executed 0 tests is not a pass. Report the executed test count.
-- `required` Snapshot tests run and record on the simulator in `IOS_SIMULATOR_DEVICE` (`.github/workflows/smoke-checks.yml`), currently iPhone 17 Pro with iOS 26.5. Other devices and OS versions render differently.
+- `required` Snapshot tests run and record on the simulator in `IOS_SIMULATOR_DEVICE` (`.github/workflows/smoke-checks.yml`), currently iPhone 17 Pro with iOS 26.5. Other devices and OS versions render differently. The Xcode MCP device interaction tools reject that simulator, so use an iOS 27 one to operate the demo app.
 - The schemes `StreamChat`, `StreamChatTests`, `StreamChatUI` and `StreamChatCommonUI` run their unit tests through a test plan of the same module. CI uses scheme `StreamChat` with test plan `StreamChat`, and the same pairing for the two UI modules.
 - E2E tests (`StreamChatUITestsAppUITests`) run in CI only. Do not run them locally.
 
