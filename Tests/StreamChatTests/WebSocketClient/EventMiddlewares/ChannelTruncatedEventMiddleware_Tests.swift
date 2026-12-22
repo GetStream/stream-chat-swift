@@ -111,4 +111,56 @@ final class ChannelTruncatedEventMiddleware_Tests: XCTestCase {
         }
         XCTAssertFalse(softUnread)
     }
+
+    func test_middleware_whenUnlinkedSoftUnreadChannelTruncated_updatesFilteredGroupUnreadCount() throws {
+        let cid: ChannelId = .unique
+        let currentUser = UserPayload.dummy(userId: .unique)
+        let adminUser = UserPayload.dummy(userId: .unique)
+
+        let filterJSONData = try JSONEncoder.stream.encode(
+            Filter<GroupedChannelsFilterScope>.greaterOrEqual(.queryTimestamp, than: .daysAgo(14))
+        )
+
+        try database.writeSynchronously { session in
+            try session.saveCurrentUser(payload: .dummy(userPayload: currentUser))
+            let queryDTO = session.saveQuery(query: ChannelListQuery(groupKey: "current"))
+            queryDTO.groupFilterJSONData = filterJSONData
+            queryDTO.groupNotLoadedUnreadCount = 1
+
+            let read = ChannelReadPayload(
+                user: currentUser,
+                lastReadAt: Date(),
+                unreadMessagesCount: 0,
+                softUnread: true
+            )
+            let channelPayload = ChannelPayload.dummy(
+                channel: .dummy(
+                    cid: cid,
+                    extraData: [GroupedChannelKey.group: .string("current")],
+                    lastMessageAt: Date(),
+                    createdAt: Date()
+                ),
+                membership: .dummy(user: currentUser),
+                channelReads: [read]
+            )
+            try session.saveChannel(payload: channelPayload)
+            session.updateFilteredGroupUnreadChannelCounts(for: [queryDTO])
+        }
+
+        let initialCounts = try database.readSynchronously { $0.currentUser?.unreadChannelCountsByGroup }
+        XCTAssertEqual(["current": 1], initialCounts)
+
+        let event = ChannelTruncatedEventDTO(
+            channel: .dummy(cid: cid, truncatedAt: Date()),
+            createdAt: .unique,
+            user: adminUser
+        )
+
+        try database.writeSynchronously { session in
+            _ = self.middleware.handle(event: event, session: session)
+        }
+
+        let updatedCounts = try database.readSynchronously { $0.currentUser?.unreadChannelCountsByGroup }
+        XCTAssertEqual(["current": 0], updatedCounts)
+    }
 }
