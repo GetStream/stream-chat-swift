@@ -195,6 +195,8 @@
 "gallery.playback.pause" = "Pause";
 /// VoiceOver label for the video timeline slider in the gallery.
 "gallery.playback.timeline" = "Playback";
+/// Shown when the gallery cannot play a video.
+"gallery.playback.error" = "Unable to play this video.";
 
 /// Text shown when the user was last seen seconds ago.
 "dates.time-ago-seconds-plural" = "last seen %d seconds ago";
