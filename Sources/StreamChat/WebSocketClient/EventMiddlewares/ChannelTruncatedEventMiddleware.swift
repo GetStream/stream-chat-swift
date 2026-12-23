@@ -21,7 +21,8 @@ struct ChannelTruncatedEventMiddleware: EventMiddleware {
 
             channelDTO.truncatedAt = truncatedEvent.channel.truncatedAt?.bridgeDate
 
-            // Until BE returns valid values for user's read after truncation, we are clearing them.
+            // Until BE returns valid values for user's read after truncation, we clear lastReadMessageId,
+            // lastReadAt, and unreadMessageCount while leaving softUnread unchanged.
             if let userId = truncatedEvent.user?.id, let read = session.loadChannelRead(cid: cid, userId: userId) {
                 read.lastReadMessageId = nil
                 read.lastReadAt = truncatedEvent.channel.truncatedAt?.bridgeDate ?? DBDate()

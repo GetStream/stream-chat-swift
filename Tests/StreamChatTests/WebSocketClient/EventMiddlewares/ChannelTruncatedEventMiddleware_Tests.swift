@@ -85,11 +85,13 @@ final class ChannelTruncatedEventMiddleware_Tests: XCTestCase {
         let currentUser = UserPayload.dummy(userId: .unique)
         let adminUser = UserPayload.dummy(userId: .unique)
 
+        let initialLastReadAt = Date(timeIntervalSince1970: 100)
+
         try database.writeSynchronously { session in
             try session.saveCurrentUser(payload: .dummy(userPayload: currentUser))
             let read = ChannelReadPayload(
                 user: currentUser,
-                lastReadAt: Date(timeIntervalSince1970: 100),
+                lastReadAt: initialLastReadAt,
                 unreadMessagesCount: 0,
                 softUnread: true
             )
@@ -97,8 +99,9 @@ final class ChannelTruncatedEventMiddleware_Tests: XCTestCase {
         }
 
         for actor in [adminUser, currentUser] {
+            let truncatedAt = Date()
             let event = ChannelTruncatedEventDTO(
-                channel: .dummy(cid: cid, truncatedAt: Date()),
+                channel: .dummy(cid: cid, truncatedAt: truncatedAt),
                 createdAt: .unique,
                 user: actor
             )
@@ -107,10 +110,18 @@ final class ChannelTruncatedEventMiddleware_Tests: XCTestCase {
                 _ = self.middleware.handle(event: event, session: session)
             }
 
-            let softUnread = try database.readSynchronously { session -> Bool in
-                try XCTUnwrap(session.loadChannelRead(cid: cid, userId: currentUser.id)).softUnread
+            let state = try database.readSynchronously { session -> (Date?, Date, Bool) in
+                let channel = try XCTUnwrap(session.channel(cid: cid))
+                let read = try XCTUnwrap(session.loadChannelRead(cid: cid, userId: currentUser.id))
+                return (channel.truncatedAt as Date?, read.lastReadAt as Date, read.softUnread)
             }
-            XCTAssertTrue(softUnread)
+            XCTAssertNearlySameDate(state.0, truncatedAt)
+            if actor.id == currentUser.id {
+                XCTAssertNearlySameDate(state.1, truncatedAt)
+            } else {
+                XCTAssertNearlySameDate(state.1, initialLastReadAt)
+            }
+            XCTAssertTrue(state.2)
         }
     }
 }
