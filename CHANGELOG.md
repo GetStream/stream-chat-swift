@@ -11,18 +11,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Add `includeLargeChannels` to `CurrentChatUserController.loadAllUnreads` and expose `UnreadChannel.hasUnread` [#4503](https://github.com/GetStream/stream-chat-swift/pull/4503)
 ### 🐞 Fixed
 - Fix duplicate mark read requests for channels that are already read [#4490](https://github.com/GetStream/stream-chat-swift/pull/4490)
+- Send delivery receipts for channels loaded with `ChannelList` and `ChatClient.queryGroupedChannels` [#4500](https://github.com/GetStream/stream-chat-swift/pull/4500)
 ### 🔄 Changed
 - Editing or deleting a message after the channel's edit or delete window fails with `ClientError.MessageEditWindowExpired` or `ClientError.MessageDeleteWindowExpired` [#4495](https://github.com/GetStream/stream-chat-swift/pull/4495)
 - Send delivery receipts only in channels where the user has the `mark-delivered` capability [#4498](https://github.com/GetStream/stream-chat-swift/pull/4498)
 - `ChatChannel.isUnread` is also `true` for soft unread channels, use `hasUnreadCount` to show a count [#4503](https://github.com/GetStream/stream-chat-swift/pull/4503)
 
 ## StreamChatCommonUI
-### ✅ Added
-- Add the `message.actions.edit.window-expired` and `message.actions.delete.window-expired` localization keys [#4495](https://github.com/GetStream/stream-chat-swift/pull/4495)
+### 🎭 New Localizations
+- Add `message.actions.edit.window-expired` and `message.actions.delete.window-expired` keys [#4495](https://github.com/GetStream/stream-chat-swift/pull/4495)
+- Add `gallery.playback.error` key [#4501](https://github.com/GetStream/stream-chat-swift/pull/4501)
 
 ## StreamChatUI
 ### ✅ Added
 - Show an alert when editing or deleting a message after the channel's edit or delete window [#4495](https://github.com/GetStream/stream-chat-swift/pull/4495)
+### 🐞 Fixed
+- Fix the gallery loading endlessly when a video cannot be played, and show an error instead [#4501](https://github.com/GetStream/stream-chat-swift/pull/4501)
+- Fix the send button, composer arrow, online indicator and quoted message corner in right-to-left layouts [#4502](https://github.com/GetStream/stream-chat-swift/pull/4502)
 ### 🔄 Changed
 - Show the Mark Unread action only with the `mark-read` capability [#4492](https://github.com/GetStream/stream-chat-swift/pull/4492)
 

@@ -63,7 +63,7 @@ public extension Appearance {
         public var commands: UIImage = loadImageSafely(with: "bolt")
         public var smallBolt: UIImage = loadImageSafely(with: "bolt_small")
         public var openAttachments: UIImage = loadImageSafely(with: "clip")
-        public var shrinkInputArrow: UIImage = loadImageSafely(with: "arrow_shrink_input")
+        public var shrinkInputArrow: UIImage = loadImageSafely(with: "arrow_shrink_input").imageFlippedForRightToLeftLayoutDirection()
         public var sendArrow: UIImage = loadImageSafely(with: "arrow_send").imageFlippedForRightToLeftLayoutDirection()
         public var whiteCheckmark: UIImage = loadImageSafely(with: "checkmark_white")
         public var confirmCheckmark: UIImage = loadImageSafely(with: "checkmark_confirm")
