@@ -211,7 +211,7 @@ public final class ChatChannel: @unchecked Sendable {
     // MARK: - Internal
 
     var hasUnread: Bool {
-        unreadCount.messages > 0 || softUnread
+        isUnread
     }
 
     init(

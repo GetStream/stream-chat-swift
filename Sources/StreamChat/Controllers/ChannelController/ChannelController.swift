@@ -1460,32 +1460,7 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
     /// The channel's `unreadCount` stays at `0` and its `softUnread` flag becomes `true`.
     /// - Parameter completion: The completion will be called on a **callbackQueue** when the network request is finished.
     public func markUnread(completion: (@MainActor (Result<ChatChannel, Error>) -> Void)? = nil) {
-        guard let channel = channel else {
-            let error = ClientError.ChannelNotCreatedYet()
-            log.error(error.localizedDescription)
-            callback {
-                completion?(.failure(error))
-            }
-            return
-        }
-
-        guard channel.canMarkRead else {
-            let error = ClientError.ChannelFeatureDisabled("Channel feature: mark read is disabled for this channel.")
-            log.error(error.localizedDescription)
-            callback {
-                completion?(.failure(error))
-            }
-            return
-        }
-
-        readStateHandler.markUnread(
-            from: .init(),
-            in: channel
-        ) { result in
-            self.callback {
-                completion?(result)
-            }
-        }
+        markUnread(with: .init(), completion: completion)
     }
 
     /// Marks a subset of the messages of the channel as unread. All the following messages, including the one that is
@@ -1494,35 +1469,9 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
     ///   - messageId: The id of the first message id that will be marked as unread.
     ///   - completion: The completion will be called on a **callbackQueue** when the network request is finished.
     public func markUnread(from messageId: MessageId, completion: (@MainActor (Result<ChatChannel, Error>) -> Void)? = nil) {
-        /// Perform action only if channel is already created on backend side and have a valid `cid`.
-        guard let channel = channel else {
-            let error = ClientError.ChannelNotCreatedYet()
-            log.error(error.localizedDescription)
-            callback {
-                completion?(.failure(error))
-            }
-            return
-        }
-
-        guard channel.canMarkRead else {
-            let error = ClientError.ChannelFeatureDisabled("Channel feature: mark read is disabled for this channel.")
-            log.error(error.localizedDescription)
-            callback {
-                completion?(.failure(error))
-            }
-            return
-        }
-
-        readStateHandler.markUnread(
-            from: .init(messageId: messageId),
-            in: channel
-        ) { result in
-            self.callback {
-                completion?(result)
-            }
-        }
+        markUnread(with: .init(messageId: messageId), completion: completion)
     }
-    
+
     /// Marks all messages of the channel as unread that were created after the specified timestamp.
     ///
     /// This method finds the first message with a creation timestamp greater than to the provided timestamp,
@@ -1533,7 +1482,13 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
     ///   - timestamp: The timestamp used to find the first message to mark as unread. All messages created after this timestamp will be marked as unread.
     ///   - completion: The completion handler to be called after marking messages as unread. Called with a `Result` containing the updated `ChatChannel` on success, or an `Error` on failure.
     public func markUnread(from timestamp: Date, completion: (@MainActor (Result<ChatChannel, Error>) -> Void)? = nil) {
-        /// Perform action only if channel is already created on backend side and have a valid `cid`.
+        markUnread(with: .init(messageTimestamp: timestamp), completion: completion)
+    }
+
+    private func markUnread(
+        with request: MarkUnreadRequest,
+        completion: (@MainActor (Result<ChatChannel, Error>) -> Void)?
+    ) {
         guard let channel = channel else {
             let error = ClientError.ChannelNotCreatedYet()
             log.error(error.localizedDescription)
@@ -1553,7 +1508,7 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
         }
 
         readStateHandler.markUnread(
-            from: .init(messageTimestamp: timestamp),
+            from: request,
             in: channel
         ) { result in
             self.callback {

@@ -261,6 +261,7 @@ extension NSManagedObjectContext: CurrentUserDatabaseSession {
     func updateFilteredGroupUnreadChannelCountsForUnreadTransition(of channel: ChannelDTO, wasUnread: Bool) {
         guard let currentUserId = currentUser?.user.id else { return }
         let isNowUnread = ChannelListQueryDTO.hasUnread(of: channel, currentUserId: currentUserId)
+        guard wasUnread != isNowUnread else { return }
         let filteredQueries = loadFilteredGroupChannelListQueries()
         guard !filteredQueries.isEmpty else { return }
 
@@ -268,8 +269,7 @@ extension NSManagedObjectContext: CurrentUserDatabaseSession {
         for query in filteredQueries {
             if query.channels.contains(channel) {
                 queriesToUpdate.append(query)
-            } else if wasUnread != isNowUnread,
-                      (try? canLinkChannel(channel, toGroup: query.filterHash)) == true {
+            } else if (try? canLinkChannel(channel, toGroup: query.filterHash)) == true {
                 let delta: Int64 = isNowUnread ? 1 : -1
                 query.groupNotLoadedUnreadCount = max(0, query.groupNotLoadedUnreadCount + delta)
                 queriesToUpdate.append(query)

@@ -252,6 +252,15 @@ extension NSManagedObjectContext {
         delete(read)
     }
 
+    func clearSoftUnread(for cid: ChannelId, userId: UserId) {
+        guard let read = loadChannelRead(cid: cid, userId: userId), read.softUnread else { return }
+        let wasUnread = ChannelListQueryDTO.hasUnread(of: read.channel, currentUserId: userId)
+        read.softUnread = false
+        if userId == currentUser?.user.id {
+            updateFilteredGroupUnreadChannelCountsForUnreadTransition(of: read.channel, wasUnread: wasUnread)
+        }
+    }
+
     func loadOrCreateChannelRead(cid: ChannelId, userId: String) -> ChannelReadDTO? {
         ChannelReadDTO.loadOrCreate(cid: cid, userId: userId, context: self, cache: nil)
     }

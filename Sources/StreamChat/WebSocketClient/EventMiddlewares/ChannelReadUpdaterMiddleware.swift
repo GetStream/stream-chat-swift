@@ -103,14 +103,8 @@ struct ChannelReadUpdaterMiddleware: EventMiddleware {
             )
 
         case let event as NotificationSoftUnreadClearedEventDTO:
-            guard let userId = event.user?.id ?? session.currentUser?.user.id,
-                  let read = session.loadChannelRead(cid: event.cid, userId: userId)
-            else { break }
-            let wasUnread = ChannelListQueryDTO.hasUnread(of: read.channel, currentUserId: userId)
-            read.softUnread = false
-            if userId == session.currentUser?.user.id {
-                session.updateFilteredGroupUnreadChannelCountsForUnreadTransition(of: read.channel, wasUnread: wasUnread)
-            }
+            guard let userId = event.user?.id ?? session.currentUser?.user.id else { break }
+            session.clearSoftUnread(for: event.cid, userId: userId)
 
         case let event as ReactionNewEventDTO:
             clearSoftUnreadIfCurrentUser(userId: event.user?.id, cid: event.cid, session: session)
@@ -136,13 +130,8 @@ struct ChannelReadUpdaterMiddleware: EventMiddleware {
         cid: ChannelId,
         session: DatabaseSession
     ) {
-        guard let currentUser = session.currentUser,
-              userId == currentUser.user.id,
-              let read = session.loadChannelRead(cid: cid, userId: currentUser.user.id)
-        else { return }
-        let wasUnread = ChannelListQueryDTO.hasUnread(of: read.channel, currentUserId: currentUser.user.id)
-        read.softUnread = false
-        session.updateFilteredGroupUnreadChannelCountsForUnreadTransition(of: read.channel, wasUnread: wasUnread)
+        guard let currentUserId = session.currentUser?.user.id, userId == currentUserId else { return }
+        session.clearSoftUnread(for: cid, userId: currentUserId)
     }
 
     /// Adjusts the current user's per-group unread-channel counts when a `ChannelUpdatedEvent`
@@ -248,9 +237,7 @@ struct ChannelReadUpdaterMiddleware: EventMiddleware {
         channelRead.softUnreadClearedInCurrentTransaction = false
 
         if message.user.id == currentUser.user.id {
-            let wasUnread = ChannelListQueryDTO.hasUnread(of: channelRead.channel, currentUserId: currentUser.user.id)
-            channelRead.softUnread = false
-            session.updateFilteredGroupUnreadChannelCountsForUnreadTransition(of: channelRead.channel, wasUnread: wasUnread)
+            session.clearSoftUnread(for: cid, userId: currentUser.user.id)
         }
 
         if let skipReason = unreadCountUpdateSkippingReason(
