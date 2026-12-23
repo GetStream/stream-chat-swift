@@ -1,0 +1,1 @@
+{"hooks":{"PreToolUse":[{"matcher":"^apply_patch$","hooks":[{"type":"command","command":"root=$(git rev-parse --show-toplevel) || exit 2; exec \"$root/Scripts/agent-hooks/protect-generated.sh\""}]}]}}
