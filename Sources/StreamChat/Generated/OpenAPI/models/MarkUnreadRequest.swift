@@ -5,11 +5,11 @@
 import Foundation
 
 final class MarkUnreadRequest: Sendable, Encodable, JSONEncodable {
-    /// ID of the message from where the channel is marked unread
+    /// ID of the message from where the channel is marked unread. Omit message_id, message_timestamp and thread_id to mark the whole channel soft unread: a dot without a counter
     let messageId: String?
-    /// Timestamp of the message from where the channel is marked unread
+    /// Timestamp of the message from where the channel is marked unread. Omit message_id, message_timestamp and thread_id to mark the whole channel soft unread
     let messageTimestamp: Date?
-    /// Mark a thread unread, specify one of the thread, message timestamp, or message id
+    /// Mark a thread unread. Specify at most one of thread_id, message_timestamp, or message_id; omit all three to mark the channel soft unread
     let threadId: String?
 
     init(messageId: String? = nil, messageTimestamp: Date? = nil, threadId: String? = nil) {

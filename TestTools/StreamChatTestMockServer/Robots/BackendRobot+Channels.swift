@@ -9,10 +9,15 @@ public extension BackendRobot {
     /// Generates channels, naming the first ones after `channelNames` in channel order.
     /// Channels without an entry keep their positional name ("1", "2", ...).
     /// The mock server receives the names comma-separated, so a name must not contain a comma.
+    /// `channelGroups` sets the groups of the first channels in the same order, for grouped channel queries.
+    /// `channelDaysAgo` sets their ages. Without it, channels with messages share the same last message date,
+    /// so their order in the list isn't fixed.
     @discardableResult
     func generateChannels(
         channelsCount: Int,
         channelNames: [String],
+        channelGroups: [String] = [],
+        channelDaysAgo: [Int] = [],
         messagesCount: Int = 0,
         file: StaticString = #filePath,
         line: UInt = #line
@@ -25,6 +30,8 @@ public extension BackendRobot {
         var components = URLComponents()
         components.queryItems = [
             URLQueryItem(name: "channel_names", value: channelNames.joined(separator: ",")),
+            URLQueryItem(name: "channel_groups", value: channelGroups.joined(separator: ",")),
+            URLQueryItem(name: "channel_days_ago", value: channelDaysAgo.map(String.init).joined(separator: ",")),
             URLQueryItem(name: "channels", value: "\(channelsCount)"),
             URLQueryItem(name: "messages", value: "\(messagesCount)")
         ]

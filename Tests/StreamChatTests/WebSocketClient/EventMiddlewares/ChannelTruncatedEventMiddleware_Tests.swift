@@ -79,4 +79,49 @@ final class ChannelTruncatedEventMiddleware_Tests: XCTestCase {
         XCTAssertNearlySameDate(truncatedAt, date)
         XCTAssert(forwardedEvent is ChannelTruncatedEventDTO)
     }
+
+    func test_middleware_keepsCurrentUserSoftUnread_onTruncation() throws {
+        let cid: ChannelId = .unique
+        let currentUser = UserPayload.dummy(userId: .unique)
+        let adminUser = UserPayload.dummy(userId: .unique)
+
+        let initialLastReadAt = Date(timeIntervalSince1970: 100)
+
+        try database.writeSynchronously { session in
+            try session.saveCurrentUser(payload: .dummy(userPayload: currentUser))
+            let read = ChannelReadPayload(
+                user: currentUser,
+                lastReadAt: initialLastReadAt,
+                unreadMessagesCount: 0,
+                softUnread: true
+            )
+            try session.saveChannel(payload: .dummy(channel: .dummy(cid: cid), channelReads: [read]))
+        }
+
+        for actor in [adminUser, currentUser] {
+            let truncatedAt = Date()
+            let event = ChannelTruncatedEventDTO(
+                channel: .dummy(cid: cid, truncatedAt: truncatedAt),
+                createdAt: .unique,
+                user: actor
+            )
+
+            try database.writeSynchronously { session in
+                _ = self.middleware.handle(event: event, session: session)
+            }
+
+            let state = try database.readSynchronously { session -> (Date?, Date, Bool) in
+                let channel = try XCTUnwrap(session.channel(cid: cid))
+                let read = try XCTUnwrap(session.loadChannelRead(cid: cid, userId: currentUser.id))
+                return (channel.truncatedAt as Date?, read.lastReadAt as Date, read.softUnread)
+            }
+            XCTAssertNearlySameDate(state.0, truncatedAt)
+            if actor.id == currentUser.id {
+                XCTAssertNearlySameDate(state.1, truncatedAt)
+            } else {
+                XCTAssertNearlySameDate(state.1, initialLastReadAt)
+            }
+            XCTAssertTrue(state.2)
+        }
+    }
 }

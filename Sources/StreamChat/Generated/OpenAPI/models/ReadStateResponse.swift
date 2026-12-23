@@ -9,6 +9,7 @@ final class ReadStateResponse: Sendable, Decodable {
     let lastDeliveredMessageId: String?
     let lastRead: Date
     let lastReadMessageId: String?
+    let softUnread: Bool?
     let unreadMessages: Int
     /// User response object
     let user: UserPayload
@@ -18,6 +19,7 @@ final class ReadStateResponse: Sendable, Decodable {
         lastDeliveredMessageId: String? = nil,
         lastRead: Date,
         lastReadMessageId: String? = nil,
+        softUnread: Bool? = nil,
         unreadMessages: Int,
         user: UserPayload
     ) {
@@ -25,6 +27,7 @@ final class ReadStateResponse: Sendable, Decodable {
         self.lastDeliveredMessageId = lastDeliveredMessageId
         self.lastRead = lastRead
         self.lastReadMessageId = lastReadMessageId
+        self.softUnread = softUnread
         self.unreadMessages = unreadMessages
         self.user = user
     }
@@ -41,6 +44,7 @@ final class ReadStateResponse: Sendable, Decodable {
             String.self,
             forKey: .lastReadMessageId
         )
+        self.softUnread = try container.decodeIfPresent(Bool.self, forKey: .softUnread)
         self.unreadMessages = try container.decode(Int.self, forKey: .unreadMessages)
         self.user = try container.decode(UserPayload.self, forKey: .user)
     }

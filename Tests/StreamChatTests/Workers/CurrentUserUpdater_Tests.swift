@@ -933,6 +933,7 @@ final class CurrentUserUpdater_Tests: XCTestCase {
         let endpoint = apiClient.request_endpoint
         XCTAssertEqual(endpoint?.path.value, "/api/v2/chat/unread")
         XCTAssertEqual(endpoint?.method, .get)
+        XCTAssertNil(endpoint?.queryItems)
 
         // Create test payload for the response
         let payload = CurrentUserUnreads(
@@ -979,6 +980,13 @@ final class CurrentUserUpdater_Tests: XCTestCase {
         XCTAssertEqual(receivedUnreads?.unreadThreads.count, payload.threads.count)
         XCTAssertEqual(receivedUnreads?.unreadChannelsByType.count, payload.channelType.count)
         XCTAssertEqual(receivedUnreads?.totalUnreadCountByTeam?["Benfica"], 3)
+    }
+
+    func test_loadAllUnreads_withIncludeLargeChannels_passesQueryParam() {
+        currentUserUpdater.loadAllUnreads(includeLargeChannels: true) { _ in }
+
+        let expectedEndpoint = AnyEndpoint(Endpoint<CurrentUserUnreads>.unreadCounts(includeLargeChannels: true))
+        XCTAssertEqual(apiClient.request_endpoint, expectedEndpoint)
     }
     
     func test_loadAllUnreads_propagatesNetworkError() {

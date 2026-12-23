@@ -453,6 +453,11 @@ protocol ChannelReadDatabaseSession {
     ///   - cid: The channel identifier which should be marked as unread.
     ///   - userId: The user identifier who's read should be removed.
     func markChannelAsUnread(cid: ChannelId, by userId: UserId)
+
+    func clearSoftUnread(for cid: ChannelId, userId: UserId)
+
+    /// Applies the changes to the read and, for the current user, updates the unread channel counts of filtered groups.
+    func updateChannelRead(_ read: ChannelReadDTO, changes: (ChannelReadDTO) -> Void)
 }
 
 protocol ChannelMuteDatabaseSession {

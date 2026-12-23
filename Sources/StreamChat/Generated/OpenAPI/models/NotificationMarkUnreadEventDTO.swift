@@ -19,6 +19,8 @@ final class NotificationMarkUnreadEventDTO: Sendable, Event, Decodable {
     let lastReadAt: Date?
     /// The ID of the last read message
     let lastReadMessageId: String?
+    /// True when the channel was marked unread without a message: an unread dot with no counter
+    let softUnread: Bool?
     /// The total number of unread messages
     let totalUnreadCount: Int?
     /// The type of event: "notification.mark_unread" in this case
@@ -39,6 +41,7 @@ final class NotificationMarkUnreadEventDTO: Sendable, Event, Decodable {
         groupedUnreadChannels: [String: Int]? = nil,
         lastReadAt: Date? = nil,
         lastReadMessageId: String? = nil,
+        softUnread: Bool? = nil,
         totalUnreadCount: Int? = nil,
         type: String = "notification.mark_unread",
         unreadChannels: Int? = nil,
@@ -53,6 +56,7 @@ final class NotificationMarkUnreadEventDTO: Sendable, Event, Decodable {
         self.groupedUnreadChannels = groupedUnreadChannels
         self.lastReadAt = lastReadAt
         self.lastReadMessageId = lastReadMessageId
+        self.softUnread = softUnread
         self.totalUnreadCount = totalUnreadCount
         self.type = type
         self.unreadChannels = unreadChannels
@@ -79,6 +83,7 @@ final class NotificationMarkUnreadEventDTO: Sendable, Event, Decodable {
             String.self,
             forKey: .lastReadMessageId
         )
+        self.softUnread = try container.decodeIfPresent(Bool.self, forKey: .softUnread)
         self.totalUnreadCount = try container.decodeIfPresent(Int.self, forKey: .totalUnreadCount)
         self.type = try container.decode(String.self, forKey: .type)
         self.unreadChannels = try container.decodeIfPresent(Int.self, forKey: .unreadChannels)

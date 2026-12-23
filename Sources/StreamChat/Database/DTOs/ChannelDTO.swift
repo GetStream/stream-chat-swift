@@ -106,9 +106,12 @@ class ChannelDTO: NSManagedObject {
         if let currentUserId = managedObjectContext?.currentUser?.user.id {
             let currentUserUnread = reads.first(where: { $0.user.id == currentUserId })
             let newUnreadCount = currentUserUnread?.unreadMessageCount ?? 0
+            let newHasUnreadSorting: Int16 = (newUnreadCount > 0 || (currentUserUnread?.softUnread ?? false)) ? 1 : 0
             if newUnreadCount != currentUserUnreadMessagesCount {
                 currentUserUnreadMessagesCount = newUnreadCount
-                hasUnreadSorting = newUnreadCount > 0 ? 1 : 0
+            }
+            if newHasUnreadSorting != hasUnreadSorting {
+                hasUnreadSorting = newHasUnreadSorting
             }
         }
 
@@ -600,11 +603,12 @@ extension ChatChannel {
         let channelMessageDTOs = allSortedMessageDTOs
             .filter { $0.parentMessageId == nil || $0.showReplyInChannel }
         let reads: [ChatChannelRead] = try dto.reads.map { try $0.asModel() }
+        let currentUserDTO = context.currentUser
+        let currentUserRead = reads.first { $0.user.id == currentUserDTO?.user.id }
         let unreadCount: ChannelUnreadCount = {
-            guard let currentUserDTO = context.currentUser else {
+            guard let currentUserDTO else {
                 return .noUnread
             }
-            let currentUserRead = reads.first(where: { $0.user.id == currentUserDTO.user.id })
             let allUnreadMessages = currentUserRead?.unreadMessagesCount ?? 0
             if allUnreadMessages == 0 {
                 return .noUnread
@@ -618,6 +622,7 @@ extension ChatChannel {
                 mentions: unreadMentionsCount
             )
         }()
+        let isSoftUnread = unreadCount.messages == 0 && (currentUserRead?.softUnread ?? false)
 
         let latestMessages: [ChatMessage] = {
             // channelMessageDTOs is sorted descending by createdAt, and both bounds below are
@@ -719,6 +724,7 @@ extension ChatChannel {
             isAutoTranslationEnabled: dto.isAutoTranslationEnabled,
             autoTranslationLanguages: TranslationLanguage.languages(fromCommaSeparated: dto.autoTranslationLanguage),
             unreadCount: unreadCount,
+            isSoftUnread: isSoftUnread,
             watcherCount: Int(dto.watcherCount),
             memberCount: Int(dto.memberCount),
             activeMemberCount: dto.activeMemberCount?.intValue,

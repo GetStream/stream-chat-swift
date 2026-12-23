@@ -87,6 +87,7 @@ extension ChannelReadPayload {
         lastReadAt: Date,
         lastReadMessageId: MessageId? = nil,
         unreadMessagesCount: Int,
+        softUnread: Bool? = nil,
         lastDeliveredAt: Date? = nil,
         lastDeliveredMessageId: MessageId? = nil
     ) {
@@ -95,6 +96,7 @@ extension ChannelReadPayload {
             lastDeliveredMessageId: lastDeliveredMessageId,
             lastRead: lastReadAt,
             lastReadMessageId: lastReadMessageId,
+            softUnread: softUnread,
             unreadMessages: unreadMessagesCount,
             user: user
         )

@@ -44,6 +44,7 @@ enum WSEvent: Decodable {
     case typeNotificationMutesUpdatedEvent(NotificationMutesUpdatedEventDTO)
     case typeReminderNotificationEvent(ReminderNotificationEventDTO)
     case typeNotificationRemovedFromChannelEvent(NotificationRemovedFromChannelEventDTO)
+    case typeNotificationSoftUnreadClearedEvent(NotificationSoftUnreadClearedEventDTO)
     case typeNotificationThreadMessageNewEvent(NotificationThreadMessageNewEventDTO)
     case typePollClosedEvent(PollClosedEventDTO)
     case typePollDeletedEvent(PollDeletedEventDTO)
@@ -144,6 +145,8 @@ enum WSEvent: Decodable {
         case .typeReminderNotificationEvent(let value):
             return value.type
         case .typeNotificationRemovedFromChannelEvent(let value):
+            return value.type
+        case .typeNotificationSoftUnreadClearedEvent(let value):
             return value.type
         case .typeNotificationThreadMessageNewEvent(let value):
             return value.type
@@ -275,6 +278,8 @@ enum WSEvent: Decodable {
         case .typeReminderNotificationEvent(let value):
             return value
         case .typeNotificationRemovedFromChannelEvent(let value):
+            return value
+        case .typeNotificationSoftUnreadClearedEvent(let value):
             return value
         case .typeNotificationThreadMessageNewEvent(let value):
             return value
@@ -443,6 +448,9 @@ enum WSEvent: Decodable {
         } else if dto.type == "notification.removed_from_channel" {
             let value = try container.decode(NotificationRemovedFromChannelEventDTO.self)
             self = .typeNotificationRemovedFromChannelEvent(value)
+        } else if dto.type == "notification.soft_unread_cleared" {
+            let value = try container.decode(NotificationSoftUnreadClearedEventDTO.self)
+            self = .typeNotificationSoftUnreadClearedEvent(value)
         } else if dto.type == "notification.thread_message_new" {
             let value = try container.decode(NotificationThreadMessageNewEventDTO.self)
             self = .typeNotificationThreadMessageNewEvent(value)

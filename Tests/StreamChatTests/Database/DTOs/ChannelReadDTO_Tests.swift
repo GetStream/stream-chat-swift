@@ -1019,6 +1019,124 @@ final class ChannelReadDTO_Tests: XCTestCase {
         XCTAssertEqual(loadedRead.user.id, user.id)
         XCTAssertTrue(loadedRead.unreadMessageCount == 0)
     }
+
+    func test_softUnread_updatesHasUnreadSortingAndMatchesHasUnreadFilter() throws {
+        let currentUser = UserPayload.dummy(userId: .unique)
+        let cid = ChannelId.unique
+        try database.writeSynchronously { session in
+            try session.saveCurrentUser(payload: .dummy(userPayload: currentUser))
+            let read = ChannelReadPayload(
+                user: currentUser,
+                lastReadAt: Date(timeIntervalSince1970: 100),
+                unreadMessagesCount: 0,
+                softUnread: true
+            )
+            try session.saveChannel(payload: .dummy(channel: .dummy(cid: cid), channelReads: [read]))
+        }
+
+        let (hasUnreadSorting, currentUserUnreadMessagesCount, matchesFilter, model) = try database.readSynchronously { session -> (Int16, Int32, Bool, ChatChannel) in
+            let dto = try XCTUnwrap(session.channel(cid: cid))
+            let filter: Filter<ChannelListFilterScope> = .hasUnread
+            let matches = filter.predicate?.evaluate(with: dto) ?? false
+            return (dto.hasUnreadSorting, dto.currentUserUnreadMessagesCount, matches, try dto.asModel())
+        }
+
+        XCTAssertEqual(hasUnreadSorting, 1)
+        XCTAssertEqual(currentUserUnreadMessagesCount, 0)
+        XCTAssertTrue(matchesFilter)
+        XCTAssertTrue(model.isSoftUnread)
+        XCTAssertTrue(model.isUnread)
+        XCTAssertEqual(model.unreadCount, .noUnread)
+    }
+
+    func test_softUnread_doesNotSetSoftUnreadWhenUnreadMessagesPositive() throws {
+        let currentUser = UserPayload.dummy(userId: .unique)
+        let cid = ChannelId.unique
+        try database.writeSynchronously { session in
+            try session.saveCurrentUser(payload: .dummy(userPayload: currentUser))
+            let read = ChannelReadPayload(
+                user: currentUser,
+                lastReadAt: Date(timeIntervalSince1970: 100),
+                unreadMessagesCount: 3,
+                softUnread: false
+            )
+            try session.saveChannel(payload: .dummy(channel: .dummy(cid: cid), channelReads: [read]))
+            session.markChannelAsUnread(for: cid, userId: currentUser.id, from: .init(), lastReadMessageId: nil, lastReadAt: nil, unreadMessagesCount: nil)
+        }
+
+        let (softUnread, unreadCount) = try database.readSynchronously { session -> (Bool, Int32) in
+            let read = try XCTUnwrap(session.loadChannelRead(cid: cid, userId: currentUser.id))
+            return (read.softUnread, read.unreadMessageCount)
+        }
+        XCTAssertFalse(softUnread)
+        XCTAssertEqual(unreadCount, 3)
+    }
+
+    func test_optimisticCreateNewMessageAndAddReaction_preserveSoftUnread() throws {
+        let currentUser = UserPayload.dummy(userId: .unique)
+        let cid = ChannelId.unique
+        let existingMessage = MessagePayload.dummy(messageId: .unique, authorUserId: .unique)
+        try database.writeSynchronously { session in
+            try session.saveCurrentUser(payload: .dummy(userPayload: currentUser))
+            let read = ChannelReadPayload(
+                user: currentUser,
+                lastReadAt: Date(timeIntervalSince1970: 100),
+                unreadMessagesCount: 0,
+                softUnread: true
+            )
+            try session.saveChannel(payload: .dummy(channel: .dummy(cid: cid), messages: [existingMessage], channelReads: [read]))
+        }
+
+        try database.writeSynchronously { session in
+            _ = try session.createNewMessage(
+                in: cid,
+                messageId: nil,
+                text: "Hello",
+                pinning: nil,
+                command: nil,
+                arguments: nil,
+                parentMessageId: nil,
+                attachments: [],
+                mentionedUserIds: [],
+                showReplyInChannel: false,
+                isSilent: false,
+                isSystem: false,
+                quotedMessageId: nil,
+                createdAt: nil,
+                skipPush: false,
+                skipEnrichUrl: false,
+                poll: nil,
+                location: nil,
+                restrictedVisibility: [],
+                extraData: [:]
+            )
+        }
+        XCTAssertTrue(try XCTUnwrap(database.readSynchronously { $0.loadChannelRead(cid: cid, userId: currentUser.id)?.softUnread }))
+
+        try database.writeSynchronously { session in
+            _ = try session.addReaction(
+                to: existingMessage.id,
+                type: "like",
+                score: 1,
+                enforceUnique: false,
+                extraData: [:],
+                localState: .sending
+            )
+        }
+        XCTAssertTrue(try XCTUnwrap(database.readSynchronously { $0.loadChannelRead(cid: cid, userId: currentUser.id)?.softUnread }))
+
+        try database.writeSynchronously { session in
+            _ = try session.addReaction(
+                to: existingMessage.id,
+                type: "love",
+                score: 1,
+                enforceUnique: false,
+                extraData: [:],
+                localState: .deletingFailed
+            )
+        }
+        XCTAssertTrue(try XCTUnwrap(database.readSynchronously { $0.loadChannelRead(cid: cid, userId: currentUser.id)?.softUnread }))
+    }
 }
 
 // MARK: - Helpers

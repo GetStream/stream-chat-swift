@@ -468,7 +468,7 @@ internal extension FilterKey where Scope == ChannelListFilterScope {
             rawValue: "has_unread",
             keyPathString: nil,
             predicateMapper: { op, hasUnread in
-                let key = #keyPath(ChannelDTO.currentUserUnreadMessagesCount)
+                let key = #keyPath(ChannelDTO.hasUnreadSorting)
                 switch op {
                 case .equal:
                     return NSPredicate(format: hasUnread ? "\(key) > 0" : "\(key) <= 0")
