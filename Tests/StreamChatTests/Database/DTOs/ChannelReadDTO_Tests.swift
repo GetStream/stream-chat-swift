@@ -1045,7 +1045,7 @@ final class ChannelReadDTO_Tests: XCTestCase {
         XCTAssertEqual(currentUserUnreadMessagesCount, 0)
         XCTAssertTrue(matchesFilter)
         XCTAssertTrue(model.isSoftUnread)
-        XCTAssertFalse(model.isUnread)
+        XCTAssertTrue(model.isUnread)
         XCTAssertEqual(model.unreadCount, .noUnread)
     }
 

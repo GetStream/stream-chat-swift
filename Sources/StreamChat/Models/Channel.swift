@@ -150,7 +150,7 @@ public final class ChatChannel: @unchecked Sendable {
 
     /// Whether the current user marked the channel as unread without a message.
     ///
-    /// The channel has no unread count in this state, so ``isUnread`` is `false`.
+    /// It is `true` only when the channel has no unread count.
     public let isSoftUnread: Bool
 
     /// Latest messages present on the channel. The first item of the array, is the most recent message.
@@ -213,7 +213,7 @@ public final class ChatChannel: @unchecked Sendable {
     // MARK: - Internal
 
     var hasUnread: Bool {
-        isUnread || isSoftUnread
+        unreadCount != .noUnread || isSoftUnread
     }
 
     init(
@@ -483,8 +483,14 @@ extension ChatChannel {
     /// so backend creates a `cid` based on member's `id`s
     public var isDirectMessageChannel: Bool { cid.isDirectMessageChannel }
 
-    /// Returns `true` if the channel has one or more unread messages for the current user.
-    public var isUnread: Bool { unreadCount != .noUnread }
+    /// Returns `true` if the channel has unread messages for the current user, or if the current user marked it as unread
+    /// without a message.
+    ///
+    /// Use ``hasUnreadCount`` to know if there is a count to show, and ``isSoftUnread`` if there is not.
+    public var isUnread: Bool { hasUnread }
+
+    /// Returns `true` if the channel is unread and has an unread count.
+    public var hasUnreadCount: Bool { isUnread && !isSoftUnread }
 
     /// Returns the user's read state for this channel.
     /// - Parameter userId: The ID of the user.

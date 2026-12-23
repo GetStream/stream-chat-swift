@@ -322,7 +322,7 @@ final class ChannelRepository_Tests: XCTestCase {
         XCTAssertEqual(apiClient.request_endpoint, AnyEndpoint(referenceEndpoint))
         XCTAssertEqual(updatedChannel?.isSoftUnread, true)
         XCTAssertEqual(updatedChannel?.unreadCount, .noUnread)
-        XCTAssertEqual(updatedChannel?.isUnread, false)
+        XCTAssertEqual(updatedChannel?.isUnread, true)
 
         let storedRead = try database.readSynchronously { session -> ChatChannelRead in
             try XCTUnwrap(session.loadChannelRead(cid: cid, userId: currentUser.id)).asModel()
