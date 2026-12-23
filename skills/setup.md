@@ -11,10 +11,8 @@ Installation is optional. Explain each missing skill's benefit before offering i
 | Skill | Upstream source | Benefit |
 | --- | --- | --- |
 | `ponytail` | [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | Keeps changes small and reuses existing code. Reduces unnecessary abstractions. |
-| `i-have-adhd` | [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd) | Makes the next action clear. Uses bounded steps and visible progress. |
-| `asd-ste100` | [danyuchn/asd-ste100-skill](https://github.com/danyuchn/asd-ste100-skill) | Makes instructions and reports easier to interpret. Preserves conditions and uncertainty. |
 
-If declined, continue with the repository workflow. Helpers cannot relax TDD gates or user authorization.
+If declined, continue with the repository workflow. Helpers cannot relax the rules in AGENTS.md or user authorization.
 
 ## Ask before installation
 

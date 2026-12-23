@@ -8,4 +8,5 @@ Scope: Swift 6 strict concurrency in the changed code. Rules come from AGENTS.md
 - `required` An `async` function throws and returns its value. It never returns `Result`.
 - `convention` A completion API is bridged with `withCheckedThrowingContinuation` and `continuation.resume(with:)`. The continuation is resumed exactly once on every path.
 - `convention` A plain `Task { }` calls SDK async methods. `@concurrent` is for real synchronous work before the first `await`.
-- `convention` In controllers, a one-shot completion that only forwards a result captures `self` strongly. Long-lived closures use `[weak self]`.
+- `required` In controllers, long-lived closures use `[weak self]`.
+- `convention` In controllers, a one-shot completion that only forwards a result captures `self` strongly.

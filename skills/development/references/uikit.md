@@ -7,7 +7,7 @@ Applies to `Sources/StreamChatUI/` and `Sources/StreamChatCommonUI/`. The second
 - `required` Auto Layout uses `.pin()`, not `.constraint()`. SwiftLint enforces it in `Sources/StreamChatUI/`.
 - `required` User-facing strings come from `L10n` accessors. Edit the `.strings` files and regenerate. Never hard-code a string.
 - `convention` Theming and customization go through `Appearance` and `Components`. Do not hard-code colors, fonts or view classes.
-- `convention` Every component has accessibility labels and traits, scales with Dynamic Type and works in light and dark mode.
+- `convention` New and changed components scale with Dynamic Type and work in light and dark mode.
 
 ## Accessibility
 

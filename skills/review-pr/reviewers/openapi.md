@@ -8,7 +8,7 @@ Scope: changes under `Sources/StreamChat/Generated/OpenAPI/` and to `Scripts/ope
 - `required` Every retained model is classified exactly once in the coding conformance lists.
 - `required` Each `removedProperties` entry has a reason.
 - `convention` Only endpoints with a production caller are allowed. A removed endpoint also loses its `EndpointPath` cases in the two hand-written switches.
-- `convention` `optionalize_property` only where the API can omit the key or send `null`.
+- `required` `optionalize_property` only where the API can omit the key or send `null`.
 - `convention` Pagination surface stays: `prev`, `next`, `sort`.
 - `convention` Public API gaps are bridged with compat wrappers in `Models/<Name>+Extensions.swift` before `rename_property` or `restore_nonoptional_property`.
 - `required` A workaround for a backend spec bug carries `# Remove when fixed: CHA-XXXX`.

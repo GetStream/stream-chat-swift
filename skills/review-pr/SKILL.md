@@ -15,7 +15,7 @@ Decide which one the request is before doing anything.
 | --- | --- | --- |
 | Review a PR or branch | The workflow below, read-only | Edits, replies |
 | Check review comments | Assess each comment against the source and say whether it holds | Edits, replies |
-| Address review comments | Fix the comments the user named, then verify with the [test](../test/SKILL.md) skill | Replies |
+| Address review comments | Fix the comments the user named, then verify with the [test](../test/SKILL.md) skill. When the user asks to commit, commit each fix separately, so a reply can link the whole commit | Replies |
 | Reply to review comments | Draft the replies and show them | Posting |
 
 Posting a reply or resolving a thread needs the user's explicit request for that reply. A request to check or address comments does not include it.
@@ -70,6 +70,5 @@ This applies to the "Reply" intent only.
 
 - Keep replies clear and concise: state the outcome and the fact that decides it in a sentence or two, without restating the comment.
 - A reply that says a change was made must let the reviewer see it without searching a larger diff: link the commit when it holds only this fix; otherwise link the exact lines in the commit's diff as a bare URL, `https://github.com/GetStream/<repo>/commit/<full sha>#diff-<sha256 of the file path>R<start>-R<end>` (`L` instead of `R` for removed lines), or quote the changed lines. Don't mention the plain SHA as well, since GitHub turns it into a link to the whole commit.
-- Commit each review fix separately, so its reply can link the whole commit.
 - A no-action reply explains the reason with the facts found, and links no commit.
 - To correct a posted reply, edit it with `gh api -X PATCH repos/GetStream/<repo>/pulls/comments/<id>` instead of adding another.

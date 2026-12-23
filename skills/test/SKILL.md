@@ -36,7 +36,7 @@ Fixtures under `TestTools/StreamChatTestTools/Fixtures/JSONs/` are recorded resp
 
 ## Project membership
 
-Module folders under `Sources/` and `Tests/`, and `TestTools/StreamChatTestTools/`, are synchronized with their targets, so a new file there needs no project change. Other folders, such as `TestTools/StreamChatTestMockServer/`, need one. See "New files & target membership" in AGENTS.md.
+Module folders under `Sources/` and `Tests/`, and `TestTools/StreamChatTestTools/`, are synchronized with their targets, so a new file there needs no project change. `TestTools/StreamChatTestMockServer/` and `Examples/` need one. `DemoApp/` needs one only when another target also uses the file. See "New files & target membership" in AGENTS.md.
 
 ## Running checks
 
@@ -45,9 +45,8 @@ Module folders under `Sources/` and `Tests/`, and `TestTools/StreamChatTestTools
 - Before handoff, `Scripts/verify.sh plans` prints the unit-test plans CI runs for the change. No output means no plan applies. Report that as "no unit-test plan applies", not as tests passed.
 - With the Xcode MCP tools, in this order:
   1. `XcodeListWorkspaces`, and use the project inside the current checkout (`git rev-parse --show-toplevel`). Open it with `XcodeOpenWorkspace` if needed. Test results from another checkout or worktree prove nothing about this change.
-  2. `XcodeListRunDestinations` and `XcodeSwitchRunDestination` to the simulator in `IOS_SIMULATOR_DEVICE`.
-  3. For each printed plan: `XcodeSwitchScheme` to the plan's name, `XcodeSwitchTestPlan`, `RunAllTests`. Confirm the executed test count is above zero.
-  4. `git status`. If opening the project rewrote `project.pbxproj`, tell the user.
+  2. For each printed plan: `XcodeSwitchScheme` to the plan's name, then `XcodeListRunDestinations` and `XcodeSwitchRunDestination` to the simulator in `IOS_SIMULATOR_DEVICE`, because switching the scheme can reset the destination. Then `XcodeSwitchTestPlan` and `RunAllTests`. Confirm the executed test count is above zero.
+  3. `git status`. If opening the project rewrote `project.pbxproj`, tell the user.
 - `pitfall` The StreamChatUI plan takes longer than 300 seconds, which is Codex's default limit for a tool call. At the limit the run is cancelled, the remaining tests never run, and the summary still shows over a thousand passes. A test that failed with "Testing was canceled" means the plan did not complete: report it as incomplete, not as passed. In Codex, set `tool_timeout_sec = 1800` under `[mcp_servers.xcode]` in `~/.codex/config.toml`, or run `Scripts/verify.sh full`. Read a cancelled run with `xcrun xcresulttool get test-results summary --path <bundle>`, where the bundle is the newest `Test-<scheme>-*.xcresult` in the checkout's DerivedData folder under `Logs/Test/`.
 - Without the Xcode MCP tools: `Scripts/verify.sh full`. It runs the same plans with xcodebuild, fails a plan that ran no tests and lists the failing tests.
 
@@ -113,11 +112,11 @@ xcodebuild \
 xcodebuild \
   -project StreamChat.xcodeproj \
   -scheme StreamChatUI \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5' \
   -configuration Debug test
 ```
 
-If the device is not available, use one of the active booted devices, like so:
+If the device is not available, run the StreamChat tests on one of the active booted devices, like so. Do not do this for StreamChatUI, because its snapshots need the pinned simulator:
 
 ```
 xcodebuild \
