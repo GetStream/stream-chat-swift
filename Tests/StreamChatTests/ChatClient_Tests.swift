@@ -292,6 +292,54 @@ final class ChatClient_Tests: XCTestCase {
         XCTAssertEqual(groupedChannels.map(\.groupKey).sorted(), ["current", "new"])
     }
 
+    func test_queryGroupedChannels_withGroups_sendsDeliveryReceiptForLoadedChannels() async throws {
+        let (client, expectedEndpoint) = try makeClientWithDeliverableGroupedChannel()
+
+        _ = try await client.queryGroupedChannels(groups: ["all", "new"])
+
+        XCTAssertEqual(
+            [expectedEndpoint],
+            client.mockAPIClient.request_allRecordedCalls.map(\.endpoint).filter { $0.path.value == EndpointPath.markDelivered.value }
+        )
+    }
+
+    func test_queryGroupedChannels_withQuery_sendsDeliveryReceiptForLoadedChannels() async throws {
+        let (client, expectedEndpoint) = try makeClientWithDeliverableGroupedChannel()
+
+        _ = try await client.queryGroupedChannels(with: GroupedChannelsQuery(groups: [.init(key: "all"), .init(key: "new")]))
+
+        XCTAssertEqual(
+            [expectedEndpoint],
+            client.mockAPIClient.request_allRecordedCalls.map(\.endpoint).filter { $0.path.value == EndpointPath.markDelivered.value }
+        )
+    }
+
+    private func makeClientWithDeliverableGroupedChannel() throws -> (ChatClient_Mock, AnyEndpoint) {
+        let client = ChatClient.mock(config: inMemoryStorageConfig)
+        try client.databaseContainer.createCurrentUser()
+        let cid = ChannelId.unique
+        let messageId = MessageId.unique
+        let channelPayload = dummyPayload(
+            with: cid,
+            messages: [dummyMessagePayload(id: messageId, cid: cid)],
+            channelConfig: .init(deliveryEventsEnabled: true),
+            ownCapabilities: [ChannelCapability.markDelivered.rawValue]
+        )
+        let payload = GroupedQueryChannelsResponse(
+            groups: [
+                "all": .init(channels: [channelPayload], unreadChannels: 1),
+                "new": .init(channels: [channelPayload], unreadChannels: 1)
+            ]
+        )
+        client.mockAPIClient.test_mockResponseResult(.success(payload))
+        let expectedEndpoint: Endpoint<EmptyResponse> = .markDelivered(
+            markDeliveredRequest: ChannelDeliveredRequestPayload(
+                latestDeliveredMessages: [MessageDeliveryInfo(channelId: cid, messageId: messageId).asPayload]
+            )
+        )
+        return (client, AnyEndpoint(expectedEndpoint))
+    }
+
     func test_queryGroupedChannels_withSpecificGroups_sendsPerGroupBody() async throws {
         let client = ChatClient.mock(config: inMemoryStorageConfig)
         try client.databaseContainer.createCurrentUser()

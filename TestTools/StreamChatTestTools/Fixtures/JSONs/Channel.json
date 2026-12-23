@@ -1614,6 +1614,8 @@
       "scheduled_messages_max_lead_time_seconds": 2592000,
       "scheduled_messages_min_lead_time_seconds": 60,
       "mark_types": ["played"],
+      "message_edit_window": 300,
+      "message_delete_window": 600,
       "commands" : [
         {
           "set" : "fun_set",

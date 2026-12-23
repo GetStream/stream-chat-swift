@@ -243,6 +243,8 @@ public enum L10n {
       public static var accessibility: String { L10n.tr("Localizable", "gallery.close.accessibility") }
     }
     public enum Playback {
+      /// Unable to play this video.
+      public static var error: String { L10n.tr("Localizable", "gallery.playback.error") }
       /// Pause
       public static var pause: String { L10n.tr("Localizable", "gallery.playback.pause") }
       /// Play
@@ -303,6 +305,12 @@ public enum L10n {
         public static var confirmationMessage: String { L10n.tr("Localizable", "message.actions.delete.confirmation-message") }
         /// Delete Message
         public static var confirmationTitle: String { L10n.tr("Localizable", "message.actions.delete.confirmation-title") }
+        /// You can no longer delete this message
+        public static var windowExpired: String { L10n.tr("Localizable", "message.actions.delete.window-expired") }
+      }
+      public enum Edit {
+        /// You can no longer edit this message
+        public static var windowExpired: String { L10n.tr("Localizable", "message.actions.edit.window-expired") }
       }
       public enum Flag {
         /// Do you want to send a copy of this message to a moderator for further investigation?

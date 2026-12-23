@@ -231,31 +231,13 @@ public class ChatChannelListController: DataController, DelegateCallable, DataSt
         }
     }
     
-    /// Marks channels as delivered if they meet the specified criteria.
-    /// - Parameter channels: The channels to evaluate for marking as delivered.
     private func markChannelsAsDeliveredIfNeeded(channels: [ChatChannel]) {
-        guard let currentUser = client.currentUserController().currentUser else { return }
-
-        // Extract channels that should be marked as delivered
-        let deliveries: [MessageDeliveryInfo] = channels.compactMap { channel in
-            guard let message = channel.latestMessages.first else {
-                return nil
-            }
-            guard deliveryCriteriaValidator.canMarkMessageAsDelivered(message, for: currentUser, in: channel) else {
-                return nil
-            }
-            return MessageDeliveryInfo(channelId: channel.cid, messageId: message.id)
-        }
-
-        // Only make the API call if there are channels to mark as delivered
-        guard !deliveries.isEmpty else { return }
-
-        // Mark channels as delivered
-        currentUserUpdater.markMessagesAsDelivered(deliveries) { error in
-            if let error = error {
-                log.error("Failed to mark channels as delivered: \(error)")
-            }
-        }
+        let deliveryMarker = ChannelListDeliveryMarker(
+            database: client.databaseContainer,
+            currentUserUpdater: currentUserUpdater,
+            validator: deliveryCriteriaValidator
+        )
+        Task { await deliveryMarker.markLatestMessagesAsDelivered(in: channels) }
     }
 
     /// If the `state` of the controller is `initialized`, this method calls `startObserving` on the

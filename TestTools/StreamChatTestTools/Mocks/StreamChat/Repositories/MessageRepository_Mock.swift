@@ -69,6 +69,11 @@ final class MessageRepository_Mock: MessageRepository, Spy, @unchecked Sendable 
         updateMessageResult.map { completion($0) }
     }
 
+    override func getMessage(messageId: MessageId, discardingLocalChanges: Bool, completion: @escaping (Error?) -> Void) {
+        record()
+        completion(nil)
+    }
+
     func clear() {
         spyState.clear()
         sendMessageCalls.removeAll()

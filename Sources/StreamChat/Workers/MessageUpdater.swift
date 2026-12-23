@@ -55,6 +55,10 @@ class MessageUpdater: Worker, @unchecked Sendable {
                 return
             }
 
+            if deleteForMe != true, messageDTO.isDeleteWindowExpired {
+                throw ClientError.MessageDeleteWindowExpired(messageId: messageId)
+            }
+
             // Hard Deleting is necessary for messages which are only available locally in the DB
             // or if we want to explicitly hard delete the message with hard == true.
             let shouldBeHardDeleted = hard || messageDTO.isLocalOnly
@@ -87,12 +91,14 @@ class MessageUpdater: Worker, @unchecked Sendable {
                 case let .success(response):
                     repository?.saveSuccessfullyDeletedMessage(message: response.message, completion: completion)
                 case let .failure(error):
-                    database?.write { session in
+                    let isWindowExpired = error.isMessageWindowExpiredError
+                    database?.write({ session in
                         let messageDTO = session.message(id: messageId)
-                        messageDTO?.localMessageState = .deletingFailed
+                        messageDTO?.localMessageState = isWindowExpired ? nil : .deletingFailed
                         messageDTO?.isHardDeleted = false
-                        completion?(error)
-                    }
+                    }, completion: { _ in
+                        completion?(isWindowExpired ? ClientError.MessageDeleteWindowExpired(messageId: messageId) : error)
+                    })
                 }
             }
         })
@@ -194,6 +200,9 @@ class MessageUpdater: Worker, @unchecked Sendable {
 
             switch messageDTO.localMessageState {
             case nil, .pendingSync, .syncingFailed, .deletingFailed:
+                if messageDTO.isEditWindowExpired {
+                    throw ClientError.MessageEditWindowExpired(messageId: messageId)
+                }
                 try updateMessage(localState: .pendingSync)
             case .pendingSend, .sendingFailed:
                 try updateMessage(localState: .pendingSend)
@@ -1326,6 +1335,20 @@ extension ClientError {
     final class MessageEditing: ClientError, @unchecked Sendable {
         init(messageId: String, reason: String) {
             super.init("Message with id: \(messageId) can't be edited (\(reason)")
+        }
+    }
+
+    /// The message can't be edited because its edit window has passed. See ``ChannelConfig/messageEditWindow``.
+    public final class MessageEditWindowExpired: ClientError, @unchecked Sendable {
+        init(messageId: MessageId) {
+            super.init("The edit window of the message with id: \(messageId) has passed.")
+        }
+    }
+
+    /// The message can't be deleted because its delete window has passed. See ``ChannelConfig/messageDeleteWindow``.
+    public final class MessageDeleteWindowExpired: ClientError, @unchecked Sendable {
+        init(messageId: MessageId) {
+            super.init("The delete window of the message with id: \(messageId) has passed.")
         }
     }
 }
