@@ -320,9 +320,9 @@ final class ChannelRepository_Tests: XCTestCase {
 
         let referenceEndpoint = Endpoint<EmptyResponse>.markUnread(type: cid.type.rawValue, id: cid.id, markUnreadRequest: MarkUnreadRequest())
         XCTAssertEqual(apiClient.request_endpoint, AnyEndpoint(referenceEndpoint))
-        XCTAssertEqual(updatedChannel?.softUnread, true)
+        XCTAssertEqual(updatedChannel?.isSoftUnread, true)
         XCTAssertEqual(updatedChannel?.unreadCount, .noUnread)
-        XCTAssertEqual(updatedChannel?.isUnread, true)
+        XCTAssertEqual(updatedChannel?.isUnread, false)
 
         let storedRead = try database.readSynchronously { session -> ChatChannelRead in
             try XCTUnwrap(session.loadChannelRead(cid: cid, userId: currentUser.id)).asModel()
@@ -352,7 +352,7 @@ final class ChannelRepository_Tests: XCTestCase {
         apiClient.test_simulateResponse(Result<EmptyResponse, Error>.success(.init()))
         waitForExpectations(timeout: defaultTimeout)
 
-        XCTAssertEqual(updatedChannel?.softUnread, false)
+        XCTAssertEqual(updatedChannel?.isSoftUnread, false)
         XCTAssertEqual(updatedChannel?.isUnread, false)
         let storedRead = try database.readSynchronously { $0.loadChannelRead(cid: cid, userId: currentUser.id) }
         XCTAssertNil(storedRead)
@@ -385,7 +385,7 @@ final class ChannelRepository_Tests: XCTestCase {
         apiClient.test_simulateResponse(Result<EmptyResponse, Error>.success(.init()))
         waitForExpectations(timeout: defaultTimeout)
 
-        XCTAssertEqual(updatedChannel?.softUnread, false)
+        XCTAssertEqual(updatedChannel?.isSoftUnread, false)
         XCTAssertEqual(updatedChannel?.isUnread, false)
     }
 

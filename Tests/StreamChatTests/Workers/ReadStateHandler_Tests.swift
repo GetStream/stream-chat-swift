@@ -300,7 +300,7 @@ final class ReadStateHandler_Tests: XCTestCase {
             cid: channelId,
             config: .mock(readEventsEnabled: true),
             unreadCount: ChannelUnreadCount(messages: unreadMessages, mentions: 0),
-            softUnread: softUnread,
+            isSoftUnread: softUnread,
             latestMessages: [.mock(id: lastMessageId, cid: channelId)]
         )
     }

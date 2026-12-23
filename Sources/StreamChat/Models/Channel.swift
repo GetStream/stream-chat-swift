@@ -149,7 +149,9 @@ public final class ChatChannel: @unchecked Sendable {
     public let unreadCount: ChannelUnreadCount
 
     /// Whether the current user marked the channel as unread without a message.
-    public let softUnread: Bool
+    ///
+    /// The channel has no unread count in this state, so ``isUnread`` is `false`.
+    public let isSoftUnread: Bool
 
     /// Latest messages present on the channel. The first item of the array, is the most recent message.
     ///
@@ -211,7 +213,7 @@ public final class ChatChannel: @unchecked Sendable {
     // MARK: - Internal
 
     var hasUnread: Bool {
-        isUnread
+        isUnread || isSoftUnread
     }
 
     init(
@@ -240,7 +242,7 @@ public final class ChatChannel: @unchecked Sendable {
         isAutoTranslationEnabled: Bool = false,
         autoTranslationLanguages: Set<TranslationLanguage> = [],
         unreadCount: ChannelUnreadCount,
-        softUnread: Bool = false,
+        isSoftUnread: Bool = false,
         watcherCount: Int = 0,
         memberCount: Int = 0,
         activeMemberCount: Int? = nil,
@@ -287,7 +289,7 @@ public final class ChatChannel: @unchecked Sendable {
         self.truncatedAt = truncatedAt
         self.truncatedBy = truncatedBy
         self.unreadCount = unreadCount
-        self.softUnread = softUnread
+        self.isSoftUnread = isSoftUnread
         self.latestMessages = latestMessages
         self.lastMessageFromCurrentUser = lastMessageFromCurrentUser
         self.lastActiveMembers = lastActiveMembers
@@ -334,7 +336,7 @@ public final class ChatChannel: @unchecked Sendable {
             isAutoTranslationEnabled: isAutoTranslationEnabled,
             autoTranslationLanguages: autoTranslationLanguages,
             unreadCount: unreadCount,
-            softUnread: softUnread,
+            isSoftUnread: isSoftUnread,
             watcherCount: watcherCount,
             memberCount: memberCount,
             activeMemberCount: activeMemberCount,
@@ -445,7 +447,7 @@ public final class ChatChannel: @unchecked Sendable {
             isAutoTranslationEnabled: isAutoTranslationEnabled,
             autoTranslationLanguages: autoTranslationLanguages,
             unreadCount: unreadCount,
-            softUnread: softUnread,
+            isSoftUnread: isSoftUnread,
             watcherCount: newWatcherCount,
             memberCount: newMemberCount,
             activeMemberCount: activeMemberCount,
@@ -481,8 +483,8 @@ extension ChatChannel {
     /// so backend creates a `cid` based on member's `id`s
     public var isDirectMessageChannel: Bool { cid.isDirectMessageChannel }
 
-    /// Returns `true` if the channel has unread messages or is marked as soft unread for the current user.
-    public var isUnread: Bool { unreadCount != .noUnread || softUnread }
+    /// Returns `true` if the channel has one or more unread messages for the current user.
+    public var isUnread: Bool { unreadCount != .noUnread }
 
     /// Returns the user's read state for this channel.
     /// - Parameter userId: The ID of the user.
@@ -536,7 +538,7 @@ extension ChatChannel: Hashable {
         guard lhs.lastMessageAt == rhs.lastMessageAt else { return false }
         guard lhs.muteDetails == rhs.muteDetails else { return false }
         guard lhs.reads == rhs.reads else { return false }
-        guard lhs.softUnread == rhs.softUnread else { return false }
+        guard lhs.isSoftUnread == rhs.isSoftUnread else { return false }
         guard lhs.latestMessages == rhs.latestMessages else { return false }
         guard lhs.name == rhs.name else { return false }
         guard lhs.watcherCount == rhs.watcherCount else { return false }

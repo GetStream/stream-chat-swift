@@ -1048,7 +1048,7 @@ public class Chat: @unchecked Sendable {
     
     /// Marks the channel as unread without targeting a specific message (soft unread).
     ///
-    /// The channel's `unreadCount` stays at `0` and its `softUnread` flag becomes `true`.
+    /// The channel's `unreadCount` stays at `0` and its `isSoftUnread` flag becomes `true`.
     ///
     /// - Throws: An error while communicating with the Stream API.
     public func markUnread() async throws {

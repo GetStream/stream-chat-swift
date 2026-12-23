@@ -39,16 +39,16 @@ final class ChatChannel_Tests: XCTestCase {
         XCTAssertFalse(channel.hasUnread)
     }
 
-    func test_isUnread_whenSoftUnreadIsTrue_returnsTrueWhileUnreadCountStaysZero() {
+    func test_isSoftUnread_doesNotAffectIsUnread() {
         let channel: ChatChannel = .mock(
             cid: .unique,
             unreadCount: .noUnread,
-            softUnread: true
+            isSoftUnread: true
         )
 
-        XCTAssertTrue(channel.isUnread)
+        XCTAssertTrue(channel.isSoftUnread)
+        XCTAssertFalse(channel.isUnread)
         XCTAssertTrue(channel.hasUnread)
-        XCTAssertTrue(channel.softUnread)
         XCTAssertEqual(channel.unreadCount, .noUnread)
     }
 

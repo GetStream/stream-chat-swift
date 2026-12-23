@@ -19,7 +19,7 @@ extension ChannelPayload {
         }
         let resolvedUnreadCount = unreadCount ?? .noUnread
         let currentUserRead = reads.first { $0.user.id == currentUserId }
-        let softUnread = resolvedUnreadCount.messages == 0 && (currentUserRead?.softUnread ?? false)
+        let isSoftUnread = resolvedUnreadCount.messages == 0 && (currentUserRead?.softUnread ?? false)
         return channel.asModel(
             members: members,
             membership: membership,
@@ -27,7 +27,7 @@ extension ChannelPayload {
             typingUsers: typingUsers ?? currentlyTypingUsers?.asTypingUsers ?? [],
             watchers: watchers?.map { $0.asModel() } ?? [],
             unreadCount: resolvedUnreadCount,
-            softUnread: softUnread,
+            isSoftUnread: isSoftUnread,
             watcherCount: watcherCount ?? 0,
             reads: reads,
             latestMessages: latestMessages,
@@ -68,7 +68,7 @@ extension ChannelDetailPayload {
         typingUsers: Set<TypingUser>,
         watchers: [ChatUser],
         unreadCount: ChannelUnreadCount,
-        softUnread: Bool = false,
+        isSoftUnread: Bool = false,
         watcherCount: Int,
         reads: [ChatChannelRead],
         latestMessages: [ChatMessage],
@@ -102,7 +102,7 @@ extension ChannelDetailPayload {
             isAutoTranslationEnabled: autoTranslationEnabled ?? false,
             autoTranslationLanguages: TranslationLanguage.languages(fromCommaSeparated: autoTranslationLanguage),
             unreadCount: unreadCount,
-            softUnread: softUnread,
+            isSoftUnread: isSoftUnread,
             watcherCount: watcherCount,
             memberCount: memberCount ?? 0,
             activeMemberCount: activeMemberCount,

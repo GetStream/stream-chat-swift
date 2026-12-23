@@ -4293,7 +4293,7 @@ final class ChannelController_Tests: XCTestCase {
         client.setToken(token: .unique(userId: .unique))
 
         let updater = try XCTUnwrap(env.channelUpdater)
-        updater.markUnread_completion_result = .success(ChatChannel.mock(cid: channelId, softUnread: true))
+        updater.markUnread_completion_result = .success(ChatChannel.mock(cid: channelId, isSoftUnread: true))
 
         nonisolated(unsafe) var receivedChannel: ChatChannel?
         let expectation = self.expectation(description: "Soft Mark Unread completes")
@@ -4307,7 +4307,7 @@ final class ChannelController_Tests: XCTestCase {
         XCTAssertEqual(updater.markUnread_cid, channelId)
         XCTAssertEqual(updater.markUnread_request, MarkUnreadRequest())
         XCTAssertNil(updater.markUnread_lastReadMessageId)
-        XCTAssertEqual(receivedChannel?.softUnread, true)
+        XCTAssertEqual(receivedChannel?.isSoftUnread, true)
     }
 
     func test_markUnread_softUnread_deliversCompletionWhenControllerIsEphemeral() throws {
@@ -4341,12 +4341,12 @@ final class ChannelController_Tests: XCTestCase {
         do {
             let completion = try XCTUnwrap(updater.markUnread_completion)
             updater.markUnread_completion = nil
-            completion(.success(ChatChannel.mock(cid: channelId, softUnread: true)))
+            completion(.success(ChatChannel.mock(cid: channelId, isSoftUnread: true)))
         }
 
         waitForExpectations(timeout: defaultTimeout)
 
-        XCTAssertEqual(receivedChannel?.softUnread, true)
+        XCTAssertEqual(receivedChannel?.isSoftUnread, true)
         XCTAssertNil(weakController)
     }
 

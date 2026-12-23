@@ -38,7 +38,7 @@ final class DemoChatChannelListItemView: ChatChannelListItemView {
         backgroundColor = contentBackgroundColor
 
         if let demoUnreadCountView = unreadCountView as? DemoChatChannelUnreadCountView {
-            demoUnreadCountView.isSoftUnread = content?.searchResult?.message == nil && (content?.channel.softUnread ?? false)
+            demoUnreadCountView.isSoftUnread = content?.searchResult?.message == nil && (content?.channel.isSoftUnread ?? false)
             demoUnreadCountView.invalidateIntrinsicContentSize()
         }
     }

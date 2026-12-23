@@ -35,7 +35,7 @@ final class DemoChatChannelVC: ChatChannelVC, UIGestureRecognizerDelegate {
         guard viewIfLoaded?.window != nil,
               case .remoteDataFetched = channelController.state,
               let channel = channelController.channel,
-              channel.softUnread,
+              channel.isSoftUnread,
               channel.canMarkRead,
               isFirstPageLoaded,
               isLastMessageFullyVisible else {

@@ -622,7 +622,7 @@ extension ChatChannel {
                 mentions: unreadMentionsCount
             )
         }()
-        let softUnread = unreadCount.messages == 0 && (currentUserRead?.softUnread ?? false)
+        let isSoftUnread = unreadCount.messages == 0 && (currentUserRead?.softUnread ?? false)
 
         let latestMessages: [ChatMessage] = {
             // channelMessageDTOs is sorted descending by createdAt, and both bounds below are
@@ -724,7 +724,7 @@ extension ChatChannel {
             isAutoTranslationEnabled: dto.isAutoTranslationEnabled,
             autoTranslationLanguages: TranslationLanguage.languages(fromCommaSeparated: dto.autoTranslationLanguage),
             unreadCount: unreadCount,
-            softUnread: softUnread,
+            isSoftUnread: isSoftUnread,
             watcherCount: Int(dto.watcherCount),
             memberCount: Int(dto.memberCount),
             activeMemberCount: dto.activeMemberCount?.intValue,
