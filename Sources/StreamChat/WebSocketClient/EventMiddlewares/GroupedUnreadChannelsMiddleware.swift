@@ -17,8 +17,7 @@ struct GroupedUnreadChannelsMiddleware: EventMiddleware {
             session.updateFilteredGroupUnreadChannelCounts(for: filteredQueries)
         case is ChannelDeletedEventDTO, is ChannelHiddenEventDTO, is ChannelTruncatedEventDTO, is ChannelVisibleEventDTO,
              is MessageDeletedEventDTO, is MessageNewEventDTO, is MessageReadEventDTO, is NotificationMarkReadEventDTO,
-             is NotificationMarkUnreadEventDTO, is NotificationNewMessageEventDTO, is NotificationSoftUnreadClearedEventDTO,
-             is ReactionNewEventDTO, is ReactionUpdatedEventDTO:
+             is NotificationMarkUnreadEventDTO, is NotificationNewMessageEventDTO, is NotificationSoftUnreadClearedEventDTO:
             guard let cid = wsEvent.commonData.cid, let channelDTO = session.channel(cid: cid) else { break }
             session.updateFilteredGroupUnreadChannelCounts(for: Array(channelDTO.queries))
         default:

@@ -365,6 +365,12 @@ extension CurrentUserDTO {
             unreadGroupedChannelsCounts = newValue.flatMap { try? JSONEncoder.default.encode($0) }
         }
     }
+
+    func wasSoftUnreadCleared(for cid: ChannelId, session: DatabaseSession) -> Bool {
+        // Only grouped channel lists use it, so other apps skip fetching the read for every new message.
+        guard unreadGroupedChannelsCounts != nil else { return false }
+        return session.loadChannelRead(cid: cid, userId: user.id)?.softUnreadClearedInCurrentTransaction ?? false
+    }
 }
 
 extension CurrentUserDTO {

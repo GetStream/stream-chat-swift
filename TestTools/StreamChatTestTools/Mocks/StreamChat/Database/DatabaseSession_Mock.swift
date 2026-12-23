@@ -227,10 +227,6 @@ class DatabaseSession_Mock: DatabaseSession {
         underlyingSession.updateFilteredGroupUnreadChannelCounts(for: queries)
     }
 
-    func updateFilteredGroupUnreadChannelCountsForUnreadTransition(of channel: ChannelDTO, wasUnread: Bool) {
-        underlyingSession.updateFilteredGroupUnreadChannelCountsForUnreadTransition(of: channel, wasUnread: wasUnread)
-    }
-
     func deleteDevice(id: DeviceId) {
         underlyingSession.deleteDevice(id: id)
     }
@@ -467,6 +463,10 @@ class DatabaseSession_Mock: DatabaseSession {
 
     func clearSoftUnread(for cid: ChannelId, userId: UserId) {
         underlyingSession.clearSoftUnread(for: cid, userId: userId)
+    }
+
+    func updateChannelRead(_ read: ChannelReadDTO, changes: (ChannelReadDTO) -> Void) {
+        underlyingSession.updateChannelRead(read, changes: changes)
     }
     
     func markChannelAsUnread(for cid: ChannelId, userId: UserId, from request: MarkUnreadRequest, lastReadMessageId: MessageId?, lastReadAt: Date?, unreadMessagesCount: Int?) {

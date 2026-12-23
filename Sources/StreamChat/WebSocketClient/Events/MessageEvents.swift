@@ -63,9 +63,6 @@ extension MessageNewEventDTO: EventDTO {
             let currentUser = session.currentUser
         else { return nil }
 
-        let channelRead = session.loadChannelRead(cid: cid, userId: currentUser.user.id)
-        let wasChannelSoftUnread = channelRead?.softUnreadClearedInCurrentTransaction ?? false
-
         return try? MessageNewEvent(
             user: userDTO.asModel(),
             message: messageDTO.asModel(),
@@ -74,7 +71,7 @@ extension MessageNewEventDTO: EventDTO {
             watcherCount: watcherCount,
             unreadCount: UnreadCount(currentUserDTO: currentUser),
             unreadChannelCountsByGroup: currentUser.unreadChannelCountsByGroup,
-            wasChannelSoftUnread: wasChannelSoftUnread
+            wasChannelSoftUnread: currentUser.wasSoftUnreadCleared(for: cid, session: session)
         )
     }
 }

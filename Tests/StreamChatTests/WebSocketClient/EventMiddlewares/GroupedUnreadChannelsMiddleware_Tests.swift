@@ -66,11 +66,10 @@ final class GroupedUnreadChannelsMiddleware_Tests: XCTestCase {
     func test_handle_whenReactionNewClearsSoftUnread_updatesFilteredGroupCount() throws {
         let cid = ChannelId.unique
         try saveFilteredGroup(linking: cid, unreadMessages: 0, softUnread: true, groupNotLoadedUnreadCount: 1)
-        let event = ReactionNewEventDTO(channel: .dummy(cid: cid), cid: cid, createdAt: .unique)
+        let event = ReactionNewEventDTO(channel: .dummy(cid: cid), cid: cid, createdAt: .unique, user: .dummy(userId: currentUserId))
 
         try database.writeSynchronously { session in
-            session.loadChannelRead(cid: cid, userId: self.currentUserId)?.softUnread = false
-            _ = self.middleware.handle(event: event, wsEvent: .typeReactionNewEvent(event), session: session)
+            _ = ChannelReadUpdaterMiddleware(newProcessedMessageIds: { [] }).handle(event: event, session: session)
         }
 
         XCTAssertEqual(["expired": 1], try unreadChannelCountsByGroup())
@@ -79,11 +78,10 @@ final class GroupedUnreadChannelsMiddleware_Tests: XCTestCase {
     func test_handle_whenReactionUpdatedClearsSoftUnread_updatesFilteredGroupCount() throws {
         let cid = ChannelId.unique
         try saveFilteredGroup(linking: cid, unreadMessages: 0, softUnread: true, groupNotLoadedUnreadCount: 1)
-        let event = ReactionUpdatedEventDTO(channel: .dummy(cid: cid), cid: cid, createdAt: .unique, message: MessagePayload.dummy())
+        let event = ReactionUpdatedEventDTO(channel: .dummy(cid: cid), cid: cid, createdAt: .unique, message: MessagePayload.dummy(), user: .dummy(userId: currentUserId))
 
         try database.writeSynchronously { session in
-            session.loadChannelRead(cid: cid, userId: self.currentUserId)?.softUnread = false
-            _ = self.middleware.handle(event: event, wsEvent: .typeReactionUpdatedEvent(event), session: session)
+            _ = ChannelReadUpdaterMiddleware(newProcessedMessageIds: { [] }).handle(event: event, session: session)
         }
 
         XCTAssertEqual(["expired": 1], try unreadChannelCountsByGroup())

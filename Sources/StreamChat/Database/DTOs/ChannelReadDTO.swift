@@ -134,14 +134,12 @@ extension NSManagedObjectContext {
     func markChannelAsRead(cid: ChannelId, userId: UserId, at: Date) {
         if let read = loadChannelRead(cid: cid, userId: userId) {
             let previousLastReadAt = read.lastReadAt
-            let wasUnread = ChannelListQueryDTO.hasUnread(of: read.channel, currentUserId: userId)
 
             // We have a read object saved, we can update it
-            read.lastReadAt = at.bridgeDate
-            read.unreadMessageCount = 0
-            read.softUnread = false
-            if userId == currentUser?.user.id {
-                updateFilteredGroupUnreadChannelCountsForUnreadTransition(of: read.channel, wasUnread: wasUnread)
+            updateChannelRead(read) {
+                $0.lastReadAt = at.bridgeDate
+                $0.unreadMessageCount = 0
+                $0.softUnread = false
             }
 
             // Mark messages authored by the current user sent within `previousLastReadAt...at` window
@@ -198,12 +196,8 @@ extension NSManagedObjectContext {
                 return
             }
 
-            let wasUnread = ChannelListQueryDTO.hasUnread(of: read.channel, currentUserId: userId)
             if read.unreadMessageCount == 0 {
-                read.softUnread = true
-            }
-            if userId == currentUser?.user.id {
-                updateFilteredGroupUnreadChannelCountsForUnreadTransition(of: read.channel, wasUnread: wasUnread)
+                updateChannelRead(read) { $0.softUnread = true }
             }
             return
         }
@@ -227,11 +221,7 @@ extension NSManagedObjectContext {
         }
         guard let message = findMessageDTO() else { return }
 
-        let wasUnread = ChannelListQueryDTO.hasUnread(of: read.channel, currentUserId: userId)
         let lastReadAt = lastReadAt ?? message.createdAt.bridgeDate
-        read.lastReadAt = lastReadAt.bridgeDate
-        read.lastReadMessageId = lastReadMessageId
-
         let excludesMessageId = request.messageId == nil
         let messagesCount = unreadMessagesCount ?? MessageDTO.countOtherUserMessages(
             in: read.channel.cid,
@@ -239,10 +229,11 @@ extension NSManagedObjectContext {
             excludingMessageId: excludesMessageId ? message.id : nil,
             context: self
         )
-        read.unreadMessageCount = Int32(messagesCount)
-        read.softUnread = false
-        if userId == currentUser?.user.id {
-            updateFilteredGroupUnreadChannelCountsForUnreadTransition(of: read.channel, wasUnread: wasUnread)
+        updateChannelRead(read) {
+            $0.lastReadAt = lastReadAt.bridgeDate
+            $0.lastReadMessageId = lastReadMessageId
+            $0.unreadMessageCount = Int32(messagesCount)
+            $0.softUnread = false
         }
     }
 
@@ -254,11 +245,18 @@ extension NSManagedObjectContext {
 
     func clearSoftUnread(for cid: ChannelId, userId: UserId) {
         guard let read = loadChannelRead(cid: cid, userId: userId), read.softUnread else { return }
-        let wasUnread = ChannelListQueryDTO.hasUnread(of: read.channel, currentUserId: userId)
-        read.softUnread = false
-        if userId == currentUser?.user.id {
-            updateFilteredGroupUnreadChannelCountsForUnreadTransition(of: read.channel, wasUnread: wasUnread)
+        updateChannelRead(read) { $0.softUnread = false }
+    }
+
+    func updateChannelRead(_ read: ChannelReadDTO, changes: (ChannelReadDTO) -> Void) {
+        // Only the current user's reads affect the unread counts.
+        guard let currentUserId = currentUser?.user.id, read.user.id == currentUserId else {
+            changes(read)
+            return
         }
+        let wasUnread = ChannelListQueryDTO.hasUnread(of: read.channel, currentUserId: currentUserId)
+        changes(read)
+        updateFilteredGroupUnreadChannelCountsForUnreadTransition(of: read.channel, wasUnread: wasUnread)
     }
 
     func loadOrCreateChannelRead(cid: ChannelId, userId: String) -> ChannelReadDTO? {

@@ -557,6 +557,7 @@ final class GroupedChannelListLinker_Tests: XCTestCase {
             queryDTO.groupNotLoadedUnreadCount = groupNotLoadedUnreadCount
             queryDTO.next = next
             queryDTO.watch = watch
+            session.updateFilteredGroupUnreadChannelCounts(for: [queryDTO])
         }
     }
 

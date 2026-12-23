@@ -82,8 +82,6 @@ protocol CurrentUserDatabaseSession {
 
     func updateFilteredGroupUnreadChannelCounts(for queries: [ChannelListQueryDTO])
 
-    func updateFilteredGroupUnreadChannelCountsForUnreadTransition(of channel: ChannelDTO, wasUnread: Bool)
-
     /// Adds the provided muted users to `CurrentUserDTO.mutedUsers`.
     /// If there's no current user set, an error will be thrown.
     @discardableResult
@@ -457,6 +455,9 @@ protocol ChannelReadDatabaseSession {
     func markChannelAsUnread(cid: ChannelId, by userId: UserId)
 
     func clearSoftUnread(for cid: ChannelId, userId: UserId)
+
+    /// Applies the changes to the read and, for the current user, updates the unread channel counts of filtered groups.
+    func updateChannelRead(_ read: ChannelReadDTO, changes: (ChannelReadDTO) -> Void)
 }
 
 protocol ChannelMuteDatabaseSession {
