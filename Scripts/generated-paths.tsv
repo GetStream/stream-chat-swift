@@ -3,5 +3,4 @@ Sources/StreamChat/Generated/OpenAPI/	openapi	Run Scripts/openapi_generate.sh. I
 Sources/StreamChat/Generated/PredefinedFilter+Generated.swift	sourcery	Run make generate. Inputs: Sources/StreamChat/.sourcery.yml, Sources/StreamChat/Generated/PredefinedFilter.stencil, Sources/StreamChat/Query/ChannelListQuery.swift, Sources/StreamChat/Query/Sorting/ChannelListSortingKey.swift
 Sources/StreamChat/Generated/SystemEnvironment+Version.swift	release	Updated by release automation. Do not change.
 Sources/StreamChatCommonUI/Generated/	swiftgen	L10n.swift: run SwiftGen with Sources/StreamChatCommonUI/.swiftgen.yml after editing Localizable.strings or Localizable.stringsdict. L10n_template.stencil: locked, ask the user before changing.
-Sources/StreamChat/StreamStarscream/	vendored	Vendored Starscream. Ask before changing.
 Sources/StreamChatUI/StreamDifferenceKit/	vendored	Vendored DifferenceKit. Run make update_differencekit version=X.Y.Z.

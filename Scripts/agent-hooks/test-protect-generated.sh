@@ -60,7 +60,7 @@ expect 0 "Sourcery template" "$(edit Sources/StreamChat/Generated/PredefinedFilt
 expect 2 "locked SwiftGen template" "$(edit Sources/StreamChatCommonUI/Generated/L10n_template.stencil)"
 expect 0 "absolute path with a space" "$(edit "$PWD/Sources/StreamChat/Models/My File.swift")"
 expect 2 "patch moving a file into vendored code" "$(patch $'*** Begin Patch\n*** Update File: Sources/StreamChat/Models/A.swift\n*** Move to: Sources/StreamChatUI/StreamDifferenceKit/A.swift\n*** End Patch\n' "$PWD")"
-expect 2 "patch mixing allowed and protected files" "$(patch $'*** Begin Patch\n*** Update File: Sources/StreamChat/Models/A.swift\n*** Add File: Sources/StreamChat/StreamStarscream/B.swift\n*** End Patch\n' "$PWD")"
+expect 2 "patch mixing allowed and protected files" "$(patch $'*** Begin Patch\n*** Update File: Sources/StreamChat/Models/A.swift\n*** Add File: Sources/StreamChatUI/StreamDifferenceKit/B.swift\n*** End Patch\n' "$PWD")"
 expect 2 "patch from a nested cwd" "$(patch $'*** Begin Patch\n*** Update File: Generated/L10n.swift\n*** End Patch\n' "$PWD/Sources/StreamChatCommonUI")"
 expect 0 "patch to regular code" "$(patch $'*** Begin Patch\n*** Update File: Sources/StreamChat/Models/A.swift\n*** End Patch\n' "$PWD")"
 expect 2 "malformed input" 'not json'

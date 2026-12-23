@@ -41,12 +41,12 @@ Write plan files to `.plans/` (gitignored), never to `docs/`. This overrides ski
 - Language: Swift 6.0 (strict concurrency enabled — `swift-tools-version:6.0`)
 - Primary distribution: Swift Package Manager (SPM)
 - Project file: `StreamChat.xcodeproj` (used for builds and tests; SPM manifest does not declare test targets)
-- Xcode: 16.x or newer (Apple Silicon supported)
+- Xcode: 26.x or newer (Apple Silicon supported)
 - Platforms / deployment targets: iOS 13+, macOS 11+, tvOS 15+ (StreamChat only) (see `Package.swift`; do not lower targets without approval)
 - CI: GitHub Actions + Fastlane (see `.github/workflows/smoke-checks.yml`)
 - Linting: SwiftLint (v0.65.1) — config in `.swiftlint.yml`
 - Formatting: SwiftFormat (v0.58.2) — config in `.swiftformat`
-- Code generation: SwiftGen (v6.5.1) — generates `L10n.swift` for localization strings
+- Code generation: SwiftGen (v6.5.1) generates `L10n.swift` for localization strings. Sourcery (v2.3.0) generates `PredefinedFilter+Generated.swift` with `make generate`
 - Git hooks: lefthook (`lefthook.yml`) — runs SwiftLint fix + SwiftFormat on pre-commit, SwiftLint strict on pre-push
 - Tool versions are pinned in `Githubfile`, each with the SHA-256 of its download, which `Scripts/bootstrap.sh` verifies. When changing a version, update its checksums too (`shasum -a 256 <file>`)
 
@@ -55,10 +55,7 @@ Write plan files to `.plans/` (gitignored), never to `docs/`. This overrides ski
 - **StreamCore** from [`stream-core-swift`](https://github.com/GetStream/stream-core-swift.git) (version requirement in `Package.swift`)
 - **swift-docc-plugin** (exact 1.0.0) — for documentation generation
 - **StreamLogsUI** from [`stream-logs-ui-swift`](https://github.com/GetStream/stream-logs-ui-swift.git) — used only by StreamChatLogsUI
-- **Vendored libraries** (do not edit directly):
-  - `Sources/StreamChatUI/StreamDifferenceKit/` — vendored DifferenceKit for collection diffing
-  - `Sources/StreamChat/StreamStarscream/` — vendored Starscream for WebSocket
-  - Update these via `make update_differencekit version=X.Y.Z`
+- **Vendored library** (do not edit directly): `Sources/StreamChatUI/StreamDifferenceKit/`, DifferenceKit for collection diffing. Update it via `make update_differencekit version=X.Y.Z`
 
 ### Project layout (high level)
 
@@ -71,14 +68,13 @@ Sources/
     Controllers/           # Channel, message, user controllers
     Database/              # Core Data persistence (DTOs, model, migrations)
     Extensions/            # Foundation/Swift extensions
-    Generated/             # Auto-generated (version) — do not edit manually
+    Generated/             # Auto-generated (OpenAPI, filters, version) — do not edit manually
     Models/                # Domain models (Channel, Message, User, etc.)
     Query/                 # Query types for filtering/sorting
     Repositories/          # Data repositories
     StateLayer/            # State observation layer
-    StreamStarscream/      # Vendored — do not edit
     Utils/                 # Utilities, common helpers
-    WebSocketClient/       # WebSocket connection management
+    WebSocketClient/       # WebSocket events, event middlewares, delivery tracking
     Workers/               # Background workers (event handling, sync)
   StreamChatUI/            # UIKit components: views, view controllers
     ChatChannel/           # Channel view & sub-components
@@ -91,7 +87,6 @@ Sources/
     Gallery/               # Media gallery
     MessageActionsPopup/   # Message action menus
     Navigation/            # Navigation routers
-    Resources/             # UIKit-specific resources
     Utils/                 # UIKit utilities
     VoiceRecording/        # Voice recording components
     StreamDifferenceKit/   # Vendored — do not edit
@@ -107,7 +102,7 @@ DemoApp/                   # Primary demo app (use to validate UI changes)
 DemoAppPush/               # Push notification extension for the demo
 DemoShare/                 # Share extension for the demo
 Examples/                  # Clone apps: iMessage, Slack, Messenger, YouTube, EdgeCases
-Integration/               # SPM & CocoaPods integration samples
+Integration/               # SPM integration sample
 TestTools/
   StreamChatTestTools/     # Test mocks, fakes, fixtures, assertions
   StreamChatTestMockServer/ # Mock server for E2E tests
@@ -137,7 +132,7 @@ Each module folder under `Sources/` and `Tests/` is a synchronized folder owned 
 2. Resolve packages.
 3. Choose an iOS Simulator (e.g., iPhone 17 Pro) and Build.
 
-Optional: run `Scripts/bootstrap.sh` to install pinned versions of SwiftLint, SwiftFormat, and SwiftGen, and to set up lefthook git hooks.
+Optional: run `Scripts/bootstrap.sh` to install pinned versions of SwiftLint, SwiftFormat, SwiftGen, and Sourcery, and to set up lefthook git hooks.
 
 ### Demo app
 
@@ -152,6 +147,7 @@ Available shared schemes (under `StreamChat.xcodeproj/xcshareddata/xcschemes/`):
   - `StreamChatTests` — runs core unit tests
   - `StreamChatTestToolsTests` — runs test tools tests
   - `DemoApp` — builds and runs the demo app
+  - `DemoAppPush`, `DemoAppTV` — the demo's push extension and the tvOS demo app
   - `StreamChatUITestsApp` — builds and runs the E2E test harness
   - `StreamChatUITestsAppUITests` — runs E2E / UI automation tests
   - `iMessage`, `Slack`, `Messenger`, `YouTube` — example/clone apps
@@ -213,14 +209,11 @@ Regenerate OpenAPI code with `Scripts/openapi_generate.sh`. See [development](sk
 
 ### Localization
 
-The SDK uses `defaultLocalization: "en"`. String resources live in `Sources/StreamChatCommonUI/Resources/`. After modifying `.strings` files, regenerate `L10n.swift` by running SwiftGen (or let CI handle it). Always use `L10n` accessors for user-facing strings rather than raw string literals.
+The SDK uses `defaultLocalization: "en"`. String resources live in `Sources/StreamChatCommonUI/Resources/`. After modifying `.strings` files, regenerate `L10n.swift` with SwiftGen. Building the StreamChatCommonUI target in Xcode does this when SwiftGen is installed. CI does not check or commit it. Always use `L10n` accessors for user-facing strings rather than raw string literals.
 
 ### Concurrency model
 
-The project uses Swift 6.0 strict concurrency. When adding new code:
-- Use `Sendable` conformances where needed for cross-isolation transfers
-- Avoid introducing data races; the compiler will enforce actor isolation
-- Mark UI-bound types and controllers appropriately for `@MainActor` when necessary
+The project uses Swift 6.0 strict concurrency. The rules for each layer are in [patterns](skills/development/references/patterns.md).
 
 ### Development guidelines
 
@@ -294,11 +287,11 @@ Compatibility & distribution
 
 ### Pull Requests
 
-- Use the Github CLI to create a PR and use the Linear MCP to link the relevant issue assigned to me.
+- Use the Github CLI to create a PR and use the Linear MCP to link the relevant issue assigned to the current user.
 - When creating a PR, the base branch should be the `develop` branch.
 - Make sure that the PR respects the PR template in `.github/PULL_REQUEST_TEMPLATE.md`.
 - Make sure to fill the template with atomic information, do not mention things that were done and then reverted in this same PR.
-- Do not write "Made with Cursor" in the PR description.
+- Do not add agent attribution, such as "Made with Cursor", to the PR description.
 
 ### Review comments
 
