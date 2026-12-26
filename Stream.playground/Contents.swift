@@ -22,7 +22,7 @@ let client = ChatClient(
     config: .init(apiKeyString: apiKeyString)
 )
 
-let token: Token = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoibHVrZV9za3l3YWxrZXIifQ.kFSLHRB5X62t0Zlc7nwczWUfsQMwfkpylC6jCUZ6Mc0"
+let token: Token = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpYXQiOjE3OTgyNzkzNzYsInVzZXJfaWQiOiJsdWtlX3NreXdhbGtlciJ9.Xyv0_1WBXMeORGGsB_wdSMfPgZ-4GNOYsu97bxLGwSY"
 
 client.connectUser(
     userInfo: UserInfo(
