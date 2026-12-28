@@ -177,6 +177,75 @@ final class DraftMessagesRepository_Tests: XCTestCase {
         XCTAssertEqual(custom["key"] as? String, "value")
     }
 
+    func test_updateDraft_whenMixedLocalAndRemoteAttachments_preservesAllAttachments() throws {
+        let channelId = ChannelId.unique
+        let text = "Draft with local and remote attachments"
+        try savePreExistingData(channelId: channelId, threadId: nil)
+
+        let remoteURL = URL(string: "https://getstream.io/remote.pdf")!
+        let remoteAttachment = AnyAttachmentPayload(
+            payload: FileAttachmentPayload(
+                title: "remote.pdf",
+                assetRemoteURL: remoteURL,
+                file: .init(type: .pdf, size: 1024, mimeType: "application/pdf"),
+                extraData: nil
+            )
+        )
+        let attachments: [AnyAttachmentPayload] = [.mockImage, .mockFile, remoteAttachment]
+
+        nonisolated(unsafe) var savedDraft: DraftMessage?
+        let completionCalled = expectation(description: "completion called")
+        repository.updateDraft(
+            for: channelId,
+            threadId: nil,
+            text: text,
+            isSilent: false,
+            showReplyInChannel: false,
+            command: nil,
+            arguments: nil,
+            attachments: attachments,
+            mentionedUserIds: [],
+            quotedMessageId: nil,
+            extraData: [:]
+        ) { result in
+            XCTAssertNil(result.error)
+            savedDraft = result.value
+            completionCalled.fulfill()
+        }
+
+        wait(for: [apiClient.request_expectation], timeout: defaultTimeout)
+
+        let requestBodyMessage = try XCTUnwrap(apiClient.request_endpoint?.bodyAsDictionary()["message"] as? [String: Any])
+        let requestDraftId = try XCTUnwrap(requestBodyMessage["id"] as? String)
+        let requestAttachments = try XCTUnwrap(requestBodyMessage["attachments"] as? [[String: Any]])
+        XCTAssertEqual(requestAttachments.count, 1)
+
+        let serverDraftPayload = DraftPayload.dummy(
+            cid: channelId,
+            channelPayload: .dummy(cid: channelId),
+            message: .dummy(
+                id: requestDraftId,
+                text: text,
+                attachments: [.file(title: "remote.pdf", assetURL: remoteURL)]
+            )
+        )
+        apiClient.test_simulateResponse(.success(CreateDraftResponse.dummy(draft: serverDraftPayload)))
+
+        wait(for: [completionCalled], timeout: defaultTimeout)
+
+        let draft = try XCTUnwrap(savedDraft)
+        XCTAssertEqual(draft.attachments.count, 3)
+        XCTAssertEqual(
+            draft.attachments.compactMap { $0.uploadingState?.localFileURL },
+            [AnyAttachmentPayload.mockImage.localFileURL, AnyAttachmentPayload.mockFile.localFileURL]
+        )
+        let restoredRemote = try XCTUnwrap(
+            draft.attachments.last?.attachment(payloadType: FileAttachmentPayload.self)
+        )
+        XCTAssertEqual(restoredRemote.assetURL, remoteURL)
+        XCTAssertNil(restoredRemote.uploadingState)
+    }
+
     func test_updateDraft_whenFailure() {
         let channelId = ChannelId.unique
         let text = "Draft message"
