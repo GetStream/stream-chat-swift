@@ -607,6 +607,11 @@ public extension ChatChannel {
         ownCapabilities.contains(.connectEvents)
     }
 
+    /// Can the current user add attachments to messages in this channel.
+    var canCreateAttachment: Bool {
+        ownCapabilities.contains(.createAttachment)
+    }
+
     /// Can the current user delete any message from this channel.
     var canDeleteAnyMessage: Bool {
         ownCapabilities.contains(.deleteAnyMessage)
