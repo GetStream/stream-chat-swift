@@ -23,7 +23,7 @@ The public API, as the SDK uses it, is fine. Tooling and agent skills that need 
 
 ### Skills
 
-Skills live in `skills/`. Read only the relevant skills. Open `SKILL.md` directly if automatic discovery is unavailable.
+Skills live in `skills/`. Before changing code, read the development skill. Before writing or running tests, read the test skill. Open `SKILL.md` directly if automatic discovery is unavailable.
 
 | Task | Skill |
 | --- | --- |
