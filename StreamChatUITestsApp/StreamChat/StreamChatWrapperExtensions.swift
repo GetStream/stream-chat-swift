@@ -3,14 +3,14 @@
 //
 
 import Foundation
+import StreamChatUI
+import UIKit
 #if TESTS
 import OHHTTPStubs
 @testable import StreamChat
 #else
 import StreamChat
 #endif
-import StreamChatUI
-import UIKit
 
 extension StreamChatWrapper {
     func mockConnection(isConnected: Bool) {

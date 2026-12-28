@@ -396,9 +396,9 @@ import XCTest
 
         let messageWithMarkdownOrderedList = """
            The UPS Store
-
+        
            123 S Beverly st
-
+        
            Beverly Hills CA 1233210.
         """
 

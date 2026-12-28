@@ -893,9 +893,11 @@ public class LivestreamChannelController: AppStateObserverDelegate, @unchecked S
         }
         guard canSendTypingEvents else {
             callback {
-                completion?(failsWhenDisabled
-                    ? ClientError.ChannelFeatureDisabled("Channel feature: typing events is disabled for this channel.")
-                    : nil)
+                completion?(
+                    failsWhenDisabled
+                        ? ClientError.ChannelFeatureDisabled("Channel feature: typing events is disabled for this channel.")
+                        : nil
+                )
             }
             return
         }

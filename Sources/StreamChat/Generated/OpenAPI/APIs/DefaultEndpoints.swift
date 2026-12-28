@@ -398,7 +398,9 @@ extension Endpoint {
         )
     }
 
-    static func ban(banRequest: BanRequest, requiresConnectionId: Bool = false) -> Endpoint<EmptyResponse> {
+    static func ban(banRequest: BanRequest, requiresConnectionId: Bool = false) -> Endpoint<
+        EmptyResponse
+    > {
         return .init(
             path: .ban,
             method: .post,
@@ -408,7 +410,9 @@ extension Endpoint {
         )
     }
 
-    static func blockUsers(blockUsersRequest: BlockUsersRequest, requiresConnectionId: Bool = false) -> Endpoint<BlockUsersResponse> {
+    static func blockUsers(blockUsersRequest: BlockUsersRequest, requiresConnectionId: Bool = false) -> Endpoint<
+        BlockUsersResponse
+    > {
         return .init(
             path: .blockUsers,
             method: .post,
@@ -594,7 +598,9 @@ extension Endpoint {
         )
     }
 
-    static func deleteDevice(id: String, requiresConnectionId: Bool = false) -> Endpoint<EmptyResponse> {
+    static func deleteDevice(id: String, requiresConnectionId: Bool = false) -> Endpoint<
+        EmptyResponse
+    > {
         return .init(
             path: .deleteDevice,
             method: .delete,
@@ -623,7 +629,9 @@ extension Endpoint {
         )
     }
 
-    static func deleteFile(url: String?, requiresConnectionId: Bool = false) -> Endpoint<EmptyResponse> {
+    static func deleteFile(url: String?, requiresConnectionId: Bool = false) -> Endpoint<
+        EmptyResponse
+    > {
         return .init(
             path: .deleteFile,
             method: .delete,
@@ -635,7 +643,9 @@ extension Endpoint {
         )
     }
 
-    static func deleteImage(url: String?, requiresConnectionId: Bool = false) -> Endpoint<EmptyResponse> {
+    static func deleteImage(url: String?, requiresConnectionId: Bool = false) -> Endpoint<
+        EmptyResponse
+    > {
         return .init(
             path: .deleteImage,
             method: .delete,
@@ -665,7 +675,9 @@ extension Endpoint {
         )
     }
 
-    static func deletePoll(pollId: String, requiresConnectionId: Bool = false) -> Endpoint<EmptyResponse> {
+    static func deletePoll(pollId: String, requiresConnectionId: Bool = false) -> Endpoint<
+        EmptyResponse
+    > {
         return .init(
             path: .deletePoll(pollId: pollId),
             method: .delete,
@@ -690,7 +702,9 @@ extension Endpoint {
         )
     }
 
-    static func deleteReaction(id: String, type: String, requiresConnectionId: Bool = false) -> Endpoint<DeleteReactionResponse> {
+    static func deleteReaction(id: String, type: String, requiresConnectionId: Bool = false) -> Endpoint<
+        DeleteReactionResponse
+    > {
         return .init(
             path: .deleteReaction(id: id, type: type),
             method: .delete,
@@ -700,7 +714,9 @@ extension Endpoint {
         )
     }
 
-    static func deleteReminder(messageId: String, requiresConnectionId: Bool = false) -> Endpoint<EmptyResponse> {
+    static func deleteReminder(messageId: String, requiresConnectionId: Bool = false) -> Endpoint<
+        EmptyResponse
+    > {
         return .init(
             path: .deleteReminder(messageId: messageId),
             method: .delete,
@@ -710,7 +726,9 @@ extension Endpoint {
         )
     }
 
-    static func deleteScheduledMessage(id: String, requiresConnectionId: Bool = false) -> Endpoint<DeleteScheduledMessageResponse> {
+    static func deleteScheduledMessage(id: String, requiresConnectionId: Bool = false) -> Endpoint<
+        DeleteScheduledMessageResponse
+    > {
         return .init(
             path: .deleteScheduledMessage(id: id),
             method: .delete,
@@ -720,7 +738,9 @@ extension Endpoint {
         )
     }
 
-    static func deleteUserGroup(id: String, teamId: String?, requiresConnectionId: Bool = false) -> Endpoint<EmptyResponse> {
+    static func deleteUserGroup(id: String, teamId: String?, requiresConnectionId: Bool = false) -> Endpoint<
+        EmptyResponse
+    > {
         return .init(
             path: .deleteUserGroup(id: id),
             method: .delete,
@@ -732,7 +752,9 @@ extension Endpoint {
         )
     }
 
-    static func flag(flagRequest: FlagRequest, requiresConnectionId: Bool = false) -> Endpoint<EmptyResponse> {
+    static func flag(flagRequest: FlagRequest, requiresConnectionId: Bool = false) -> Endpoint<
+        EmptyResponse
+    > {
         return .init(
             path: .flag,
             method: .post,
@@ -752,7 +774,9 @@ extension Endpoint {
         )
     }
 
-    static func getBlockedUsers(requiresConnectionId: Bool = false) -> Endpoint<GetBlockedUsersResponse> {
+    static func getBlockedUsers(requiresConnectionId: Bool = false) -> Endpoint<
+        GetBlockedUsersResponse
+    > {
         return .init(
             path: .getBlockedUsers,
             method: .get,
@@ -779,7 +803,9 @@ extension Endpoint {
         )
     }
 
-    static func getMessage(id: String, requiresConnectionId: Bool = false) -> Endpoint<GetMessageResponse> {
+    static func getMessage(id: String, requiresConnectionId: Bool = false) -> Endpoint<
+        GetMessageResponse
+    > {
         return .init(
             path: .getMessage(id: id),
             method: .get,
@@ -859,12 +885,22 @@ extension Endpoint {
                 "id_gt": idGt,
                 "id_lte": idLte,
                 "id_lt": idLt,
-                "pinned_at_after_or_equal": pinnedAtAfterOrEqual.flatMap { CodableHelper.dateFormatter.string(from: $0) },
-                "pinned_at_after": pinnedAtAfter.flatMap { CodableHelper.dateFormatter.string(from: $0) },
-                "pinned_at_before_or_equal": pinnedAtBeforeOrEqual.flatMap { CodableHelper.dateFormatter.string(from: $0) },
-                "pinned_at_before": pinnedAtBefore.flatMap { CodableHelper.dateFormatter.string(from: $0) },
+                "pinned_at_after_or_equal": pinnedAtAfterOrEqual.flatMap { CodableHelper.dateFormatter.string(
+                    from: $0
+                ) },
+                "pinned_at_after": pinnedAtAfter.flatMap { CodableHelper.dateFormatter.string(
+                    from: $0
+                ) },
+                "pinned_at_before_or_equal": pinnedAtBeforeOrEqual.flatMap { CodableHelper.dateFormatter.string(
+                    from: $0
+                ) },
+                "pinned_at_before": pinnedAtBefore.flatMap { CodableHelper.dateFormatter.string(
+                    from: $0
+                ) },
                 "id_around": idAround,
-                "pinned_at_around": pinnedAtAround.flatMap { CodableHelper.dateFormatter.string(from: $0) },
+                "pinned_at_around": pinnedAtAround.flatMap { CodableHelper.dateFormatter.string(
+                    from: $0
+                ) },
                 "sort": sort.flatMap { try? CodableHelper.encode($0).get() }.flatMap { String(
                     data: $0,
                     encoding: .utf8
@@ -949,7 +985,9 @@ extension Endpoint {
         )
     }
 
-    static func getUserGroup(id: String, teamId: String?, requiresConnectionId: Bool = false) -> Endpoint<UserGroupResponse> {
+    static func getUserGroup(id: String, teamId: String?, requiresConnectionId: Bool = false) -> Endpoint<
+        UserGroupResponse
+    > {
         return .init(
             path: .getUserGroup(id: id),
             method: .get,
@@ -961,7 +999,9 @@ extension Endpoint {
         )
     }
 
-    static func getUserLiveLocations(requiresConnectionId: Bool = false) -> Endpoint<SharedLocationsResponse> {
+    static func getUserLiveLocations(requiresConnectionId: Bool = false) -> Endpoint<
+        SharedLocationsResponse
+    > {
         return .init(
             path: .getUserLiveLocations,
             method: .get,
@@ -1086,7 +1126,9 @@ extension Endpoint {
         )
     }
 
-    static func mute(muteRequest: MuteRequest, requiresConnectionId: Bool = false) -> Endpoint<MuteResponse> {
+    static func mute(muteRequest: MuteRequest, requiresConnectionId: Bool = false) -> Endpoint<
+        MuteResponse
+    > {
         return .init(
             path: .mute,
             method: .post,
@@ -1153,7 +1195,9 @@ extension Endpoint {
         )
     }
 
-    static func queryMembers(payload: QueryMembersPayload?, requiresConnectionId: Bool = false) -> Endpoint<MembersResponse> {
+    static func queryMembers(payload: QueryMembersPayload?, requiresConnectionId: Bool = false) -> Endpoint<
+        MembersResponse
+    > {
         return .init(
             path: .queryMembers,
             method: .get,
@@ -1249,7 +1293,9 @@ extension Endpoint {
         )
     }
 
-    static func queryUsers(payload: QueryUsersPayload?, requiresConnectionId: Bool = false) -> Endpoint<QueryUsersResponse> {
+    static func queryUsers(payload: QueryUsersPayload?, requiresConnectionId: Bool = false) -> Endpoint<
+        QueryUsersResponse
+    > {
         return .init(
             path: .queryUsers,
             method: .get,
@@ -1292,7 +1338,9 @@ extension Endpoint {
         )
     }
 
-    static func search(payload: SearchPayload?, requiresConnectionId: Bool = false) -> Endpoint<SearchResponse> {
+    static func search(payload: SearchPayload?, requiresConnectionId: Bool = false) -> Endpoint<
+        SearchResponse
+    > {
         return .init(
             path: .search,
             method: .get,
@@ -1307,7 +1355,9 @@ extension Endpoint {
         )
     }
 
-    static func searchAll(searchAllRequest: SearchAllRequest, requiresConnectionId: Bool = true) -> Endpoint<SearchAllResponse> {
+    static func searchAll(searchAllRequest: SearchAllRequest, requiresConnectionId: Bool = true) -> Endpoint<
+        SearchAllResponse
+    > {
         return .init(
             path: .searchAll,
             method: .post,
@@ -1407,7 +1457,9 @@ extension Endpoint {
         )
     }
 
-    static func sendScheduledMessageNow(id: String, requiresConnectionId: Bool = false) -> Endpoint<SendScheduledMessageNowResponse> {
+    static func sendScheduledMessageNow(id: String, requiresConnectionId: Bool = false) -> Endpoint<
+        SendScheduledMessageNowResponse
+    > {
         return .init(
             path: .sendScheduledMessageNow(id: id),
             method: .post,
@@ -1417,7 +1469,9 @@ extension Endpoint {
         )
     }
 
-    static func showChannel(type: String, id: String, requiresConnectionId: Bool = false) -> Endpoint<EmptyResponse> {
+    static func showChannel(type: String, id: String, requiresConnectionId: Bool = false) -> Endpoint<
+        EmptyResponse
+    > {
         return .init(
             path: .showChannel(type: type, id: id),
             method: .post,
@@ -1427,7 +1481,9 @@ extension Endpoint {
         )
     }
 
-    static func stopWatchingChannel(type: String, id: String, requiresConnectionId: Bool = true) -> Endpoint<EmptyResponse> {
+    static func stopWatchingChannel(type: String, id: String, requiresConnectionId: Bool = true) -> Endpoint<
+        EmptyResponse
+    > {
         return .init(
             path: .stopWatchingChannel(type: type, id: id),
             method: .post,
@@ -1455,7 +1511,9 @@ extension Endpoint {
         )
     }
 
-    static func transcribeMessage(id: String, requiresConnectionId: Bool = false) -> Endpoint<EmptyResponse> {
+    static func transcribeMessage(id: String, requiresConnectionId: Bool = false) -> Endpoint<
+        EmptyResponse
+    > {
         return .init(
             path: .transcribeMessage(id: id),
             method: .post,
@@ -1494,7 +1552,9 @@ extension Endpoint {
         )
     }
 
-    static func unban(targetUserId: String, channelCid: String?, requiresConnectionId: Bool = false) -> Endpoint<EmptyResponse> {
+    static func unban(targetUserId: String, channelCid: String?, requiresConnectionId: Bool = false) -> Endpoint<
+        EmptyResponse
+    > {
         return .init(
             path: .unban,
             method: .post,
@@ -1520,7 +1580,9 @@ extension Endpoint {
         )
     }
 
-    static func unmute(unmuteRequest: UnmuteRequest, requiresConnectionId: Bool = false) -> Endpoint<UnmuteUsersResponse> {
+    static func unmute(unmuteRequest: UnmuteRequest, requiresConnectionId: Bool = false) -> Endpoint<
+        UnmuteUsersResponse
+    > {
         return .init(
             path: .unmute,
             method: .post,
@@ -1543,7 +1605,9 @@ extension Endpoint {
         )
     }
 
-    static func unreadCounts(includeLargeChannels: Bool?, requiresConnectionId: Bool = false) -> Endpoint<CurrentUserUnreads> {
+    static func unreadCounts(includeLargeChannels: Bool?, requiresConnectionId: Bool = false) -> Endpoint<
+        CurrentUserUnreads
+    > {
         return .init(
             path: .unreadCounts,
             method: .get,
@@ -1767,7 +1831,9 @@ extension Endpoint {
         )
     }
 
-    static func uploadFile(multipartFormData: MultipartFormData, requiresConnectionId: Bool = false) -> Endpoint<FileUploadResponse> {
+    static func uploadFile(multipartFormData: MultipartFormData, requiresConnectionId: Bool = false) -> Endpoint<
+        FileUploadResponse
+    > {
         return .init(
             path: .uploadFile,
             method: .post,
@@ -1777,7 +1843,9 @@ extension Endpoint {
         )
     }
 
-    static func uploadImage(multipartFormData: MultipartFormData, requiresConnectionId: Bool = false) -> Endpoint<ImageUploadResponse> {
+    static func uploadImage(multipartFormData: MultipartFormData, requiresConnectionId: Bool = false) -> Endpoint<
+        ImageUploadResponse
+    > {
         return .init(
             path: .uploadImage,
             method: .post,

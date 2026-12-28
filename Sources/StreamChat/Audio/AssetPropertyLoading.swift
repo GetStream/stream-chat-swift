@@ -171,7 +171,8 @@ public struct StreamAssetPropertyLoader: AssetPropertyLoading {
                 .failure(AssetPropertyLoadingCompositeError(
                     failedProperties: failedProperties,
                     cancelledProperties: cancelledProperties
-                )))
+                ))
+            )
         }
     }
 }
