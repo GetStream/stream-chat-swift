@@ -278,14 +278,12 @@ struct DemoApiKeys: RawRepresentable, Equatable, Hashable {
         self.rawValue = rawValue
     }
 
-    static let frankfurtC1: DemoApiKeys = .init(rawValue: "8br4watad788") // UIKit default
     static let frankfurtC2: DemoApiKeys = .init(rawValue: "pd67s34fzpgw") // Frankfurt C2 Staging
     static let usEastC6: DemoApiKeys = .init(rawValue: "zcgvnykxsfm8") // SwiftUI default
     static let usEastStaging: DemoApiKeys = .init(rawValue: "vfa6gxospjf0") // US East staging, app 1731829
 
     var appName: String? {
         switch self {
-        case .frankfurtC1: return "UIKit"
         case .frankfurtC2: return "Frankfurt C2 Staging"
         case .usEastC6: return "SwiftUI"
         case .usEastStaging: return "US East Staging"
@@ -295,7 +293,6 @@ struct DemoApiKeys: RawRepresentable, Equatable, Hashable {
 
     var customBaseURL: URL? {
         switch self {
-        case .frankfurtC1: return nil
         case .frankfurtC2: return URL(string: "https://chat-edge-frankfurt-ce1.stream-io-api.com/")
         case .usEastC6: return nil
         case .usEastStaging: return URL(string: "https://chat-edge-us-east1-ce1.gcp.stream-io-api.com/")
@@ -325,8 +322,6 @@ enum DemoUserTokens {
 
     static var luke: Token {
         switch apiKeyString {
-        case DemoApiKeys.frankfurtC1:
-            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoibHVrZV9za3l3YWxrZXIifQ.kFSLHRB5X62t0Zlc7nwczWUfsQMwfkpylC6jCUZ6Mc0"
         case DemoApiKeys.frankfurtC2:
             "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoibHVrZV9za3l3YWxrZXIifQ.hZ59SWtp_zLKVV9ShkqkTsCGi_jdPHly7XNCf5T_Ev0"
         case DemoApiKeys.usEastC6:
@@ -338,8 +333,6 @@ enum DemoUserTokens {
     
     static var leia: Token {
         switch apiKeyString {
-        case DemoApiKeys.frankfurtC1:
-            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoibGVpYV9vcmdhbmEifQ.IzwBuaYwX5dRvnDDnJN2AyW3wwfYwgQm3w-1RD4BLPU"
         case DemoApiKeys.frankfurtC2:
             "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoibGVpYV9vcmdhbmEifQ.8NXs4DZrx_hljsaC8d6xlZ07FUgenKmb6hDNU-KFQ3M"
         case DemoApiKeys.usEastC6:
@@ -351,8 +344,6 @@ enum DemoUserTokens {
     
     static var hanSolo: Token {
         switch apiKeyString {
-        case DemoApiKeys.frankfurtC1:
-            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoiaGFuX3NvbG8ifQ.R6PkQeGPcusALmhvaST50lwroL_JkZnI3Q7hQ1Hvj3k"
         case DemoApiKeys.frankfurtC2:
             "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoiaGFuX3NvbG8ifQ.lLYA_RUGZlmWULg-En-7tbTAuoVWFSR1-ad_e7s8PqM"
         case DemoApiKeys.usEastC6:
@@ -364,8 +355,6 @@ enum DemoUserTokens {
     
     static var lando: Token {
         switch apiKeyString {
-        case DemoApiKeys.frankfurtC1:
-            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoibGFuZG9fY2Fscmlzc2lhbiJ9.n_K7d-FroQzBUxETNcEQYqiW_U9CPjRHZHT1hyAjlAQ"
         case DemoApiKeys.frankfurtC2:
             "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoibGFuZG9fY2Fscmlzc2lhbiJ9.QIxUC5nTo3x1C4bkyEv5b8-pHZwIE5BDeRuBw4Z1K14"
         case DemoApiKeys.usEastC6:
@@ -377,8 +366,6 @@ enum DemoUserTokens {
     
     static var chewbacca: Token {
         switch apiKeyString {
-        case DemoApiKeys.frankfurtC1:
-            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoiY2hld2JhY2NhIn0.4nNFfO0dehvdLxDUGaMQPpMliSTGjHqh1C2Zo8wyaeM"
         case DemoApiKeys.frankfurtC2:
             "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoiY2hld2JhY2NhIn0.4FJLy1za8OWCS8Bf6fW76w_TGfvJ0Q8o60gLk0qtrnc"
         case DemoApiKeys.usEastC6:
@@ -390,8 +377,6 @@ enum DemoUserTokens {
     
     static var c3po: Token {
         switch apiKeyString {
-        case DemoApiKeys.frankfurtC1:
-            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoiYy0zcG8ifQ.J4Xzu8rKP1XWQvSNV6wzWKW403qKd5N3FalpWXTDauw"
         case DemoApiKeys.frankfurtC2:
             "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoiYy0zcG8ifQ.CHaRSL3UfqDjUbp-W3VCxcTbD40YzdNKt_X7of9e5hY"
         case DemoApiKeys.usEastC6:
@@ -403,8 +388,6 @@ enum DemoUserTokens {
     
     static var r2d2: Token {
         switch apiKeyString {
-        case DemoApiKeys.frankfurtC1:
-            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoicjItZDIifQ.UpSEW8jA2tYsUTPKbdFGMtHHnu9_AnEQqTK6TdT8L1g"
         case DemoApiKeys.frankfurtC2:
             "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoicjItZDIifQ.eew9OeGYjpyYY44s0R5PyMAy5mwlyUYnKJRDPccV2hM"
         case DemoApiKeys.usEastC6:
@@ -416,8 +399,6 @@ enum DemoUserTokens {
     
     static var anakin: Token {
         switch apiKeyString {
-        case DemoApiKeys.frankfurtC1:
-            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoiYW5ha2luX3NreXdhbGtlciJ9.oJkwakjdqw6gCA3-kaUaKqSVEcWO5ob5DJuyJCtnT6U"
         case DemoApiKeys.frankfurtC2:
             "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoiYW5ha2luX3NreXdhbGtlciJ9.4Rsce_GZeY9g4SHAVgqkjgqAHl70_8iSHCAYeRSuMY8"
         case DemoApiKeys.usEastC6:
@@ -429,8 +410,6 @@ enum DemoUserTokens {
     
     static var obiwan: Token {
         switch apiKeyString {
-        case DemoApiKeys.frankfurtC1:
-            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoib2JpLXdhbl9rZW5vYmkifQ.AVOtnXtMq9crXFwl68BrBRob335phYpYfPPq5i2agUM"
         case DemoApiKeys.frankfurtC2:
             "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoib2JpLXdhbl9rZW5vYmkifQ.837rrq4z5caoA_xIiTVo7lRGj0hK3NxpBZ-gXPLkjvY"
         case DemoApiKeys.usEastC6:
@@ -442,8 +421,6 @@ enum DemoUserTokens {
     
     static var padme: Token {
         switch apiKeyString {
-        case DemoApiKeys.frankfurtC1:
-            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoicGFkbWVfYW1pZGFsYSJ9.X8CwsnrWKvdrS6XchcUMZDLh_W0X4Gpx-oNyjGAdenI"
         case DemoApiKeys.frankfurtC2:
             "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoicGFkbWVfYW1pZGFsYSJ9.4czOc0NE73usN7eSUoWzg6-_sw5BhahE_QRMC-minHc"
         case DemoApiKeys.usEastC6:
@@ -455,8 +432,6 @@ enum DemoUserTokens {
     
     static var quiGonJinn: Token {
         switch apiKeyString {
-        case DemoApiKeys.frankfurtC1:
-            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoicXVpLWdvbl9qaW5uIn0.EDuyuTkyzG1OA3ROwa3sK8-K_U2MGREsY4Ic7flXvzw"
         case DemoApiKeys.frankfurtC2:
             "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoicXVpLWdvbl9qaW5uIn0.P4Dwkdze9u_fcz8LtDb8ngroYVDKjT0eZoRoIsDB0oA"
         case DemoApiKeys.usEastC6:
@@ -468,8 +443,6 @@ enum DemoUserTokens {
     
     static var maceWindu: Token {
         switch apiKeyString {
-        case DemoApiKeys.frankfurtC1:
-            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoibWFjZV93aW5kdSJ9.x8xFcOQFr0XUDeA3BH0ISsR2VSmWSxmMgbnz8lprV58"
         case DemoApiKeys.frankfurtC2:
             "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoibWFjZV93aW5kdSJ9.YzF0Nw8A-2lLgce-eVn6FCH1E2qZ_iSHECoaRJwXpPk"
         case DemoApiKeys.usEastC6:
@@ -481,8 +454,6 @@ enum DemoUserTokens {
     
     static var jarJarBinks: Token {
         switch apiKeyString {
-        case DemoApiKeys.frankfurtC1:
-            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoiamFyX2phcl9iaW5rcyJ9.5-GhGE8sqlxKNUMyBGovrkoaxgkEQAUMJ3CZfcxyrZg"
         case DemoApiKeys.frankfurtC2:
             "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoiamFyX2phcl9iaW5rcyJ9.0Er20q16yB849nTfxmpuk5WwYc7VQWxVQ11jqIzGakk"
         case DemoApiKeys.usEastC6:
@@ -494,8 +465,6 @@ enum DemoUserTokens {
     
     static var darthMaul: Token {
         switch apiKeyString {
-        case DemoApiKeys.frankfurtC1:
-            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoiZGFydGhfbWF1bCJ9._cbBA2ThWpXcyxwvBV6gvqAwnw0lvzfHAlZ4stGqf2o"
         case DemoApiKeys.frankfurtC2:
             "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoiZGFydGhfbWF1bCJ9.xuUrNRTZEIBYHBAJzi4sJVxSIEEii_GF2AQcLMXzg9o"
         case DemoApiKeys.usEastC6:
@@ -507,8 +476,6 @@ enum DemoUserTokens {
     
     static var countDooku: Token {
         switch apiKeyString {
-        case DemoApiKeys.frankfurtC1:
-            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoiY291bnRfZG9va3UifQ.0sN_cPTKrXsxC23WUSIBUQK5IUZsdGijmqY50HJERQw"
         case DemoApiKeys.frankfurtC2:
             "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoiY291bnRfZG9va3UifQ.N3z0edz50FGK7SmCkbNaKBR0DFZdnTwt3mGFrH0WQkQ"
         case DemoApiKeys.usEastC6:
@@ -520,8 +487,6 @@ enum DemoUserTokens {
     
     static var generalGrievous: Token {
         switch apiKeyString {
-        case DemoApiKeys.frankfurtC1:
-            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoiZ2VuZXJhbF9ncmlldm91cyJ9.FPRvRoeZdALErBA1bDybch4xY-c5CEinuc9qqEPzX4E"
         case DemoApiKeys.frankfurtC2:
             "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoiZ2VuZXJhbF9ncmlldm91cyJ9.vMoJdWKPt4rsRtcdHiYZxlVkn2jybz5OvpwJnwA5JBk"
         case DemoApiKeys.usEastC6:

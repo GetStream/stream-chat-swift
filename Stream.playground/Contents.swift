@@ -14,7 +14,7 @@ PlaygroundPage.current.needsIndefiniteExecution = true
 
  ⚠️ Please, feel free to change the playground and test different components, but do not commit the changes.
  */
-let apiKeyString = "8br4watad788"
+let apiKeyString = "zcgvnykxsfm8"
 
 LogConfig.level = .info
 
@@ -22,7 +22,7 @@ let client = ChatClient(
     config: .init(apiKeyString: apiKeyString)
 )
 
-let token: Token = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoibHVrZV9za3l3YWxrZXIifQ.kFSLHRB5X62t0Zlc7nwczWUfsQMwfkpylC6jCUZ6Mc0"
+let token: Token = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoibHVrZV9za3l3YWxrZXIifQ.b6EiC8dq2AHk0JPfI-6PN-AM9TVzt8JV-qB1N9kchlI"
 
 client.connectUser(
     userInfo: UserInfo(
