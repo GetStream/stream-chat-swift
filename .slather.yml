@@ -11,6 +11,7 @@ ignore:
   - "Tests/**/*"
   - "**/*_Vendor.swift"
   - "**/Generated/*.swift"
+  - "Sources/StreamChat/StreamStarscream"
   - "StreamChatUITestsApp"
   - "StreamChatUITestsAppUITests"
   - "**/*/Deprecations.swift"

@@ -17,13 +17,13 @@ description: >-
    | `Sources/StreamChatUI/`, `Sources/StreamChatCommonUI/` | [uikit](references/uikit.md) |
    | `Sources/StreamChat/Generated/OpenAPI/`, `Scripts/openapi*`, or a type, value or property that comes from the API | [openapi](references/openapi.md) |
 
-4. Never edit generated or vendored code by hand. `Scripts/generated-paths.tsv` lists those paths and how to change each. Change the generator's inputs and regenerate.
+4. Never edit generated or vendored code by hand. See "Generated code" and "Dependencies" in AGENTS.md. Change the generator's inputs and regenerate.
 5. Verify the change with the [test](../test/SKILL.md) skill before reporting it as done.
 
 ## Rule labels
 
 The references label each rule:
 
-- `required`: breaking it fails the build, a script or CI, or breaks users.
+- `required`: breaking it fails the build or CI, breaks users, or breaks something the layer's current code relies on.
 - `convention`: the team's choice. Follow it unless the task says otherwise.
 - `pitfall`: a mistake that has cost time before.

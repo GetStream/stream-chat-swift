@@ -9,7 +9,7 @@ Running it:
 
 When the API has something the generated code lacks, such as a new `ChannelCapability` value, a property or a model:
 1. Regenerate. This is the default, so do not ask first, and do not add the missing piece by hand in an extension or a hand-written type.
-2. Bring the backend checkout at `../chat` up to date before running the script. The checked-in output can be far behind the spec.
+2. Bring the backend checkout at `../chat` up to date before running the script, because the checked-in output can be far behind the spec. Check its status and branch first. When it has uncommitted changes or is not on its default branch, ask the user before touching it.
 3. Keep the generated change the task needs and revert the rest (see "Scope" below).
 4. Stop and ask only when the up-to-date spec still lacks it, or the backend checkout cannot be updated.
 

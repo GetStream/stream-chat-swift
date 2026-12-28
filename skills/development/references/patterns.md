@@ -1,9 +1,6 @@
 # Design patterns by layer
 
-New code follows the pattern of the layer it joins. Paths are relative to `Sources/StreamChat/`. Each rule has a label:
-
-- `required`: holds across the layer's current code. A deviation needs a reason the reviewer accepts.
-- `convention`: the direction for new code. Older files differ.
+New code follows the pattern of the layer it joins. Paths are relative to `Sources/StreamChat/`. The rule labels are explained in the [development](../SKILL.md) skill.
 
 "Follow" names files to copy the shape from. "Do not copy" names files that predate the pattern or are exceptions on purpose.
 
@@ -67,7 +64,7 @@ New code follows the pattern of the layer it joins. Paths are relative to `Sourc
 
 - `required` An error is `final class X: ClientError, @unchecked Sendable` inside an `extension ClientError`, declared next to the code that throws it. Do not add a plain `enum X: Error`.
 - `required` A completion for an operation without a result takes `Error?`. One with a result takes `Result<T, Error>`.
-- `required` An `async` function throws and returns the value. It never returns `Result`.
+- `convention` An `async` function that can fail throws. It never returns `Result`.
 - Follow: `Workers/UserUpdater.swift` (`UserDoesNotExist`), `Repositories/ScheduledMessagesRepository.swift` for public, documented errors.
 
 ## Public values that can grow
@@ -78,5 +75,5 @@ New code follows the pattern of the layer it joins. Paths are relative to `Sourc
 
 ## Async code
 
-- `convention` Use a plain `Task { try await … }` to call an SDK async method. The StreamChat target does not make nonisolated async methods inherit the caller's actor, so they already run off the main actor. Use `@concurrent` only for real synchronous work before the first `await`.
+- `convention` Use a plain `Task { try await … }` to call an SDK async method. The StreamChat target does not make nonisolated async methods inherit the caller's actor, so they already run off the main actor.
 - `convention` Bridge a completion API into async with `withCheckedThrowingContinuation` and `continuation.resume(with: result)`.

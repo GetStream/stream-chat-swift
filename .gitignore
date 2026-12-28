@@ -107,11 +107,6 @@ buildServer.json
 # Claude
 .claude/*
 !.claude/skills
-!.claude/settings.json
-
-# Codex
-.codex/*
-!.codex/hooks.json
 
 # Agent plans
 .plans/
