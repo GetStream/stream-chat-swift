@@ -7,7 +7,7 @@ import XCTest
 final class Backend_Tests: StreamTestCase {
     override func setUpWithError() throws {
         useMockServer = false
-        switchApiKey = "8br4watad788"
+        switchApiKey = "zcgvnykxsfm8"
         try super.setUpWithError()
     }
     
