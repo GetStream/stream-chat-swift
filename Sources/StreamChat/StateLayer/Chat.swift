@@ -1046,6 +1046,17 @@ public class Chat: @unchecked Sendable {
         try await readStateHandler.markRead(channel)
     }
     
+    /// Marks the channel as unread without targeting a specific message (soft unread).
+    ///
+    /// The channel's `unreadCount` stays at `0` and its `isSoftUnread` flag becomes `true`.
+    ///
+    /// - Throws: An error while communicating with the Stream API.
+    public func markUnread() async throws {
+        guard let channel = await state.channel else { throw ClientError.ChannelNotCreatedYet() }
+        guard channel.canMarkRead else { return }
+        try await readStateHandler.markUnread(from: .init(), in: channel)
+    }
+
     /// Marks all the messages after and including the specified message as unread.
     ///
     /// - Parameter messageId: The id of the first message that will be marked as unread.

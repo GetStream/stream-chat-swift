@@ -50,9 +50,51 @@ final class GroupedUnreadChannelsMiddleware_Tests: XCTestCase {
         XCTAssertEqual(["expired": 0], try unreadChannelCountsByGroup())
     }
 
+    func test_handle_whenSoftUnreadCleared_updatesFilteredGroupCount() throws {
+        let cid = ChannelId.unique
+        try saveFilteredGroup(linking: cid, unreadMessages: 0, softUnread: true, groupNotLoadedUnreadCount: 1)
+        let event = NotificationSoftUnreadClearedEventDTO(cid: cid, createdAt: .unique, totalUnreadCount: 0, unreadChannels: 0)
+
+        try database.writeSynchronously { session in
+            session.loadChannelRead(cid: cid, userId: self.currentUserId)?.softUnread = false
+            _ = self.middleware.handle(event: event, wsEvent: .typeNotificationSoftUnreadClearedEvent(event), session: session)
+        }
+
+        XCTAssertEqual(["expired": 1], try unreadChannelCountsByGroup())
+    }
+
+    func test_handle_whenReactionNewClearsSoftUnread_updatesFilteredGroupCount() throws {
+        let cid = ChannelId.unique
+        try saveFilteredGroup(linking: cid, unreadMessages: 0, softUnread: true, groupNotLoadedUnreadCount: 1)
+        let event = ReactionNewEventDTO(channel: .dummy(cid: cid), cid: cid, createdAt: .unique, user: .dummy(userId: currentUserId))
+
+        try database.writeSynchronously { session in
+            _ = ChannelReadUpdaterMiddleware(newProcessedMessageIds: { [] }).handle(event: event, session: session)
+        }
+
+        XCTAssertEqual(["expired": 1], try unreadChannelCountsByGroup())
+    }
+
+    func test_handle_whenReactionUpdatedClearsSoftUnread_updatesFilteredGroupCount() throws {
+        let cid = ChannelId.unique
+        try saveFilteredGroup(linking: cid, unreadMessages: 0, softUnread: true, groupNotLoadedUnreadCount: 1)
+        let event = ReactionUpdatedEventDTO(channel: .dummy(cid: cid), cid: cid, createdAt: .unique, message: MessagePayload.dummy(), user: .dummy(userId: currentUserId))
+
+        try database.writeSynchronously { session in
+            _ = ChannelReadUpdaterMiddleware(newProcessedMessageIds: { [] }).handle(event: event, session: session)
+        }
+
+        XCTAssertEqual(["expired": 1], try unreadChannelCountsByGroup())
+    }
+
     // MARK: - Helpers
 
-    private func saveFilteredGroup(linking cid: ChannelId, unreadMessages: Int, groupNotLoadedUnreadCount: Int64) throws {
+    private func saveFilteredGroup(
+        linking cid: ChannelId,
+        unreadMessages: Int,
+        softUnread: Bool = false,
+        groupNotLoadedUnreadCount: Int64
+    ) throws {
         try database.writeSynchronously { session in
             try session.saveCurrentUser(payload: .dummy(userId: self.currentUserId, role: .user))
             let queryDTO = session.saveQuery(query: ChannelListQuery(groupKey: "expired"))
@@ -62,7 +104,8 @@ final class GroupedUnreadChannelsMiddleware_Tests: XCTestCase {
                 user: .dummy(userId: self.currentUserId),
                 lastReadAt: .unique,
                 lastReadMessageId: nil,
-                unreadMessagesCount: unreadMessages
+                unreadMessagesCount: unreadMessages,
+                softUnread: softUnread
             )
             queryDTO.channels.insert(try session.saveChannel(payload: .dummy(channel: .dummy(cid: cid), channelReads: [read])))
         }

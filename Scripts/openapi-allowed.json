@@ -137,6 +137,7 @@
     "NotificationMutesUpdatedEvent",
     "NotificationNewMessageEvent",
     "NotificationRemovedFromChannelEvent",
+    "NotificationSoftUnreadClearedEvent",
     "NotificationThreadMessageNewEvent",
     "PollClosedEvent",
     "PollDeletedEvent",
@@ -1034,6 +1035,13 @@
       { "custom": "Unused" },
       { "receivedAt": "Never set by the backend" },
       { "team": "Unused" }
+    ],
+    "NotificationSoftUnreadClearedEventDTO": [
+      { "channelId": "Unused" },
+      { "channelType": "Unused" },
+      { "custom": "Unused" },
+      { "receivedAt": "Never set by the backend" },
+      { "unreadCount": "Deprecated, use totalUnreadCount" }
     ],
     "NotificationThreadMessageNewEventDTO": [
       { "channelCustom": "Unused" },

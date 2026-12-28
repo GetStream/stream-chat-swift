@@ -460,6 +460,14 @@ class DatabaseSession_Mock: DatabaseSession {
         markChannelAsUnreadParams = (cid, userId)
         underlyingSession.markChannelAsUnread(cid: cid, by: userId)
     }
+
+    func clearSoftUnread(for cid: ChannelId, userId: UserId) {
+        underlyingSession.clearSoftUnread(for: cid, userId: userId)
+    }
+
+    func updateChannelRead(_ read: ChannelReadDTO, changes: (ChannelReadDTO) -> Void) {
+        underlyingSession.updateChannelRead(read, changes: changes)
+    }
     
     func markChannelAsUnread(for cid: ChannelId, userId: UserId, from request: MarkUnreadRequest, lastReadMessageId: MessageId?, lastReadAt: Date?, unreadMessagesCount: Int?) {
         underlyingSession.markChannelAsUnread(

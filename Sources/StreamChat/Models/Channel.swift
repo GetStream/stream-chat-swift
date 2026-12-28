@@ -148,6 +148,11 @@ public final class ChatChannel: @unchecked Sendable {
     /// The unread counts for the channel.
     public let unreadCount: ChannelUnreadCount
 
+    /// Whether the current user marked the channel as unread without a message.
+    ///
+    /// It is `true` only when the channel has no unread count.
+    public let isSoftUnread: Bool
+
     /// Latest messages present on the channel. The first item of the array, is the most recent message.
     ///
     /// This field contains only the latest messages of the channel. You can get all existing messages in the channel by creating
@@ -208,7 +213,7 @@ public final class ChatChannel: @unchecked Sendable {
     // MARK: - Internal
 
     var hasUnread: Bool {
-        unreadCount.messages > 0
+        unreadCount != .noUnread || isSoftUnread
     }
 
     init(
@@ -237,6 +242,7 @@ public final class ChatChannel: @unchecked Sendable {
         isAutoTranslationEnabled: Bool = false,
         autoTranslationLanguages: Set<TranslationLanguage> = [],
         unreadCount: ChannelUnreadCount,
+        isSoftUnread: Bool = false,
         watcherCount: Int = 0,
         memberCount: Int = 0,
         activeMemberCount: Int? = nil,
@@ -283,6 +289,7 @@ public final class ChatChannel: @unchecked Sendable {
         self.truncatedAt = truncatedAt
         self.truncatedBy = truncatedBy
         self.unreadCount = unreadCount
+        self.isSoftUnread = isSoftUnread
         self.latestMessages = latestMessages
         self.lastMessageFromCurrentUser = lastMessageFromCurrentUser
         self.lastActiveMembers = lastActiveMembers
@@ -329,6 +336,7 @@ public final class ChatChannel: @unchecked Sendable {
             isAutoTranslationEnabled: isAutoTranslationEnabled,
             autoTranslationLanguages: autoTranslationLanguages,
             unreadCount: unreadCount,
+            isSoftUnread: isSoftUnread,
             watcherCount: watcherCount,
             memberCount: memberCount,
             activeMemberCount: activeMemberCount,
@@ -439,6 +447,7 @@ public final class ChatChannel: @unchecked Sendable {
             isAutoTranslationEnabled: isAutoTranslationEnabled,
             autoTranslationLanguages: autoTranslationLanguages,
             unreadCount: unreadCount,
+            isSoftUnread: isSoftUnread,
             watcherCount: newWatcherCount,
             memberCount: newMemberCount,
             activeMemberCount: activeMemberCount,
@@ -474,8 +483,14 @@ extension ChatChannel {
     /// so backend creates a `cid` based on member's `id`s
     public var isDirectMessageChannel: Bool { cid.isDirectMessageChannel }
 
-    /// Returns `true` if the channel has one or more unread messages for the current user.
-    public var isUnread: Bool { unreadCount != .noUnread }
+    /// Returns `true` if the channel has unread messages for the current user, or if the current user marked it as unread
+    /// without a message.
+    ///
+    /// Use ``hasUnreadCount`` to know if there is a count to show, and ``isSoftUnread`` if there is not.
+    public var isUnread: Bool { hasUnread }
+
+    /// Returns `true` if the channel is unread and has an unread count.
+    public var hasUnreadCount: Bool { isUnread && !isSoftUnread }
 
     /// Returns the user's read state for this channel.
     /// - Parameter userId: The ID of the user.
@@ -529,6 +544,7 @@ extension ChatChannel: Hashable {
         guard lhs.lastMessageAt == rhs.lastMessageAt else { return false }
         guard lhs.muteDetails == rhs.muteDetails else { return false }
         guard lhs.reads == rhs.reads else { return false }
+        guard lhs.isSoftUnread == rhs.isSoftUnread else { return false }
         guard lhs.latestMessages == rhs.latestMessages else { return false }
         guard lhs.name == rhs.name else { return false }
         guard lhs.watcherCount == rhs.watcherCount else { return false }

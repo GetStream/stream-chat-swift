@@ -1191,6 +1191,138 @@ final class MessageRepositoryTests: XCTestCase {
         }
         XCTAssertEqual(messageState, .sendingFailed)
     }
+
+    func test_saveSuccessfullySentMessage_clearsSoftUnreadForCurrentUser() throws {
+        let currentUser = UserPayload.dummy(userId: .unique)
+        let cid = ChannelId.unique
+        try database.writeSynchronously { session in
+            try session.saveCurrentUser(payload: .dummy(userPayload: currentUser))
+            let read = ChannelReadPayload(
+                user: currentUser,
+                lastReadAt: Date(timeIntervalSince1970: 100),
+                unreadMessagesCount: 0,
+                softUnread: true
+            )
+            try session.saveChannel(payload: .dummy(channel: .dummy(cid: cid), channelReads: [read]))
+        }
+
+        let sentMessage = MessageResponse.dummy(messageId: .unique, authorUserId: currentUser.id, cid: cid)
+        try waitFor { done in
+            repository.saveSuccessfullySentMessage(message: sentMessage) { _ in
+                done(())
+            }
+        }
+
+        let softUnread = try database.readSynchronously {
+            $0.loadChannelRead(cid: cid, userId: currentUser.id)?.softUnread
+        }
+        XCTAssertEqual(softUnread, false)
+    }
+
+    func test_sendMessage_whenRequestFails_preservesSoftUnread() throws {
+        let id: MessageId = .unique
+        let currentUser = UserPayload.dummy(userId: .unique)
+        try database.writeSynchronously { session in
+            try session.saveCurrentUser(payload: .dummy(userPayload: currentUser))
+            let read = ChannelReadPayload(
+                user: currentUser,
+                lastReadAt: Date(timeIntervalSince1970: 100),
+                unreadMessagesCount: 0,
+                softUnread: true
+            )
+            try session.saveChannel(payload: .dummy(channel: .dummy(cid: self.cid), channelReads: [read]))
+            let message = try session.createNewMessage(
+                in: self.cid,
+                messageId: id,
+                text: "Failing message",
+                pinning: nil,
+                quotedMessageId: nil,
+                isSilent: false,
+                isSystem: false,
+                skipPush: false,
+                skipEnrichUrl: false,
+                extraData: [:]
+            )
+            message.localMessageState = .pendingSend
+        }
+
+        let expectation = self.expectation(description: "Send Message completes")
+        repository.sendMessage(with: id) { _ in
+            expectation.fulfill()
+        }
+
+        wait(for: [apiClient.request_expectation], timeout: defaultTimeout)
+        let error = NSError(domain: "", code: 1, userInfo: nil)
+        (apiClient.request_completion as? (Result<SendMessageResponsePayload, Error>) -> Void)?(.failure(error))
+        wait(for: [expectation], timeout: defaultTimeout)
+
+        let softUnread = try database.readSynchronously {
+            $0.loadChannelRead(cid: self.cid, userId: currentUser.id)?.softUnread
+        }
+        XCTAssertEqual(softUnread, true)
+    }
+
+    func test_saveSentReaction_clearsSoftUnreadForCurrentUser() throws {
+        let currentUser = UserPayload.dummy(userId: .unique)
+        let cid = ChannelId.unique
+        let messageId: MessageId = .unique
+        let existingMessage = MessagePayload.dummy(messageId: messageId, authorUserId: .unique, cid: cid)
+        try database.writeSynchronously { session in
+            try session.saveCurrentUser(payload: .dummy(userPayload: currentUser))
+            let read = ChannelReadPayload(
+                user: currentUser,
+                lastReadAt: Date(timeIntervalSince1970: 100),
+                unreadMessagesCount: 0,
+                softUnread: true
+            )
+            try session.saveChannel(
+                payload: .dummy(channel: .dummy(cid: cid), messages: [existingMessage], channelReads: [read])
+            )
+        }
+
+        try waitFor { done in
+            repository.saveSentReaction(
+                message: .dummy(messageId: messageId, authorUserId: existingMessage.user.id, cid: cid),
+                reaction: .dummy(type: "like", score: 1, messageId: messageId, user: currentUser),
+                version: nil
+            ) { done(()) }
+        }
+
+        let softUnread = try database.readSynchronously {
+            $0.loadChannelRead(cid: cid, userId: currentUser.id)?.softUnread
+        }
+        XCTAssertEqual(softUnread, false)
+    }
+
+    func test_undoReactionDeletion_preservesSoftUnread() throws {
+        let currentUser = UserPayload.dummy(userId: .unique)
+        let cid = ChannelId.unique
+        let messageId: MessageId = .unique
+        let existingMessage = MessagePayload.dummy(messageId: messageId, authorUserId: .unique, cid: cid)
+        try database.writeSynchronously { session in
+            try session.saveCurrentUser(payload: .dummy(userPayload: currentUser))
+            let read = ChannelReadPayload(
+                user: currentUser,
+                lastReadAt: Date(timeIntervalSince1970: 100),
+                unreadMessagesCount: 0,
+                softUnread: true
+            )
+            try session.saveChannel(
+                payload: .dummy(channel: .dummy(cid: cid), messages: [existingMessage], channelReads: [read])
+            )
+        }
+
+        try waitFor { done in
+            repository.undoReactionDeletion(on: messageId, type: "like", score: 1) {
+                done(())
+            }
+        }
+
+        let softUnread = try database.readSynchronously {
+            $0.loadChannelRead(cid: cid, userId: currentUser.id)?.softUnread
+        }
+        XCTAssertEqual(softUnread, true)
+    }
 }
 
 extension MessageRepositoryTests {

@@ -72,6 +72,195 @@ final class GroupedChannelListLinker_Tests: XCTestCase {
         XCTAssertEqual(["expired": 2], unreadChannelCountsByGroup())
     }
 
+    func test_messageNew_whenNotLoadedSoftUnreadChannelIsLinked_movesItOutOfTheNotLoadedCount() throws {
+        let cid = ChannelId.unique
+        try saveFilteredGroup(groupNotLoadedUnreadCount: 1)
+        try saveChannel(cid: cid, lastMessageAt: daysBeforeNow(0), unreadMessages: 1, isLinked: false)
+
+        try process(messageNewEvent(cid: cid, wasChannelSoftUnread: true))
+
+        XCTAssertEqual(["expired": 1], unreadChannelCountsByGroup())
+    }
+
+    func test_messageNew_whenNotLoadedSoftUnreadChannelReceivesOwnMessage_movesItOutOfTheNotLoadedCount() throws {
+        let cid = ChannelId.unique
+        try saveFilteredGroup(groupNotLoadedUnreadCount: 1)
+        try saveChannel(cid: cid, lastMessageAt: daysBeforeNow(0), unreadMessages: 0, isLinked: false)
+
+        try process(messageNewEvent(cid: cid, wasChannelSoftUnread: true))
+
+        XCTAssertEqual(["expired": 0], unreadChannelCountsByGroup())
+    }
+
+    func test_messageNew_whenNotLoadedChannelRemainsSoftUnread_movesItOutOfTheNotLoadedCount() throws {
+        let cid = ChannelId.unique
+        try saveFilteredGroup(groupNotLoadedUnreadCount: 1)
+        try saveChannel(cid: cid, lastMessageAt: daysBeforeNow(0), unreadMessages: 0, softUnread: true, isLinked: false)
+
+        try process(messageNewEvent(cid: cid))
+
+        XCTAssertEqual(["expired": 1], unreadChannelCountsByGroup())
+    }
+
+    func test_messageNewDTO_throughReadUpdaterMiddleware_whenNotLoadedSoftUnreadChannelIsLinked_doesNotOvercount() throws {
+        let cid = ChannelId.unique
+        let sender = UserPayload.dummy(userId: .unique)
+        try saveFilteredGroup(groupNotLoadedUnreadCount: 1)
+        try saveChannel(cid: cid, lastMessageAt: daysBeforeNow(0), unreadMessages: 0, softUnread: true, isLinked: false)
+
+        struct DomainEventReaderMiddleware: EventMiddleware {
+            func handle(event: Event, session: DatabaseSession) -> Event? {
+                if let dto = event as? EventDTO {
+                    _ = dto.toDomainEvent(session: session)
+                }
+                return event
+            }
+        }
+        eventNotificationCenter.add(middlewares: [
+            EventDataProcessorMiddleware(),
+            ChannelReadUpdaterMiddleware(
+                newProcessedMessageIds: { [weak eventNotificationCenter] in eventNotificationCenter?.newMessageIds ?? [] }
+            ),
+            DomainEventReaderMiddleware(),
+            GroupedUnreadChannelsMiddleware(),
+            EventDTOConverterMiddleware()
+        ])
+
+        let message: MessagePayload = .dummy(
+            messageId: .unique,
+            authorUserId: sender.id,
+            createdAt: Date()
+        )
+        let dto = MessageNewEventDTO(
+            cid: cid,
+            createdAt: message.createdAt,
+            message: message,
+            user: sender
+        )
+        try process(WSEvent.typeMessageNewEvent(dto))
+
+        XCTAssertEqual(true, isLinked(cid))
+        XCTAssertEqual(["expired": 1], unreadChannelCountsByGroup())
+    }
+
+    func test_messageNewDTO_whenOwnMessageSentLocallyInNotLoadedSoftUnreadChannel_decrementsFilteredGroupCount() throws {
+        let cid = ChannelId.unique
+        let currentUserPayload = UserPayload.dummy(userId: currentUserId)
+        try saveFilteredGroup(groupNotLoadedUnreadCount: 1)
+        try saveChannel(cid: cid, lastMessageAt: daysBeforeNow(0), unreadMessages: 0, softUnread: true, isLinked: false)
+
+        eventNotificationCenter.add(middlewares: [
+            EventDataProcessorMiddleware(),
+            ChannelReadUpdaterMiddleware(
+                newProcessedMessageIds: { [weak eventNotificationCenter] in eventNotificationCenter?.newMessageIds ?? [] }
+            ),
+            GroupedUnreadChannelsMiddleware(),
+            EventDTOConverterMiddleware()
+        ])
+
+        let messageId = MessageId.unique
+        let message: MessagePayload = .dummy(
+            messageId: messageId,
+            authorUserId: currentUserId,
+            createdAt: Date(),
+            cid: cid
+        )
+        let messageRepository = MessageRepository(database: database, apiClient: APIClient_Spy())
+        let savedResult = try waitFor {
+            messageRepository.saveSuccessfullySentMessage(message: message, completion: $0)
+        }
+        XCTAssertNotNil(try? savedResult.get())
+        XCTAssertEqual(["expired": 0], unreadChannelCountsByGroup())
+
+        let dto = MessageNewEventDTO(
+            cid: cid,
+            createdAt: message.createdAt,
+            message: message,
+            user: currentUserPayload
+        )
+        try process(WSEvent.typeMessageNewEvent(dto))
+
+        XCTAssertEqual(true, isLinked(cid))
+        XCTAssertEqual(["expired": 0], unreadChannelCountsByGroup())
+    }
+
+    func test_saveSentReaction_whenNotLoadedSoftUnreadChannel_decrementsFilteredGroupCount() throws {
+        let cid = ChannelId.unique
+        let messageId = MessageId.unique
+        try saveFilteredGroup(groupNotLoadedUnreadCount: 1)
+        try saveChannel(cid: cid, lastMessageAt: daysBeforeNow(0), unreadMessages: 0, softUnread: true, isLinked: false)
+
+        let message = MessageResponse.dummy(messageId: messageId, authorUserId: .unique, cid: cid)
+        let reaction = MessageReactionPayload(
+            type: MessageReactionType(rawValue: "like"),
+            score: 1,
+            messageId: messageId,
+            createdAt: Date(),
+            updatedAt: Date(),
+            user: .dummy(userId: currentUserId),
+            extraData: [:]
+        )
+        let messageRepository = MessageRepository(database: database, apiClient: APIClient_Spy())
+        try waitFor { completion in
+            messageRepository.saveSentReaction(message: message, reaction: reaction, version: nil) {
+                completion(())
+            }
+        }
+
+        XCTAssertEqual(["expired": 0], unreadChannelCountsByGroup())
+    }
+
+    func test_markUnread_whenUnlinkedChannelMarkedSoftUnreadThenReceivesMessage_keepsFilteredGroupCountAccurate() throws {
+        let cid = ChannelId.unique
+        let currentUserPayload = UserPayload.dummy(userId: currentUserId)
+        let sender = UserPayload.dummy(userId: .unique)
+        try saveFilteredGroup(groupNotLoadedUnreadCount: 1)
+        try saveChannel(cid: cid, lastMessageAt: daysBeforeNow(0), unreadMessages: 0, softUnread: false, isLinked: false)
+
+        eventNotificationCenter.add(middlewares: [
+            EventDataProcessorMiddleware(),
+            ChannelReadUpdaterMiddleware(
+                newProcessedMessageIds: { [weak eventNotificationCenter] in eventNotificationCenter?.newMessageIds ?? [] }
+            ),
+            GroupedUnreadChannelsMiddleware(),
+            EventDTOConverterMiddleware()
+        ])
+
+        let markUnreadDTO = NotificationMarkUnreadEventDTO(
+            cid: cid,
+            createdAt: Date(),
+            firstUnreadMessageId: nil,
+            lastReadAt: nil,
+            softUnread: true,
+            totalUnreadCount: 2,
+            unreadChannels: 2,
+            unreadMessages: 0,
+            user: currentUserPayload
+        )
+        try process(WSEvent.typeNotificationMarkUnreadEvent(markUnreadDTO))
+        XCTAssertEqual(["expired": 2], unreadChannelCountsByGroup())
+
+        // Duplicate soft-unread event should not increment again.
+        try process(WSEvent.typeNotificationMarkUnreadEvent(markUnreadDTO))
+        XCTAssertEqual(["expired": 2], unreadChannelCountsByGroup())
+
+        let message: MessagePayload = .dummy(
+            messageId: .unique,
+            authorUserId: sender.id,
+            createdAt: Date()
+        )
+        let messageDTO = MessageNewEventDTO(
+            cid: cid,
+            createdAt: message.createdAt,
+            message: message,
+            user: sender
+        )
+        try process(WSEvent.typeMessageNewEvent(messageDTO))
+
+        XCTAssertEqual(true, isLinked(cid))
+        XCTAssertEqual(["expired": 2], unreadChannelCountsByGroup())
+    }
+
     func test_expirySweep_whenUnreadChannelExpires_unlinksItAndUpdatesFilteredGroupUnreadCount() throws {
         let cid = ChannelId.unique
         try saveFilteredGroup()
@@ -368,6 +557,7 @@ final class GroupedChannelListLinker_Tests: XCTestCase {
             queryDTO.groupNotLoadedUnreadCount = groupNotLoadedUnreadCount
             queryDTO.next = next
             queryDTO.watch = watch
+            session.updateFilteredGroupUnreadChannelCounts(for: [queryDTO])
         }
     }
 
@@ -376,13 +566,20 @@ final class GroupedChannelListLinker_Tests: XCTestCase {
         group: String? = "expired",
         lastMessageAt: Date,
         unreadMessages: Int = 0,
+        softUnread: Bool = false,
         isHidden: Bool = false,
         isDisabled: Bool = false,
         deletedAt: Date? = nil,
         isMember: Bool = true,
         isLinked: Bool
     ) throws {
-        let read = ChannelReadPayload(user: .dummy(userId: currentUserId), lastReadAt: lastMessageAt, lastReadMessageId: nil, unreadMessagesCount: unreadMessages)
+        let read = ChannelReadPayload(
+            user: .dummy(userId: currentUserId),
+            lastReadAt: lastMessageAt,
+            lastReadMessageId: nil,
+            unreadMessagesCount: unreadMessages,
+            softUnread: softUnread
+        )
         let payload = ChannelPayload.dummy(
             channel: .dummy(
                 cid: cid,
@@ -414,14 +611,15 @@ final class GroupedChannelListLinker_Tests: XCTestCase {
         }
     }
 
-    private func messageNewEvent(cid: ChannelId) -> MessageNewEvent {
+    private func messageNewEvent(cid: ChannelId, wasChannelSoftUnread: Bool = false) -> MessageNewEvent {
         MessageNewEvent(
             user: .unique,
             message: .mock(cid: cid),
             channel: .mock(cid: cid),
             createdAt: .unique,
             watcherCount: nil,
-            unreadCount: nil
+            unreadCount: nil,
+            wasChannelSoftUnread: wasChannelSoftUnread
         )
     }
 

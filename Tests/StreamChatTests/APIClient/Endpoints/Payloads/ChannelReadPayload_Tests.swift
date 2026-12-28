@@ -35,7 +35,22 @@ final class ChannelReadPayload_Tests: XCTestCase {
         XCTAssertEqual(payload.unreadMessages, 15)
         XCTAssertEqual(payload.user.id, "broken-waterfall-5")
         XCTAssertNil(payload.lastReadMessageId)
+        XCTAssertNil(payload.softUnread)
+        XCTAssertFalse(payload.asModel().softUnread)
         XCTAssertEqual(payload.lastRead.description, "2020-06-10 02:33:11 +0000")
+    }
+
+    func test_channelReadPayload_decodesSoftUnread() throws {
+        var json = readJSON
+        json["unread_messages"] = 0
+        json["soft_unread"] = true
+
+        let data = try JSONSerialization.data(withJSONObject: json)
+        let payload = try JSONDecoder.default.decode(ChannelReadPayload.self, from: data)
+
+        XCTAssertEqual(payload.softUnread, true)
+        XCTAssertTrue(payload.asModel().softUnread)
+        XCTAssertEqual(payload.asModel().unreadMessagesCount, 0)
     }
 
     private var readJSON: [String: Any] {

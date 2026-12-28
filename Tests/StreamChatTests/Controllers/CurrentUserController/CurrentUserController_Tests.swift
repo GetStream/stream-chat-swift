@@ -837,8 +837,17 @@ final class CurrentUserController_Tests: XCTestCase {
         wait(for: [exp], timeout: defaultTimeout)
 
         // Assert the result is correct
+        XCTAssertEqual(env.currentUserUpdater.loadAllUnreads_includeLargeChannels, false)
         XCTAssertEqual(receivedUnreads?.totalUnreadMessagesCount, expectedUnreads.totalUnreadMessagesCount)
         XCTAssertEqual(receivedUnreads?.totalUnreadCountByTeam?["Benfica"], 3)
+    }
+
+    func test_loadAllUnreads_forwardsIncludeLargeChannelsFlag() {
+        client.authenticationRepository.setMockToken()
+
+        controller.loadAllUnreads(includeLargeChannels: true) { _ in }
+
+        XCTAssertEqual(env.currentUserUpdater.loadAllUnreads_includeLargeChannels, true)
     }
     
     func test_loadAllUnreads_propagatesError() {

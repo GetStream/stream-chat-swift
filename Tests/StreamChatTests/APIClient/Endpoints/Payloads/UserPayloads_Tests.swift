@@ -95,6 +95,8 @@ final class UserPayload_Tests: XCTestCase {
         XCTAssertEqual(payload.totalUnreadThreadsCount, 1)
         XCTAssertEqual(payload.channels[0].channelId.rawValue, "messaging:898be601-5f8b-40cc-919a-3f44e6b4fe64")
         XCTAssertEqual(payload.channels[0].unreadCount, 1)
+        XCTAssertTrue(payload.channels[0].hasUnread)
+        XCTAssertFalse(payload.channels[0].softUnread)
         XCTAssertEqual(payload.channels[0].lastRead, "2024-03-11T23:00:55.941654Z".toDate())
         XCTAssertEqual(payload.channelType[0].channelType.rawValue, "messaging")
         XCTAssertEqual(payload.channelType[0].channelCount, 2)
@@ -103,6 +105,50 @@ final class UserPayload_Tests: XCTestCase {
         XCTAssertEqual(payload.threads[0].lastRead, "0001-01-01T00:00:00Z".toDate())
         XCTAssertEqual(payload.threads[0].lastReadMessageId, "6e75266e-c8e9-49f9-be87-f8e745e94821")
         XCTAssertEqual(payload.threads[0].parentMessageId, "6e75266e-c8e9-49f9-be87-f8e745e94821")
+    }
+
+    func test_unreadChannel_decodesHasUnreadAndSoftUnread() throws {
+        let json = Data("""
+        {
+            "total_unread_count": 2,
+            "total_unread_threads_count": 0,
+            "channels": [
+                {
+                    "channel_id": "messaging:soft-unread",
+                    "has_unread": true,
+                    "soft_unread": true,
+                    "unread_count": 0
+                },
+                {
+                    "channel_id": "messaging:large-channel",
+                    "has_unread": true,
+                    "unread_count": 0
+                },
+                {
+                    "channel_id": "messaging:read-channel",
+                    "has_unread": false,
+                    "soft_unread": false,
+                    "unread_count": 0
+                }
+            ],
+            "channel_type": [],
+            "threads": []
+        }
+        """.utf8)
+
+        let payload = try JSONDecoder.default.decode(CurrentUserUnreads.self, from: json)
+        XCTAssertEqual(payload.channels.count, 3)
+
+        XCTAssertTrue(payload.channels[0].hasUnread)
+        XCTAssertTrue(payload.channels[0].softUnread)
+        XCTAssertEqual(payload.channels[0].unreadCount, 0)
+
+        XCTAssertTrue(payload.channels[1].hasUnread)
+        XCTAssertFalse(payload.channels[1].softUnread)
+        XCTAssertEqual(payload.channels[1].unreadCount, 0)
+
+        XCTAssertFalse(payload.channels[2].hasUnread)
+        XCTAssertFalse(payload.channels[2].softUnread)
     }
     
     // MARK: - Extra data

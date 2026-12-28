@@ -25,6 +25,7 @@ public final class NotificationMessageNewEvent: ChannelSpecificEvent, HasUnreadC
     public let unreadChannelCountsByGroup: [String: Int]?
 
     let queryTimestamp: Date
+    let wasChannelSoftUnread: Bool
 
     init(
         channel: ChatChannel,
@@ -32,7 +33,8 @@ public final class NotificationMessageNewEvent: ChannelSpecificEvent, HasUnreadC
         queryTimestamp: Date,
         createdAt: Date,
         unreadCount: UnreadCount?,
-        unreadChannelCountsByGroup: [String: Int]? = nil
+        unreadChannelCountsByGroup: [String: Int]? = nil,
+        wasChannelSoftUnread: Bool = false
     ) {
         self.channel = channel
         self.message = message
@@ -40,6 +42,7 @@ public final class NotificationMessageNewEvent: ChannelSpecificEvent, HasUnreadC
         self.createdAt = createdAt
         self.unreadCount = unreadCount
         self.unreadChannelCountsByGroup = unreadChannelCountsByGroup
+        self.wasChannelSoftUnread = wasChannelSoftUnread
     }
 }
 
@@ -57,7 +60,8 @@ extension NotificationNewMessageEventDTO: EventDTO {
             queryTimestamp: GroupedChannelKey.queryTimestamp(createdAt: channel.createdAt, lastMessageAt: channel.lastMessageAt, touchedAt: channel.touchedAt),
             createdAt: createdAt,
             unreadCount: UnreadCount(currentUserDTO: currentUser),
-            unreadChannelCountsByGroup: currentUser.unreadChannelCountsByGroup
+            unreadChannelCountsByGroup: currentUser.unreadChannelCountsByGroup,
+            wasChannelSoftUnread: currentUser.wasSoftUnreadCleared(for: channel.cid, session: session)
         )
     }
 }
@@ -128,13 +132,13 @@ public final class NotificationMarkUnreadEvent: ChannelSpecificEvent, HasUnreadC
     /// The event timestamp.
     public let createdAt: Date
 
-    /// The id of the first unread message id
+    /// The id of the first unread message, or empty when ``softUnread`` is `true`.
     public let firstUnreadMessageId: MessageId
 
     /// The id of the last read message id
     public let lastReadMessageId: MessageId?
 
-    /// The timestamp of the last read message
+    /// The timestamp of the last read message, or ``createdAt`` when ``softUnread`` is `true` and no prior read timestamp is present.
     public let lastReadAt: Date
 
     /// The unread counts of the current user.
@@ -143,8 +147,11 @@ public final class NotificationMarkUnreadEvent: ChannelSpecificEvent, HasUnreadC
     /// Unread channel counts keyed by the backend-provided group identifier.
     public let unreadChannelCountsByGroup: [String: Int]?
 
-    /// The number of unread messages for the channel
+    /// The number of unread messages for the channel (`0` when ``softUnread`` is `true`).
     public let unreadMessagesCount: Int
+
+    /// Whether the channel was marked unread without a message (soft unread).
+    public let softUnread: Bool
 
     init(
         user: ChatUser,
@@ -155,7 +162,8 @@ public final class NotificationMarkUnreadEvent: ChannelSpecificEvent, HasUnreadC
         lastReadAt: Date,
         unreadCount: UnreadCount,
         unreadChannelCountsByGroup: [String: Int]? = nil,
-        unreadMessagesCount: Int
+        unreadMessagesCount: Int,
+        softUnread: Bool = false
     ) {
         self.user = user
         self.cid = cid
@@ -166,6 +174,39 @@ public final class NotificationMarkUnreadEvent: ChannelSpecificEvent, HasUnreadC
         self.unreadCount = unreadCount
         self.unreadChannelCountsByGroup = unreadChannelCountsByGroup
         self.unreadMessagesCount = unreadMessagesCount
+        self.softUnread = softUnread
+    }
+}
+
+/// Triggered when the current user's soft unread flag on a channel is cleared by their own activity or channel truncation.
+public final class NotificationSoftUnreadClearedEvent: ChannelSpecificEvent, HasUnreadCount, HasUnreadChannelCountsByGroup {
+    /// The current user.
+    public let user: ChatUser
+
+    /// The channel identifier whose soft unread flag was cleared.
+    public let cid: ChannelId
+
+    /// The unread counts of the current user.
+    public let unreadCount: UnreadCount?
+
+    /// Unread channel counts keyed by the backend-provided group identifier.
+    public let unreadChannelCountsByGroup: [String: Int]?
+
+    /// The event timestamp.
+    public let createdAt: Date
+
+    init(
+        user: ChatUser,
+        cid: ChannelId,
+        unreadCount: UnreadCount?,
+        unreadChannelCountsByGroup: [String: Int]? = nil,
+        createdAt: Date
+    ) {
+        self.user = user
+        self.cid = cid
+        self.unreadCount = unreadCount
+        self.unreadChannelCountsByGroup = unreadChannelCountsByGroup
+        self.createdAt = createdAt
     }
 }
 
@@ -202,23 +243,43 @@ extension NotificationMarkUnreadEventDTO: EventDTO {
     func toDomainEvent(session: DatabaseSession) -> Event? {
         guard
             let user,
-            let firstUnreadMessageId,
-            let lastReadAt,
-            let unreadMessages,
             let userDTO = session.user(id: user.id)
         else { return nil }
         guard let currentUser = session.currentUser else { return nil }
+
+        let isSoftUnread = softUnread ?? false
+        if !isSoftUnread {
+            guard firstUnreadMessageId != nil, lastReadAt != nil, unreadMessages != nil else {
+                return nil
+            }
+        }
 
         return try? NotificationMarkUnreadEvent(
             user: userDTO.asModel(),
             cid: cid,
             createdAt: createdAt,
-            firstUnreadMessageId: firstUnreadMessageId,
+            firstUnreadMessageId: firstUnreadMessageId ?? "",
             lastReadMessageId: lastReadMessageId,
-            lastReadAt: lastReadAt,
+            lastReadAt: lastReadAt ?? createdAt,
             unreadCount: UnreadCount(currentUserDTO: currentUser),
             unreadChannelCountsByGroup: currentUser.unreadChannelCountsByGroup,
-            unreadMessagesCount: unreadMessages
+            unreadMessagesCount: unreadMessages ?? 0,
+            softUnread: isSoftUnread
+        )
+    }
+}
+
+extension NotificationSoftUnreadClearedEventDTO: EventDTO {
+    func toDomainEvent(session: DatabaseSession) -> Event? {
+        guard let currentUser = session.currentUser else { return nil }
+        let userDTO = user.flatMap { session.user(id: $0.id) } ?? currentUser.user
+
+        return try? NotificationSoftUnreadClearedEvent(
+            user: userDTO.asModel(),
+            cid: cid,
+            unreadCount: UnreadCount(currentUserDTO: currentUser),
+            unreadChannelCountsByGroup: currentUser.unreadChannelCountsByGroup,
+            createdAt: createdAt
         )
     }
 }

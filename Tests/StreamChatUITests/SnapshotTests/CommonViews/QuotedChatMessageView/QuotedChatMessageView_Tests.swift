@@ -280,6 +280,29 @@ import XCTest
         AssertSnapshot(view)
     }
 
+    // Snapshots do not render masked corners.
+    func test_setAvatarAlignment_squareCornerIsNextToTheAvatar() {
+        let bottomLeft = CACornerMask.layerMinXMaxYCorner
+        let bottomRight = CACornerMask.layerMaxXMaxYCorner
+        let expectedSquareCorners: [(UISemanticContentAttribute, QuotedAvatarAlignment, CACornerMask)] = [
+            (.forceLeftToRight, .leading, bottomLeft),
+            (.forceLeftToRight, .trailing, bottomRight),
+            (.forceRightToLeft, .leading, bottomRight),
+            (.forceRightToLeft, .trailing, bottomLeft)
+        ]
+
+        for (direction, alignment, squareCorner) in expectedSquareCorners {
+            view.containerView.semanticContentAttribute = direction
+            view.setAvatarAlignment(alignment)
+
+            XCTAssertEqual(
+                view.contentContainerView.layer.maskedCorners,
+                CACornerMask.all.subtracting(squareCorner),
+                "direction: \(direction.rawValue), alignment: \(alignment.rawValue)"
+            )
+        }
+    }
+
     func test_withAvatarAlignmentLeftAppearance() {
         view.content = makeContent(text: "Hello Vader!", avatarAlignment: .leading)
 

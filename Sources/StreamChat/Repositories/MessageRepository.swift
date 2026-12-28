@@ -151,8 +151,8 @@ class MessageRepository: @unchecked Sendable {
         completion: @escaping @Sendable (Result<ChatMessage, Error>) -> Void
     ) {
         nonisolated(unsafe) var messageModel: ChatMessage!
-        database.write({
-            let messageDTO = try $0.saveMessage(
+        database.write({ session in
+            let messageDTO = try session.saveMessage(
                 payload: message,
                 syncOwnReactions: false,
                 skipDraftUpdate: false,
@@ -161,6 +161,7 @@ class MessageRepository: @unchecked Sendable {
             if messageDTO.localMessageState == .sending || messageDTO.localMessageState == .sendingFailed {
                 messageDTO.markMessageAsSent()
             }
+            Self.clearSoftUnread(for: messageDTO.cid ?? message.cid, userId: messageDTO.user.id, in: session)
             messageModel = try messageDTO.asModel()
         }, completion: {
             if let error = $0 {
@@ -450,6 +451,7 @@ class MessageRepository: @unchecked Sendable {
                 skipDraftUpdate: true,
                 cache: nil
             )
+            Self.clearSoftUnread(for: message.cid, userId: reaction.userId, in: session)
             let dto = session.reaction(messageId: reaction.messageId, userId: reaction.userId, type: reaction.type)
             guard dto?.localState != .pendingDelete else { return }
             guard dto?.version == nil || dto?.version == version else { return }
@@ -519,6 +521,16 @@ class MessageRepository: @unchecked Sendable {
             }
             completion?()
         }
+    }
+
+    private static func clearSoftUnread(for rawCid: String?, userId: UserId, in session: DatabaseSession) {
+        guard
+            let currentUserId = session.currentUser?.user.id,
+            userId == currentUserId,
+            let rawCid,
+            let cid = try? ChannelId(cid: rawCid)
+        else { return }
+        session.clearSoftUnread(for: cid, userId: currentUserId)
     }
 }
 

@@ -42,8 +42,8 @@ open class ChatPresenceAvatarView: _View, ComponentsProvider {
         onlineIndicatorView.topAnchor
             .pin(equalTo: topAnchor, constant: 1)
             .isActive = true
-        onlineIndicatorView.rightAnchor
-            .pin(equalTo: rightAnchor, constant: -1)
+        onlineIndicatorView.trailingAnchor
+            .pin(equalTo: trailingAnchor, constant: -1)
             .isActive = true
         onlineIndicatorView.widthAnchor
             .pin(equalTo: widthAnchor, multiplier: 0.2)

@@ -17,13 +17,17 @@ extension ChannelPayload {
         let latestMessages = messages.compactMap {
             $0.asModel(cid: channel.cid, currentUserId: currentUserId, channelReads: reads)
         }
+        let resolvedUnreadCount = unreadCount ?? .noUnread
+        let currentUserRead = reads.first { $0.user.id == currentUserId }
+        let isSoftUnread = resolvedUnreadCount.messages == 0 && (currentUserRead?.softUnread ?? false)
         return channel.asModel(
             members: members,
             membership: membership,
             isHidden: hidden ?? false,
             typingUsers: typingUsers ?? currentlyTypingUsers?.asTypingUsers ?? [],
             watchers: watchers?.map { $0.asModel() } ?? [],
-            unreadCount: unreadCount ?? .noUnread,
+            unreadCount: resolvedUnreadCount,
+            isSoftUnread: isSoftUnread,
             watcherCount: watcherCount ?? 0,
             reads: reads,
             latestMessages: latestMessages,
@@ -64,6 +68,7 @@ extension ChannelDetailPayload {
         typingUsers: Set<TypingUser>,
         watchers: [ChatUser],
         unreadCount: ChannelUnreadCount,
+        isSoftUnread: Bool = false,
         watcherCount: Int,
         reads: [ChatChannelRead],
         latestMessages: [ChatMessage],
@@ -97,6 +102,7 @@ extension ChannelDetailPayload {
             isAutoTranslationEnabled: autoTranslationEnabled ?? false,
             autoTranslationLanguages: TranslationLanguage.languages(fromCommaSeparated: autoTranslationLanguage),
             unreadCount: unreadCount,
+            isSoftUnread: isSoftUnread,
             watcherCount: watcherCount,
             memberCount: memberCount ?? 0,
             activeMemberCount: activeMemberCount,
@@ -168,6 +174,7 @@ extension ChannelReadPayload {
             lastReadAt: lastRead,
             lastReadMessageId: lastReadMessageId,
             unreadMessagesCount: unreadMessages,
+            softUnread: unreadMessages == 0 && (softUnread ?? false),
             user: user.asModel(),
             lastDeliveredAt: lastDeliveredAt,
             lastDeliveredMessageId: lastDeliveredMessageId

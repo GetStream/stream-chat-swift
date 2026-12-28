@@ -21,15 +21,17 @@ open class SendButton: _Button, AppearanceProvider {
         setImage(normalStateImage, for: .normal)
 
         let buttonColor: UIColor = appearance.colorPalette.inputSendIconDisabled
-        let disabledStateImage = appearance.images.sendArrow.tinted(with: buttonColor)
+        let disabledStateImage = appearance.images.sendArrow.withTintColor(buttonColor, renderingMode: .alwaysOriginal)
         setImage(disabledStateImage, for: .disabled)
     }
 
     /// The animation when the `isEnabled` state changes.
     open func isEnabledChangeAnimation(_ isEnabled: Bool) {
+        // The arrow is flipped in right-to-left layouts, so it needs the opposite rotation to point up.
+        let rotationAngle: CGFloat = effectiveUserInterfaceLayoutDirection == .rightToLeft ? .pi / 2.0 : -.pi / 2.0
         Animate {
             self.transform = isEnabled
-                ? CGAffineTransform(rotationAngle: -CGFloat.pi / 2.0)
+                ? CGAffineTransform(rotationAngle: rotationAngle)
                 : .identity
         }
     }

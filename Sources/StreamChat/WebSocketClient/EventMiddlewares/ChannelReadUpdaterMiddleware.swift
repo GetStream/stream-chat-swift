@@ -52,6 +52,7 @@ struct ChannelReadUpdaterMiddleware: EventMiddleware {
                 session.loadChannelReads(for: userId).forEach { read in
                     read.lastReadAt = event.createdAt.bridgeDate
                     read.unreadMessageCount = 0
+                    read.softUnread = false
                 }
                 break
             }
@@ -74,8 +75,19 @@ struct ChannelReadUpdaterMiddleware: EventMiddleware {
             )
 
         case let event as NotificationMarkUnreadEventDTO:
+            guard let userId = event.user?.id else { break }
+            if event.softUnread == true {
+                session.markChannelAsUnread(
+                    for: event.cid,
+                    userId: userId,
+                    from: .init(),
+                    lastReadMessageId: nil,
+                    lastReadAt: event.lastReadAt ?? event.createdAt,
+                    unreadMessagesCount: 0
+                )
+                break
+            }
             guard
-                let userId = event.user?.id,
                 let firstUnreadMessageId = event.firstUnreadMessageId,
                 let lastReadAt = event.lastReadAt,
                 let unreadMessages = event.unreadMessages
@@ -90,6 +102,16 @@ struct ChannelReadUpdaterMiddleware: EventMiddleware {
                 session: session
             )
 
+        case let event as NotificationSoftUnreadClearedEventDTO:
+            guard let userId = event.user?.id ?? session.currentUser?.user.id else { break }
+            session.clearSoftUnread(for: event.cid, userId: userId)
+
+        case let event as ReactionNewEventDTO:
+            clearSoftUnreadIfCurrentUser(userId: event.user?.id, cid: event.cid, session: session)
+
+        case let event as ReactionUpdatedEventDTO:
+            clearSoftUnreadIfCurrentUser(userId: event.user?.id, cid: event.cid, session: session)
+
         case let event as ChannelUpdatedEventDTO:
             adjustUnreadChannelCountsForGroupChange(cid: event.channel.cid, newGroup: event.channel.group, session: session)
 
@@ -101,6 +123,15 @@ struct ChannelReadUpdaterMiddleware: EventMiddleware {
         }
 
         return event
+    }
+
+    private func clearSoftUnreadIfCurrentUser(
+        userId: UserId?,
+        cid: ChannelId,
+        session: DatabaseSession
+    ) {
+        guard let currentUserId = session.currentUser?.user.id, userId == currentUserId else { return }
+        session.clearSoftUnread(for: cid, userId: currentUserId)
     }
 
     /// Adjusts the current user's per-group unread-channel counts when a `ChannelUpdatedEvent`
@@ -133,7 +164,9 @@ struct ChannelReadUpdaterMiddleware: EventMiddleware {
         let oldGroup = groupedFilterHashes.first { $0 != GroupedChannelKey.all }
 
         guard oldGroup != newGroup else { return }
-        guard channelDTO.currentUserUnreadMessagesCount > 0 else { return }
+        let isChannelUnread = channelDTO.hasUnreadSorting > 0
+            || (session.currentUser.map { ChannelListQueryDTO.hasUnread(of: channelDTO, currentUserId: $0.user.id) } ?? false)
+        guard isChannelUnread else { return }
 
         if let oldGroup, oldGroup != GroupedChannelKey.all {
             session.adjustUnreadChannelCount(forGroup: oldGroup, by: -1)
@@ -201,6 +234,12 @@ struct ChannelReadUpdaterMiddleware: EventMiddleware {
             return log.error("Channel read is missing", subsystems: .webSocket)
         }
 
+        channelRead.softUnreadClearedInCurrentTransaction = false
+
+        if message.user.id == currentUser.user.id {
+            session.clearSoftUnread(for: cid, userId: currentUser.user.id)
+        }
+
         if let skipReason = unreadCountUpdateSkippingReason(
             currentUser: currentUser,
             channelRead: channelRead,
@@ -218,6 +257,13 @@ struct ChannelReadUpdaterMiddleware: EventMiddleware {
         )
 
         channelRead.unreadMessageCount += 1
+        clearSoftUnread(on: channelRead)
+    }
+
+    private func clearSoftUnread(on channelRead: ChannelReadDTO) {
+        guard channelRead.softUnread else { return }
+        channelRead.softUnreadClearedInCurrentTransaction = true
+        channelRead.softUnread = false
     }
 
     private func decrementUnreadCountIfNeeded(

@@ -28,6 +28,24 @@ import XCTest
         AssertSnapshot(container, variants: .onlyUserInterfaceStyles, suffix: "new-disabled")
     }
 
+    func test_arrowDirection() {
+        for variant in SnapshotVariant.all {
+            let container = UIView().withoutAutoresizingMaskConstraints
+            let disabledButton = SendButton()
+            let enabledButton = SendButton()
+            // Button images flip only with the semantic content attribute, not with the layout direction trait of the variant.
+            let isRightToLeft = variant.traits.layoutDirection == .rightToLeft
+            disabledButton.semanticContentAttribute = isRightToLeft ? .forceRightToLeft : .forceLeftToRight
+            enabledButton.semanticContentAttribute = disabledButton.semanticContentAttribute
+            let stackView = UIStackView(arrangedSubviews: [disabledButton, enabledButton]).withoutAutoresizingMaskConstraints
+            container.embed(stackView)
+
+            disabledButton.isEnabled = false
+            enabledButton.isEnabled = true
+            AssertSnapshot(container, variants: [variant])
+        }
+    }
+
     func test_appearanceCustomization_usingAppearance() {
         let appearance = Appearance()
         appearance.images.sendArrow = TestImages.vader.image.tinted(with: .systemPink)!

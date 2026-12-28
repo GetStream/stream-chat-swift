@@ -241,8 +241,11 @@ class CurrentUserUpdater: Worker, @unchecked Sendable {
         }
     }
 
-    func loadAllUnreads(completion: @escaping (@Sendable (Result<CurrentUserUnreads, Error>) -> Void)) {
-        apiClient.request(endpoint: .unreadCounts()) { result in
+    func loadAllUnreads(
+        includeLargeChannels: Bool = false,
+        completion: @escaping (@Sendable (Result<CurrentUserUnreads, Error>) -> Void)
+    ) {
+        apiClient.request(endpoint: .unreadCounts(includeLargeChannels: includeLargeChannels ? true : nil)) { result in
             switch result {
             case .success(let response):
                 completion(.success(response))

@@ -37,6 +37,7 @@ final class CurrentUserUpdater_Mock: CurrentUserUpdater, @unchecked Sendable {
     @Atomic var deleteAllLocalAttachmentDownloads_completion: ((Error?) -> Void)?
     @Atomic var deleteAllLocalAttachmentDownloads_completion_result: Result<Void, Error>?
 
+    @Atomic var loadAllUnreads_includeLargeChannels: Bool?
     @Atomic var loadAllUnreads_completion: ((Result<CurrentUserUnreads, Error>) -> Void)?
 
     @Atomic var setPushPreference_preference: PushPreferenceInput?
@@ -116,7 +117,11 @@ final class CurrentUserUpdater_Mock: CurrentUserUpdater, @unchecked Sendable {
         deleteAllLocalAttachmentDownloads_completion_result?.invoke(with: completion)
     }
 
-    override func loadAllUnreads(completion: @escaping ((Result<CurrentUserUnreads, Error>) -> Void)) {
+    override func loadAllUnreads(
+        includeLargeChannels: Bool = false,
+        completion: @escaping ((Result<CurrentUserUnreads, Error>) -> Void)
+    ) {
+        loadAllUnreads_includeLargeChannels = includeLargeChannels
         loadAllUnreads_completion = completion
     }
 
@@ -190,6 +195,7 @@ final class CurrentUserUpdater_Mock: CurrentUserUpdater, @unchecked Sendable {
         deleteAllLocalAttachmentDownloads_completion = nil
         deleteAllLocalAttachmentDownloads_completion_result = nil
 
+        loadAllUnreads_includeLargeChannels = nil
         loadAllUnreads_completion = nil
 
         setPushPreference_preference = nil

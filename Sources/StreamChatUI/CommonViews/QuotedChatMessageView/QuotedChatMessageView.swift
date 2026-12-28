@@ -218,22 +218,17 @@ open class QuotedChatMessageView: _View, ThemeProvider {
     /// - Parameter alignment: The avatar alignment of the author of the quoted message.
     open func setAvatarAlignment(_ alignment: QuotedAvatarAlignment) {
         containerView.removeArrangedSubview(authorAvatarView)
+        let isRightToLeft = containerView.effectiveUserInterfaceLayoutDirection == .rightToLeft
 
         switch alignment {
         case .leading:
             containerView.insertArrangedSubview(authorAvatarView, at: 0)
-            contentContainerView.layer.maskedCorners = [
-                .layerMinXMinYCorner,
-                .layerMaxXMinYCorner,
-                .layerMaxXMaxYCorner
-            ]
+            contentContainerView.layer.maskedCorners = .all
+                .subtracting(isRightToLeft ? .layerMaxXMaxYCorner : .layerMinXMaxYCorner)
         case .trailing:
             containerView.addArrangedSubview(authorAvatarView)
-            contentContainerView.layer.maskedCorners = [
-                .layerMinXMinYCorner,
-                .layerMaxXMinYCorner,
-                .layerMinXMaxYCorner
-            ]
+            contentContainerView.layer.maskedCorners = .all
+                .subtracting(isRightToLeft ? .layerMinXMaxYCorner : .layerMaxXMaxYCorner)
         default:
             break
         }

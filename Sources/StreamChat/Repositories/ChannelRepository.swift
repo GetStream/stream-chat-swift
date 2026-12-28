@@ -85,9 +85,12 @@ class ChannelRepository: @unchecked Sendable {
 
             if previousReadState.existed {
                 guard let read = session.loadChannelRead(cid: cid, userId: userId) else { return }
-                read.lastReadAt = previousReadState.lastReadAt.bridgeDate
-                read.lastReadMessageId = previousReadState.lastReadMessageId
-                read.unreadMessageCount = previousReadState.unreadMessageCount
+                session.updateChannelRead(read) {
+                    $0.lastReadAt = previousReadState.lastReadAt.bridgeDate
+                    $0.lastReadMessageId = previousReadState.lastReadMessageId
+                    $0.unreadMessageCount = previousReadState.unreadMessageCount
+                    $0.softUnread = previousReadState.softUnread
+                }
             } else {
                 // The optimistic write created a read object that did not exist before.
                 session.markChannelAsUnread(cid: cid, by: userId)
@@ -141,14 +144,16 @@ class ChannelRepository: @unchecked Sendable {
 
             nonisolated(unsafe) var channel: ChatChannel?
             self?.database.write({ session in
-                session.markChannelAsUnread(
-                    for: cid,
-                    userId: userId,
-                    from: request,
-                    lastReadMessageId: lastReadMessageId,
-                    lastReadAt: nil,
-                    unreadMessagesCount: nil
-                )
+                if !request.isSoftUnread || Self.hasActiveMembership(session.channel(cid: cid)) {
+                    session.markChannelAsUnread(
+                        for: cid,
+                        userId: userId,
+                        from: request,
+                        lastReadMessageId: lastReadMessageId,
+                        lastReadAt: nil,
+                        unreadMessagesCount: nil
+                    )
+                }
                 channel = try session.channel(cid: cid)?.asModel()
             }, completion: { error in
                 if let channel = channel, error == nil {
@@ -159,6 +164,14 @@ class ChannelRepository: @unchecked Sendable {
             })
         }
     }
+
+    private static func hasActiveMembership(_ channel: ChannelDTO?) -> Bool {
+        guard let membership = channel?.membership else { return false }
+        if membership.inviteRejectedAt != nil {
+            return false
+        }
+        return !membership.isInvited || membership.inviteAcceptedAt != nil
+    }
 }
 
 private struct PreviousChannelReadState: Sendable {
@@ -166,6 +179,7 @@ private struct PreviousChannelReadState: Sendable {
     let lastReadAt: Date
     let lastReadMessageId: MessageId?
     let unreadMessageCount: Int32
+    let softUnread: Bool
 
     init(from read: ChannelReadDTO?) {
         if let read {
@@ -173,11 +187,13 @@ private struct PreviousChannelReadState: Sendable {
             lastReadAt = read.lastReadAt.bridgeDate
             lastReadMessageId = read.lastReadMessageId
             unreadMessageCount = read.unreadMessageCount
+            softUnread = read.softUnread
         } else {
             existed = false
             lastReadAt = .distantPast
             lastReadMessageId = nil
             unreadMessageCount = 0
+            softUnread = false
         }
     }
 }

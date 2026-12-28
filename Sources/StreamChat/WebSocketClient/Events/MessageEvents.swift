@@ -30,6 +30,8 @@ public final class MessageNewEvent: ChannelSpecificEvent, HasUnreadCount, HasUnr
     /// Unread channel counts keyed by the backend-provided group identifier.
     public let unreadChannelCountsByGroup: [String: Int]?
 
+    let wasChannelSoftUnread: Bool
+
     init(
         user: ChatUser,
         message: ChatMessage,
@@ -37,7 +39,8 @@ public final class MessageNewEvent: ChannelSpecificEvent, HasUnreadCount, HasUnr
         createdAt: Date,
         watcherCount: Int?,
         unreadCount: UnreadCount?,
-        unreadChannelCountsByGroup: [String: Int]? = nil
+        unreadChannelCountsByGroup: [String: Int]? = nil,
+        wasChannelSoftUnread: Bool = false
     ) {
         self.user = user
         self.message = message
@@ -46,6 +49,7 @@ public final class MessageNewEvent: ChannelSpecificEvent, HasUnreadCount, HasUnr
         self.watcherCount = watcherCount
         self.unreadCount = unreadCount
         self.unreadChannelCountsByGroup = unreadChannelCountsByGroup
+        self.wasChannelSoftUnread = wasChannelSoftUnread
     }
 }
 
@@ -66,7 +70,8 @@ extension MessageNewEventDTO: EventDTO {
             createdAt: createdAt,
             watcherCount: watcherCount,
             unreadCount: UnreadCount(currentUserDTO: currentUser),
-            unreadChannelCountsByGroup: currentUser.unreadChannelCountsByGroup
+            unreadChannelCountsByGroup: currentUser.unreadChannelCountsByGroup,
+            wasChannelSoftUnread: currentUser.wasSoftUnreadCleared(for: cid, session: session)
         )
     }
 }

@@ -11,9 +11,12 @@ class ChannelReadDTO: NSManagedObject {
     @NSManaged private(set) var id: String?
     @NSManaged var lastReadAt: DBDate
     @NSManaged var lastReadMessageId: MessageId?
+    @NSManaged var softUnread: Bool
     @NSManaged var unreadMessageCount: Int32
     @NSManaged var lastDeliveredAt: DBDate?
     @NSManaged var lastDeliveredMessageId: MessageId?
+
+    var softUnreadClearedInCurrentTransaction = false
 
     // MARK: - Relationships
 
@@ -35,6 +38,16 @@ class ChannelReadDTO: NSManagedObject {
             // this will not change object, but mark it as dirty, triggering updates
             channel.cid = channel.cid
         }
+    }
+
+    override func didSave() {
+        super.didSave()
+        softUnreadClearedInCurrentTransaction = false
+    }
+
+    override func didTurnIntoFault() {
+        super.didTurnIntoFault()
+        softUnreadClearedInCurrentTransaction = false
     }
 
     static func fetchRequest(userId: String) -> NSFetchRequest<ChannelReadDTO> {
@@ -110,6 +123,7 @@ extension NSManagedObjectContext {
             dto.lastReadAt = payload.lastRead.bridgeDate
             dto.lastReadMessageId = payload.lastReadMessageId
             dto.unreadMessageCount = Int32(payload.unreadMessages)
+            dto.softUnread = payload.unreadMessages == 0 && (payload.softUnread ?? false)
         }
         dto.lastDeliveredAt = payload.lastDeliveredAt?.bridgeDate
         dto.lastDeliveredMessageId = payload.lastDeliveredMessageId
@@ -122,8 +136,11 @@ extension NSManagedObjectContext {
             let previousLastReadAt = read.lastReadAt
 
             // We have a read object saved, we can update it
-            read.lastReadAt = at.bridgeDate
-            read.unreadMessageCount = 0
+            updateChannelRead(read) {
+                $0.lastReadAt = at.bridgeDate
+                $0.unreadMessageCount = 0
+                $0.softUnread = false
+            }
 
             // Mark messages authored by the current user sent within `previousLastReadAt...at` window
             // as seen by the channel member with `userId`.
@@ -139,6 +156,7 @@ extension NSManagedObjectContext {
             read.user = member.user
             read.lastReadAt = at.bridgeDate
             read.unreadMessageCount = 0
+            read.softUnread = false
 
             // Mark all locally existed messages authored by the current user
             // as seen by the channel member with `userId`.
@@ -165,8 +183,27 @@ extension NSManagedObjectContext {
         lastReadAt: Date?,
         unreadMessagesCount: Int?
     ) {
+        if request.isSoftUnread {
+            let read: ChannelReadDTO
+            if let existing = loadChannelRead(cid: cid, userId: userId) {
+                read = existing
+            } else if let channel = channel(cid: cid) {
+                read = ChannelReadDTO.loadOrCreate(cid: cid, userId: userId, context: self, cache: nil)
+                read.channel = channel
+                read.lastReadAt = (lastReadAt ?? Date()).bridgeDate
+                read.unreadMessageCount = 0
+            } else {
+                return
+            }
+
+            if read.unreadMessageCount == 0 {
+                updateChannelRead(read) { $0.softUnread = true }
+            }
+            return
+        }
+
         guard let read = loadChannelRead(cid: cid, userId: userId) else { return }
-        
+
         let findMessageDTO: () -> MessageDTO? = {
             if let messageId = request.messageId {
                 return self.message(id: messageId)
@@ -185,9 +222,6 @@ extension NSManagedObjectContext {
         guard let message = findMessageDTO() else { return }
 
         let lastReadAt = lastReadAt ?? message.createdAt.bridgeDate
-        read.lastReadAt = lastReadAt.bridgeDate
-        read.lastReadMessageId = lastReadMessageId
-
         let excludesMessageId = request.messageId == nil
         let messagesCount = unreadMessagesCount ?? MessageDTO.countOtherUserMessages(
             in: read.channel.cid,
@@ -195,13 +229,34 @@ extension NSManagedObjectContext {
             excludingMessageId: excludesMessageId ? message.id : nil,
             context: self
         )
-        read.unreadMessageCount = Int32(messagesCount)
+        updateChannelRead(read) {
+            $0.lastReadAt = lastReadAt.bridgeDate
+            $0.lastReadMessageId = lastReadMessageId
+            $0.unreadMessageCount = Int32(messagesCount)
+            $0.softUnread = false
+        }
     }
 
     func markChannelAsUnread(cid: ChannelId, by userId: UserId) {
         guard let read = loadChannelRead(cid: cid, userId: userId) else { return }
 
         delete(read)
+    }
+
+    func clearSoftUnread(for cid: ChannelId, userId: UserId) {
+        guard let read = loadChannelRead(cid: cid, userId: userId), read.softUnread else { return }
+        updateChannelRead(read) { $0.softUnread = false }
+    }
+
+    func updateChannelRead(_ read: ChannelReadDTO, changes: (ChannelReadDTO) -> Void) {
+        // Only the current user's reads affect the unread counts.
+        guard let currentUserId = currentUser?.user.id, read.user.id == currentUserId else {
+            changes(read)
+            return
+        }
+        let wasUnread = ChannelListQueryDTO.hasUnread(of: read.channel, currentUserId: currentUserId)
+        changes(read)
+        updateFilteredGroupUnreadChannelCountsForUnreadTransition(of: read.channel, wasUnread: wasUnread)
     }
 
     func loadOrCreateChannelRead(cid: ChannelId, userId: String) -> ChannelReadDTO? {
@@ -251,9 +306,16 @@ extension ChatChannelRead {
             lastReadAt: dto.lastReadAt.bridgeDate,
             lastReadMessageId: dto.lastReadMessageId,
             unreadMessagesCount: Int(dto.unreadMessageCount),
+            softUnread: dto.softUnread,
             user: dto.user.asModel(),
             lastDeliveredAt: dto.lastDeliveredAt?.bridgeDate,
             lastDeliveredMessageId: dto.lastDeliveredMessageId
         )
+    }
+}
+
+extension MarkUnreadRequest {
+    var isSoftUnread: Bool {
+        messageId == nil && messageTimestamp == nil && threadId == nil
     }
 }
