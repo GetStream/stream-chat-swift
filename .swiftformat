@@ -62,8 +62,8 @@
 --ifdef no-indent
 --indent 4
 --semicolons inline
---nospaceoperators ..., ..< # what about ==, +=?
---commas inline
+--nospaceoperators ..., ..<
+--trailingcommas never
 --trimwhitespace nonblank-lines
 --stripunusedargs closure-only
 
@@ -75,6 +75,7 @@
 --hexliteralcase lowercase
 --exponentcase lowercase
 
+--maxwidth 200
 --wraparguments before-first
 --wrapparameters before-first
 --wrapcollections before-first

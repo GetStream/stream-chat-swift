@@ -3,9 +3,8 @@
 //
 
 import Foundation
-import XCTest
-
 @testable import StreamChat
+import XCTest
 
 /// This URLProtocol intercepts the network communication and provides mock responses for the registered endpoints.
 final class URLProtocol_Mock: URLProtocol {

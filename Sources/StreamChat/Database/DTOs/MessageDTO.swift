@@ -966,12 +966,16 @@ extension NSManagedObjectContext: MessageDatabaseSession {
         message.quotedMessage = quotedMessageId.flatMap { MessageDTO.load(id: $0, context: self) }
         message.user = currentUserDTO.user
         message.channel = channelDTO
-        message.attachments = Set(
+        let newAttachments = Set(
             try attachments.enumerated().map { index, attachment in
                 let id = AttachmentId(cid: cid, messageId: message.id, index: index)
                 return try createNewAttachment(attachment: attachment, id: id)
             }
         )
+        for obsoleteAttachment in message.attachments.subtracting(newAttachments) {
+            delete(obsoleteAttachment)
+        }
+        message.attachments = newAttachments
 
         if parentMessageId != nil {
             message.type = MessageType.reply.rawValue
@@ -1405,12 +1409,23 @@ extension NSManagedObjectContext: MessageDatabaseSession {
         }
 
         if let attachments = draftDetailsPayload.attachments {
-            dto.attachments = Set(
-                try attachments.enumerated().map { index, attachment in
-                    let id = AttachmentId(cid: cid, messageId: draftDetailsPayload.id, index: index)
+            let pendingAttachments = dto.attachments.filter { $0.localState == .pendingUpload }
+            let nextIndex = pendingAttachments.compactMap { $0.attachmentID?.index }.max().map { $0 + 1 } ?? 0
+            let serverAttachments = Set(
+                try attachments.enumerated().map { offset, attachment in
+                    let id = AttachmentId(
+                        cid: cid,
+                        messageId: draftDetailsPayload.id,
+                        index: nextIndex + offset
+                    )
                     return try saveAttachment(payload: attachment, id: id)
                 }
             )
+            let updatedAttachments = pendingAttachments.union(serverAttachments)
+            for obsoleteAttachment in dto.attachments.subtracting(updatedAttachments) {
+                delete(obsoleteAttachment)
+            }
+            dto.attachments = updatedAttachments
         }
 
         do {

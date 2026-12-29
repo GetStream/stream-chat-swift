@@ -4814,6 +4814,321 @@ final class MessageDTO_Tests: XCTestCase {
         XCTAssertEqual(draftMessage.attachments.count, 1)
     }
 
+    func test_saveDraftMessage_whenLocalAndRemoteAttachmentsExist_preservesPendingUploadAttachments() throws {
+        let cid: ChannelId = .unique
+        let currentUser: CurrentUserPayload = .dummy(userId: .unique, role: .user)
+        let channelDetailPayload = ChannelDetailPayload.dummy(cid: cid)
+        let channelPayload: ChannelPayload = .dummy(channel: channelDetailPayload)
+        let remoteURL = URL(string: "https://getstream.io/remote.pdf")!
+        let remotePayload = AnyAttachmentPayload(
+            payload: FileAttachmentPayload(
+                title: "remote.pdf",
+                assetRemoteURL: remoteURL,
+                file: .init(type: .pdf, size: 1024, mimeType: "application/pdf"),
+                extraData: nil
+            )
+        )
+        let localAttachments: [AnyAttachmentPayload] = [.mockImage, .mockFile]
+
+        nonisolated(unsafe) var draftId: MessageId!
+        try database.writeSynchronously { session in
+            try session.saveCurrentUser(payload: currentUser)
+            try session.saveChannel(payload: channelPayload)
+            let draft = try session.createNewDraftMessage(
+                in: cid,
+                text: "Draft with mixed attachments",
+                command: nil,
+                arguments: nil,
+                parentMessageId: nil,
+                attachments: localAttachments + [remotePayload],
+                mentionedUserIds: [],
+                showReplyInChannel: false,
+                isSilent: false,
+                quotedMessageId: nil,
+                extraData: [:]
+            )
+            draftId = draft.id
+        }
+
+        let serverDraftPayload = DraftPayload.dummy(
+            cid: cid,
+            channelPayload: channelDetailPayload,
+            createdAt: .init(),
+            message: .init(
+                id: draftId,
+                text: "Draft with mixed attachments",
+                command: nil,
+                args: nil,
+                showReplyInChannel: false,
+                mentionedUsers: nil,
+                extraData: [:],
+                attachments: [.file(title: "remote.pdf", assetURL: remoteURL)],
+                isSilent: false
+            ),
+            quotedMessage: nil,
+            parentId: nil,
+            parentMessage: nil
+        )
+
+        try database.writeSynchronously { session in
+            try session.saveDraftMessage(payload: serverDraftPayload, for: cid, cache: nil)
+        }
+        // Saving a second time (e.g. draft.updated event) must be idempotent.
+        try database.writeSynchronously { session in
+            try session.saveDraftMessage(payload: serverDraftPayload, for: cid, cache: nil)
+        }
+
+        let draftModel = try database.readSynchronously { session -> ChatMessage in
+            let channelDTO = try XCTUnwrap(session.channel(cid: cid))
+            let draftDTO = try XCTUnwrap(channelDTO.draftMessage)
+            return try draftDTO.asModel()
+        }
+
+        XCTAssertEqual(draftModel.allAttachments.count, 3)
+        XCTAssertEqual(
+            draftModel.allAttachments.compactMap { $0.uploadingState?.localFileURL },
+            localAttachments.compactMap(\.localFileURL)
+        )
+        XCTAssertEqual(
+            draftModel.allAttachments.compactMap { $0.uploadingState?.state },
+            [.pendingUpload, .pendingUpload]
+        )
+        let restoredRemote = try XCTUnwrap(
+            draftModel.allAttachments.last?.attachment(payloadType: FileAttachmentPayload.self)
+        )
+        XCTAssertEqual(restoredRemote.assetURL, remoteURL)
+        XCTAssertNil(restoredRemote.uploadingState)
+    }
+
+    func test_saveDraftMessage_whenRemotePrecedesLocalAttachment_preservesLocalAndDeletesObsolete() throws {
+        let cid: ChannelId = .unique
+        let currentUser: CurrentUserPayload = .dummy(userId: .unique, role: .user)
+        let channelDetailPayload = ChannelDetailPayload.dummy(cid: cid)
+        let channelPayload: ChannelPayload = .dummy(channel: channelDetailPayload)
+        let remoteURL = URL(string: "https://getstream.io/remote.pdf")!
+        let remotePayload = AnyAttachmentPayload(
+            payload: FileAttachmentPayload(
+                title: "remote.pdf",
+                assetRemoteURL: remoteURL,
+                file: .init(type: .pdf, size: 1024, mimeType: "application/pdf"),
+                extraData: nil
+            )
+        )
+
+        nonisolated(unsafe) var draftId: MessageId!
+        try database.writeSynchronously { session in
+            try session.saveCurrentUser(payload: currentUser)
+            try session.saveChannel(payload: channelPayload)
+            let draft = try session.createNewDraftMessage(
+                in: cid,
+                text: "Draft",
+                command: nil,
+                arguments: nil,
+                parentMessageId: nil,
+                attachments: [remotePayload, .mockImage],
+                mentionedUserIds: [],
+                showReplyInChannel: false,
+                isSilent: false,
+                quotedMessageId: nil,
+                extraData: [:]
+            )
+            draftId = draft.id
+        }
+
+        let serverDraftPayload = DraftPayload.dummy(
+            cid: cid,
+            channelPayload: channelDetailPayload,
+            createdAt: .init(),
+            message: .init(
+                id: draftId,
+                text: "Draft",
+                command: nil,
+                args: nil,
+                showReplyInChannel: false,
+                mentionedUsers: nil,
+                extraData: [:],
+                attachments: [.file(title: "remote.pdf", assetURL: remoteURL)],
+                isSilent: false
+            ),
+            quotedMessage: nil,
+            parentId: nil,
+            parentMessage: nil
+        )
+
+        try database.writeSynchronously { session in
+            try session.saveDraftMessage(payload: serverDraftPayload, for: cid, cache: nil)
+        }
+
+        let (draftModel, obsoleteAttachmentExists) = try database.readSynchronously { session -> (ChatMessage, Bool) in
+            let channelDTO = try XCTUnwrap(session.channel(cid: cid))
+            let draftDTO = try XCTUnwrap(channelDTO.draftMessage)
+            let obsolete = session.attachment(id: AttachmentId(cid: cid, messageId: draftId, index: 0))
+            return (try draftDTO.asModel(), obsolete != nil)
+        }
+
+        XCTAssertEqual(draftModel.allAttachments.count, 2)
+        XCTAssertFalse(obsoleteAttachmentExists)
+        XCTAssertEqual(
+            draftModel.allAttachments.compactMap { $0.uploadingState?.localFileURL },
+            [AnyAttachmentPayload.mockImage.localFileURL]
+        )
+        let restoredRemote = try XCTUnwrap(
+            draftModel.allAttachments.last?.attachment(payloadType: FileAttachmentPayload.self)
+        )
+        XCTAssertEqual(restoredRemote.assetURL, remoteURL)
+    }
+
+    func test_saveDraftMessage_inThread_whenLocalAndRemoteAttachmentsExist_preservesPendingUploadAttachments() throws {
+        let cid: ChannelId = .unique
+        let currentUser: CurrentUserPayload = .dummy(userId: .unique, role: .user)
+        let channelDetailPayload = ChannelDetailPayload.dummy(cid: cid)
+        let channelPayload: ChannelPayload = .dummy(channel: channelDetailPayload)
+        let parentMessageId: MessageId = .unique
+        let parentMessage = MessagePayload.dummy(messageId: parentMessageId, cid: cid)
+        let remoteURL = URL(string: "https://getstream.io/thread-remote.pdf")!
+        let remotePayload = AnyAttachmentPayload(
+            payload: FileAttachmentPayload(
+                title: "thread-remote.pdf",
+                assetRemoteURL: remoteURL,
+                file: .init(type: .pdf, size: 512, mimeType: "application/pdf"),
+                extraData: nil
+            )
+        )
+
+        nonisolated(unsafe) var draftId: MessageId!
+        try database.writeSynchronously { session in
+            try session.saveCurrentUser(payload: currentUser)
+            let channel = try session.saveChannel(payload: channelPayload)
+            _ = try session.saveMessage(payload: parentMessage, channelDTO: channel, syncOwnReactions: false, cache: nil)
+            let draft = try session.createNewDraftMessage(
+                in: cid,
+                text: "Thread draft",
+                command: nil,
+                arguments: nil,
+                parentMessageId: parentMessageId,
+                attachments: [.mockImage, .mockFile, remotePayload],
+                mentionedUserIds: [],
+                showReplyInChannel: false,
+                isSilent: false,
+                quotedMessageId: nil,
+                extraData: [:]
+            )
+            draftId = draft.id
+        }
+
+        let serverDraftPayload = DraftPayload.dummy(
+            cid: cid,
+            channelPayload: channelDetailPayload,
+            createdAt: .init(),
+            message: .init(
+                id: draftId,
+                text: "Thread draft",
+                command: nil,
+                args: nil,
+                showReplyInChannel: false,
+                mentionedUsers: nil,
+                extraData: [:],
+                attachments: [.file(title: "thread-remote.pdf", assetURL: remoteURL)],
+                isSilent: false
+            ),
+            quotedMessage: nil,
+            parentId: parentMessageId,
+            parentMessage: parentMessage
+        )
+
+        try database.writeSynchronously { session in
+            try session.saveDraftMessage(payload: serverDraftPayload, for: cid, cache: nil)
+        }
+
+        let draftModel = try database.readSynchronously { session -> ChatMessage in
+            let parentDTO = try XCTUnwrap(session.message(id: parentMessageId))
+            let draftDTO = try XCTUnwrap(parentDTO.draftReply)
+            return try draftDTO.asModel()
+        }
+
+        XCTAssertEqual(draftModel.allAttachments.count, 3)
+        XCTAssertEqual(
+            draftModel.allAttachments.compactMap { $0.uploadingState?.localFileURL },
+            [AnyAttachmentPayload.mockImage.localFileURL, AnyAttachmentPayload.mockFile.localFileURL]
+        )
+        let restoredRemote = try XCTUnwrap(
+            draftModel.allAttachments.last?.attachment(payloadType: FileAttachmentPayload.self)
+        )
+        XCTAssertEqual(restoredRemote.assetURL, remoteURL)
+    }
+
+    func test_saveDraftMessage_whenServerReturnsEmptyAttachments_preservesPendingUploadAndRemovesOldRemote() throws {
+        let cid: ChannelId = .unique
+        let currentUser: CurrentUserPayload = .dummy(userId: .unique, role: .user)
+        let channelDetailPayload = ChannelDetailPayload.dummy(cid: cid)
+        let channelPayload: ChannelPayload = .dummy(channel: channelDetailPayload)
+        let remoteURL = URL(string: "https://getstream.io/remote.pdf")!
+        let remotePayload = AnyAttachmentPayload(
+            payload: FileAttachmentPayload(
+                title: "remote.pdf",
+                assetRemoteURL: remoteURL,
+                file: .init(type: .pdf, size: 1024, mimeType: "application/pdf"),
+                extraData: nil
+            )
+        )
+
+        nonisolated(unsafe) var draftId: MessageId!
+        try database.writeSynchronously { session in
+            try session.saveCurrentUser(payload: currentUser)
+            try session.saveChannel(payload: channelPayload)
+            let draft = try session.createNewDraftMessage(
+                in: cid,
+                text: "Draft",
+                command: nil,
+                arguments: nil,
+                parentMessageId: nil,
+                attachments: [.mockImage, remotePayload],
+                mentionedUserIds: [],
+                showReplyInChannel: false,
+                isSilent: false,
+                quotedMessageId: nil,
+                extraData: [:]
+            )
+            draftId = draft.id
+        }
+
+        let serverDraftPayload = DraftPayload.dummy(
+            cid: cid,
+            channelPayload: channelDetailPayload,
+            createdAt: .init(),
+            message: .init(
+                id: draftId,
+                text: "Draft",
+                command: nil,
+                args: nil,
+                showReplyInChannel: false,
+                mentionedUsers: nil,
+                extraData: [:],
+                attachments: [],
+                isSilent: false
+            ),
+            quotedMessage: nil,
+            parentId: nil,
+            parentMessage: nil
+        )
+
+        try database.writeSynchronously { session in
+            try session.saveDraftMessage(payload: serverDraftPayload, for: cid, cache: nil)
+        }
+
+        let draftModel = try database.readSynchronously { session -> ChatMessage in
+            let channelDTO = try XCTUnwrap(session.channel(cid: cid))
+            let draftDTO = try XCTUnwrap(channelDTO.draftMessage)
+            return try draftDTO.asModel()
+        }
+
+        XCTAssertEqual(draftModel.allAttachments.count, 1)
+        XCTAssertEqual(
+            draftModel.allAttachments.first?.uploadingState?.localFileURL,
+            AnyAttachmentPayload.mockImage.localFileURL
+        )
+    }
+
     func test_deleteDraftMessage_fromChannel() throws {
         // GIVEN
         let cid: ChannelId = .unique

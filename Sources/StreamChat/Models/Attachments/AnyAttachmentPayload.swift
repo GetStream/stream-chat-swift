@@ -185,8 +185,7 @@ extension AttachmentPayload {
         }
 
         let customPayload = payload.removingValues(
-            forKeys:
-            AttachmentCodingKeys.allCases.map(\.rawValue) +
+            forKeys: AttachmentCodingKeys.allCases.map(\.rawValue) +
                 AttachmentFile.CodingKeys.allCases.map(\.rawValue)
         )
 

@@ -105,4 +105,8 @@ Dependencies/
 buildServer.json
 
 # Claude
-.claude/
+.claude/*
+!.claude/skills
+
+# Agent plans
+.plans/
