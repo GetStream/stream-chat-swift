@@ -305,4 +305,7 @@ When asked to reply to review comments on GitHub:
 
 ### Maintain the skills
 
-Each rule lives in one place: here, or in one skill when it matters only for that task. When guidance turns out to be wrong or missing, tell the user and propose the fix.
+Each rule lives in one place: here, or in one skill when it matters only for that task.
+
+- When a file path, name, command, version or described behavior here or in a skill no longer matches the code, correct it as part of the current change. This includes guidance that your own change makes outdated. Check the correction against the code, keep it to the outdated lines, and mention it in your summary.
+- Adding, removing or changing a rule is the team's decision. Tell the user and propose the text. Code that breaks a rule does not make the rule outdated.
