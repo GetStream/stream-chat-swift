@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Add `includeLargeChannels` to `CurrentChatUserController.loadAllUnreads()` [#4503](https://github.com/GetStream/stream-chat-swift/pull/4503)
 ### 🐞 Fixed
 - Fix duplicate mark read requests for channels that are already read [#4490](https://github.com/GetStream/stream-chat-swift/pull/4490)
+- Recreate a damaged local database on the next app launch [#4513](https://github.com/GetStream/stream-chat-swift/pull/4513)
 - Send delivery receipts for channels loaded with `ChannelList` and `ChatClient.queryGroupedChannels` [#4500](https://github.com/GetStream/stream-chat-swift/pull/4500)
 ### 🔄 Changed
 - Editing or deleting a message after the channel's edit or delete window fails with `ClientError.MessageEditWindowExpired` or `ClientError.MessageDeleteWindowExpired` [#4495](https://github.com/GetStream/stream-chat-swift/pull/4495)
