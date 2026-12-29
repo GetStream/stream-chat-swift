@@ -19,12 +19,8 @@ public final class ScheduledMessageFailureReason: RawRepresentable, Decodable, H
     public static let hookRejected = ScheduledMessageFailureReason(rawValue: "hook_rejected")
     public static let internalError = ScheduledMessageFailureReason(rawValue: "internal_error")
     public static let invalidMessage = ScheduledMessageFailureReason(rawValue: "invalid_message")
-    public static let moderationBlocked = ScheduledMessageFailureReason(
-        rawValue: "moderation_blocked"
-    )
+    public static let moderationBlocked = ScheduledMessageFailureReason(rawValue: "moderation_blocked")
     public static let noPermission = ScheduledMessageFailureReason(rawValue: "no_permission")
-    public static let pendingNotSupported = ScheduledMessageFailureReason(
-        rawValue: "pending_not_supported"
-    )
+    public static let pendingNotSupported = ScheduledMessageFailureReason(rawValue: "pending_not_supported")
     public static let userDeleted = ScheduledMessageFailureReason(rawValue: "user_deleted")
 }
