@@ -90,6 +90,14 @@ final class ChatChannel_Tests: XCTestCase {
         XCTAssertEqual(channelWithoutCapability.canReceiveConnectEvents, false)
     }
 
+    func test_canCreateAttachment() throws {
+        let channel = setupChannel(withCapabilities: [.createAttachment])
+        XCTAssertEqual(channel.canCreateAttachment, true)
+
+        let channelWithoutCapability = setupChannel(withCapabilities: [])
+        XCTAssertEqual(channelWithoutCapability.canCreateAttachment, false)
+    }
+
     func test_canDeleteAnyMessage() throws {
         let channel = setupChannel(withCapabilities: [.deleteAnyMessage])
         XCTAssertEqual(channel.canDeleteAnyMessage, true)
