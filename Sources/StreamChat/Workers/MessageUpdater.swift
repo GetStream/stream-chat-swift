@@ -1278,19 +1278,20 @@ class MessageUpdater: Worker, @unchecked Sendable {
             endpoint: .updateThreadPartial(
                 messageId: messageId,
                 updateThreadPartialRequest: request
-            )) { result in
-                switch result {
-                case .success(let response):
-                    self.database.write(converting: { session in
-                        guard let threadDTO = try session.saveThread(partialPayload: response.thread) else {
-                            throw ClientError("Thread \(response.thread.parentMessageId) was not saved")
-                        }
-                        return try threadDTO.asModel()
-                    }, completion: completion)
-                case .failure(let error):
-                    completion(.failure(error))
-                }
+            )
+        ) { result in
+            switch result {
+            case .success(let response):
+                self.database.write(converting: { session in
+                    guard let threadDTO = try session.saveThread(partialPayload: response.thread) else {
+                        throw ClientError("Thread \(response.thread.parentMessageId) was not saved")
+                    }
+                    return try threadDTO.asModel()
+                }, completion: completion)
+            case .failure(let error):
+                completion(.failure(error))
             }
+        }
     }
 }
 

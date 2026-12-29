@@ -2,11 +2,10 @@
 // Copyright © 2026 Stream.io Inc. All rights reserved.
 //
 
-import UIKit
-
 import StreamChat
 import StreamChatCommonUI
 import StreamChatUI
+import UIKit
 
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {

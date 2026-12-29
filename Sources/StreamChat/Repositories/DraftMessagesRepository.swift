@@ -31,9 +31,11 @@ class DraftMessagesRepository: @unchecked Sendable {
                         guard let channelId = $0.channel?.cid else {
                             return nil
                         }
-                        return DraftMessage(try session
-                            .saveDraftMessage(payload: $0, for: channelId, cache: nil)
-                            .asModel())
+                        return DraftMessage(
+                            try session
+                                .saveDraftMessage(payload: $0, for: channelId, cache: nil)
+                                .asModel()
+                        )
                     }
                 }, completion: { error in
                     if let error {

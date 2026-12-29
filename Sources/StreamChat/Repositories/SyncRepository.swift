@@ -218,12 +218,14 @@ class SyncRepository: @unchecked Sendable {
             
             // 2. Refresh non-grouped channel lists individually
             let allChannelLists = activeChannelLists.allObjects
-            operations.append(contentsOf: allChannelLists
-                .filter { $0.groupKey == nil }
-                .map { RefreshChannelListOperation(channelList: $0, context: context) }
+            operations.append(
+                contentsOf: allChannelLists
+                    .filter { $0.groupKey == nil }
+                    .map { RefreshChannelListOperation(channelList: $0, context: context) }
             )
-            operations.append(contentsOf: activeChannelListControllers.allObjects
-                .map { RefreshChannelListOperation(controller: $0, context: context) }
+            operations.append(
+                contentsOf: activeChannelListControllers.allObjects
+                    .map { RefreshChannelListOperation(controller: $0, context: context) }
             )
 
             // 3. Refresh the first page of grouped lists via a single shared request, keeping their loaded pages

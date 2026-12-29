@@ -104,8 +104,8 @@ final class DemoChatChannelListVC: ChatChannelListVC {
         .equal(.pinned, to: true)
     ]))
     
-    lazy var equalMembersQuery: ChannelListQuery = .init(filter:
-        .equal(.members, values: [currentUserId, "r2-d2"])
+    lazy var equalMembersQuery: ChannelListQuery = .init(
+        filter: .equal(.members, values: [currentUserId, "r2-d2"])
     )
     
     lazy var premiumTaggedChannelsQuery: ChannelListQuery = .init(filter: .in(.filterTags, values: ["premium"]))

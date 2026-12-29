@@ -148,9 +148,9 @@ final class MarkdownParser_Tests: XCTestCase {
         let text = """
         How it works for the company
         1. The company signs up with Lease a Bike
-
+        
         The employer registers on the Lease a Bike platform and defines the internal policy:
-
+        
         who is eligible
         max bike budget (if any)
         whether the company contributes financially
@@ -158,42 +158,42 @@ final class MarkdownParser_Tests: XCTestCase {
         whether commuting allowance changes
         Typical setup time:
         2. Employer chooses cost model
-
+        
         Most Dutch companies use one of these models:
-
+        
         Option A — Cost-neutral for employer (most common)
         Because gross salary decreases:
-
+        
         employer pays less social security contributions
         employee gets tax benefit
-
+        
         Lease a Bike claims employers save roughly €20–€25/month per leased bike in payroll taxes.
         employer can offer the program with almost no extra cost
         sometimes even slightly positive financially
         Option B — Employer contributes
         e.g. €25–€50/month contribution
         often positioned as a mobility/wellness benefit
-
+        
         Very common in tech and corporate environments.
-
+        
         3. Employer approves employee requests
         manager/HR gets approval request
         one-click approval in the platform
         Lease a Bike handles dealer + leasing admin
-
+        
         The employer mainly handles:
-
+        
         payroll deduction
         monthly invoice
         HR policy compliance
         4. Monthly payroll administration
-
+        
         Every month:
-
+        
         employer receives invoice from Lease a Bike
         payroll deducts agreed gross amount from employee salary
         5. If employee leaves the company
-
+        
         employer settles remaining contract with leasing company
         employee reimburses employer
         affiliated bike shops
@@ -231,7 +231,7 @@ final class MarkdownParser_Tests: XCTestCase {
         helps employer branding
         can reduce commuting reimbursements and sick days
         For Amsterdam specifically, bike leasing has become almost a standard white-collar benefit now.
-
+        
         """
         let result = try parser.style(
             markdown: text,
