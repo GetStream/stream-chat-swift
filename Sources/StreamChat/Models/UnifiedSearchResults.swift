@@ -87,8 +87,8 @@ extension UnifiedSearchSection: Equatable where Item: Equatable {}
 
 /// A message matching a unified search.
 ///
-/// It is identified by the id of its message. Two results are equal when their messages and
-/// channels are equal.
+/// It is identified by the id of its message. Two results are equal when their messages,
+/// channels and matched terms are equal.
 public struct UnifiedSearchMessageResult: Identifiable, Hashable, Sendable {
     /// The matching message.
     public let message: ChatMessage
@@ -98,12 +98,16 @@ public struct UnifiedSearchMessageResult: Identifiable, Hashable, Sendable {
     /// It has members only when the query sets ``UnifiedSearchQuery/includesMessageChannelMembers``.
     public let channel: ChatChannel?
 
+    /// The terms from the message text that matched the search query.
+    public let matchedTerms: [String]
+
     public var id: MessageId { message.id }
 
     /// Creates a message search result.
-    public init(message: ChatMessage, channel: ChatChannel? = nil) {
+    public init(message: ChatMessage, channel: ChatChannel? = nil, matchedTerms: [String] = []) {
         self.message = message
         self.channel = channel
+        self.matchedTerms = matchedTerms
     }
 }
 

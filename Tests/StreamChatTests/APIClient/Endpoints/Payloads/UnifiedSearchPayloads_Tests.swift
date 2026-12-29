@@ -225,6 +225,28 @@ final class UnifiedSearchPayloads_Tests: XCTestCase {
         XCTAssertEqual(["7fd526f0-bfcf-4f74-aa96-42a69d250c88"], items.map(\.id))
     }
 
+    func test_asModel_whenMatchedTermsArePresentOrMissing() throws {
+        let fixture = try JSONSerialization.jsonObject(with: XCTestCase.mockData(fromJSONFile: "UnifiedSearch"))
+        var json = try XCTUnwrap(fixture as? [String: Any])
+        var messages = try XCTUnwrap(json["messages"] as? [String: Any])
+        var results = try XCTUnwrap(messages["results"] as? [[String: Any]])
+        results[0]["matched_terms"] = ["test", "tested"]
+        messages["results"] = results
+        json["messages"] = messages
+
+        let payload = try JSONDecoder.stream.decode(
+            SearchAllResponse.self,
+            from: JSONSerialization.data(withJSONObject: json)
+        )
+
+        XCTAssertEqual(["test", "tested"], payload.messages?.results?[0].matchedTerms)
+        XCTAssertNil(payload.messages?.results?[1].matchedTerms)
+
+        let items = try XCTUnwrap(payload.asModel(currentUserId: currentUserId).messages).items
+        XCTAssertEqual(["test", "tested"], items[0].matchedTerms)
+        XCTAssertEqual([], items[1].matchedTerms)
+    }
+
     func test_sectionError_retryability() {
         XCTAssertTrue(UnifiedSearchSectionError(code: .backendTimeout, message: "").isRetryable)
         XCTAssertTrue(UnifiedSearchSectionError(code: .backendUnavailable, message: "").isRetryable)
