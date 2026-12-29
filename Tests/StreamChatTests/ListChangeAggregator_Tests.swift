@@ -3,11 +3,10 @@
 //
 
 import CoreData
+import Foundation
 @testable import StreamChat
 @testable import StreamChatTestTools
 import XCTest
-
-import Foundation
 
 final class ListChangeAggregator_Tests: XCTestCase {
     var fakeController: NSFetchedResultsController<NSFetchRequestResult>!

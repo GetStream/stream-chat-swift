@@ -280,16 +280,10 @@ apply_directional_coding_conformances
 strip_hashable_conformance
 strip_streamcore_imports
 
-# 8. Format, prune unused StringCodingKey lets and wrap long declarations.
+# 8. Format and prune unused StringCodingKey lets.
 swiftformat --config "$REPO_ROOT/.swiftformat" "$OUTPUT_DIR_CHAT"
 
 prune_string_coding_keys
-
-swiftformat "$OUTPUT_DIR_CHAT" \
-  --rules wrapArguments \
-  --wrapparameters before-first \
-  --wraparguments preserve \
-  --maxwidth 100
 
 # 9. Report the endpoints the generator emitted but allowed_endpoints prunes.
 echo "Unused endpoints (${#pruned_endpoints[@]}):"

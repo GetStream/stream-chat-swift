@@ -34,7 +34,8 @@ enum ChannelListPage {
 
     static func channel(withName: String) -> XCUIElement {
         app.staticTexts.matching(NSPredicate(
-            format: "identifier LIKE 'titleLabel' AND label LIKE '\(withName)'")).firstMatch
+            format: "identifier LIKE 'titleLabel' AND label LIKE '\(withName)'"
+        )).firstMatch
     }
 
     static func connectionLabel(withStatus: ChannelListPage.ConnectionStatus) -> XCUIElement {

@@ -119,11 +119,11 @@ import XCTest
             Fruits:
             - **Oranges** (bold)
             - Apples
-
+            
             Trees:
             * Birch
             * Maple
-
+            
             Animals:
             + Cat
             + _Dog_ (italic)
@@ -336,10 +336,10 @@ import XCTest
             """
             **This is bold text with 2 letters for a newline**  
             _This text is italicized_
-
+            
             ~~This was mistaken text with backlash for a newline~~\\
             **This text is _extremely_ important**
-
+            
             ***All this text is important***
             """
         )

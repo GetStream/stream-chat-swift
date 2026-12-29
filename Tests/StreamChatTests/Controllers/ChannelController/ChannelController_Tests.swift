@@ -2693,7 +2693,7 @@ final class ChannelController_Tests: XCTestCase {
 
         let exp = expectation(description: "loadPreviousMessage completes")
         nonisolated(unsafe) var receivedError: Error?
-        controller.loadPreviousMessages() { error in
+        controller.loadPreviousMessages { error in
             receivedError = error
             exp.fulfill()
         }
@@ -2740,7 +2740,7 @@ final class ChannelController_Tests: XCTestCase {
         nonisolated(unsafe) var receivedError: Error?
 
         let expectation2 = expectation(description: "loadPreviousMessage completes")
-        controller.loadPreviousMessages() { error in
+        controller.loadPreviousMessages { error in
             receivedError = error
             expectation2.fulfill()
         }
@@ -2836,7 +2836,7 @@ final class ChannelController_Tests: XCTestCase {
         )
 
         let exp = expectation(description: "should still call the completion block")
-        controller.loadNextMessages() { error in
+        controller.loadNextMessages { error in
             XCTAssertNil(error)
             exp.fulfill()
         }
@@ -2891,7 +2891,7 @@ final class ChannelController_Tests: XCTestCase {
 
         let exp = expectation(description: "loadNextMessage completes")
         nonisolated(unsafe) var receivedError: Error?
-        controller.loadNextMessages() { error in
+        controller.loadNextMessages { error in
             receivedError = error
             exp.fulfill()
         }
@@ -6362,7 +6362,13 @@ extension ChannelController_Tests {
         waitForMessagesUpdate(count: count) {}
     }
 
-    private func writeAndWaitForMessageUpdates(count: Int, channelChanges: Bool = false, _ actions: @escaping @Sendable (DatabaseSession) throws -> Void, file: StaticString = #file, line: UInt = #line) {
+    private func writeAndWaitForMessageUpdates(
+        count: Int,
+        channelChanges: Bool = false,
+        _ actions: @escaping @Sendable (DatabaseSession) throws -> Void,
+        file: StaticString = #file,
+        line: UInt = #line
+    ) {
         waitForMessagesUpdate(count: count, channelChanges: channelChanges, file: file, line: line) {
             do {
                 try client.databaseContainer.writeSynchronously(actions)

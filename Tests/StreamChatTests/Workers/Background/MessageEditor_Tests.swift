@@ -84,7 +84,8 @@ final class MessageEditor_Tests: XCTestCase {
                                 )
                             )
                         )
-                    })
+                    }
+                )
             )
             Assert.staysFalse(
                 self.apiClient.request_allRecordedCalls.contains(
@@ -99,7 +100,8 @@ final class MessageEditor_Tests: XCTestCase {
                                 )
                             )
                         )
-                    })
+                    }
+                )
             )
         }
 

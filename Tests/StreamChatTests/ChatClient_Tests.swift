@@ -594,8 +594,10 @@ final class ChatClient_Tests: XCTestCase {
         
         // make sure the `apiClient` is initialised using the injected
         // `URLSessionConfiguration`
-        XCTAssertTrue(chatClient.apiClient.session.configuration.protocolClasses?
-            .contains(where: { $0 is URLProtocol_Mock.Type }) ?? false)
+        XCTAssertTrue(
+            chatClient.apiClient.session.configuration.protocolClasses?
+                .contains(where: { $0 is URLProtocol_Mock.Type }) ?? false
+        )
     }
 
     // MARK: - Background workers tests

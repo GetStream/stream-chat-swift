@@ -3,12 +3,12 @@
 //
 
 import Foundation
+import StreamChatUI
 #if TESTS
 @testable import StreamChat
 #else
 import StreamChat
 #endif
-import StreamChatUI
 
 extension StreamChatWrapper {
     func setUpChat() {

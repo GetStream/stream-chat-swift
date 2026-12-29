@@ -674,7 +674,12 @@ final class ChannelUpdater_Mock: ChannelUpdater, @unchecked Sendable {
         loadPinnedMessages_completion_result?.invoke(with: completion)
     }
     
-    override func loadMembersWithReads(in cid: ChannelId, membersPagination: Pagination, memberListSorting: [Sorting<ChannelMemberListSortingKey>], completion: @escaping (Result<([ChatChannelMember]), any Error>) -> Void) {
+    override func loadMembersWithReads(
+        in cid: ChannelId,
+        membersPagination: Pagination,
+        memberListSorting: [Sorting<ChannelMemberListSortingKey>],
+        completion: @escaping (Result<([ChatChannelMember]), any Error>) -> Void
+    ) {
         loadMembersWithReads_cid = cid
         loadMembersWithReads_pagination = membersPagination
         loadMembersWithReads_sorting = memberListSorting

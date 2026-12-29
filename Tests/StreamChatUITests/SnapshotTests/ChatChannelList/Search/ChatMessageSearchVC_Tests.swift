@@ -21,7 +21,8 @@ import XCTest
         mockedClient = ChatClient_Mock.mock
         try mockedClient.databaseContainer.writeSynchronously { session in
             try session.saveChannel(payload: .dummy(
-                channel: .dummy(cid: self.channelId, name: "Star Wars"))
+                channel: .dummy(cid: self.channelId, name: "Star Wars")
+            )
             )
         }
         mockedMessageSearchController = ChatMessageSearchController_Mock.mock(client: mockedClient)
