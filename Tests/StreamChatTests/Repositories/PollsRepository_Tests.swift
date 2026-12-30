@@ -953,7 +953,7 @@ final class PollsRepository_Tests: XCTestCase {
 
     // MARK: - Querying polls
 
-    func test_queryPolls_whenSuccessful_returnsPollsWithoutStoringThem() async throws {
+    func test_queryPolls_whenSuccessful_storesAndReturnsPolls() async throws {
         let older = Date(timeIntervalSince1970: 100)
         let newer = Date(timeIntervalSince1970: 200)
         let payload = dummyPollPayload(
@@ -986,21 +986,21 @@ final class PollsRepository_Tests: XCTestCase {
         )
         apiClient.test_mockResponseResult(.success(QueryPollsResponse(next: "next_page", polls: [payload])))
 
-        let page = try await repository.queryPolls(PollListQuery(filter: .equal(.isClosed, to: true), pageSize: 10))
+        let response = try await repository.queryPolls(PollListQuery(filter: .equal(.isClosed, to: true), pageSize: 10))
 
         try assertRequest(
             method: .post,
             path: "/api/v2/polls/query",
             body: ["filter": ["is_closed": ["$eq": true]], "limit": 10]
         )
-        XCTAssertEqual(page.next, "next_page")
-        XCTAssertEqual(page.polls.count, 1)
-        let poll = try XCTUnwrap(page.polls.first)
+        XCTAssertEqual(response.next, "next_page")
+        XCTAssertEqual(response.polls.count, 1)
+        let poll = try XCTUnwrap(response.polls.first)
         XCTAssertEqual(poll.id, "poll")
         XCTAssertEqual(poll.name, "Lunch")
         XCTAssertEqual(poll.pollDescription, "Pick one")
-        XCTAssertEqual(poll.createdAt, older)
-        XCTAssertEqual(poll.updatedAt, newer)
+        XCTAssertNearlySameDate(poll.createdAt, older)
+        XCTAssertNearlySameDate(poll.updatedAt, newer)
         XCTAssertEqual(poll.createdBy?.id, "creator")
         XCTAssertEqual(poll.extraData, ["color": .string("red")])
         XCTAssertEqual(poll.isClosed, true)
@@ -1017,7 +1017,15 @@ final class PollsRepository_Tests: XCTestCase {
         XCTAssertEqual(poll.latestVotes.map(\.id), ["newer_vote", "older_vote"])
         XCTAssertEqual(poll.ownVotes, [])
         XCTAssertEqual(poll.translatedName(for: .spanish), "Almuerzo")
-        XCTAssertNil(try loadPoll(id: "poll"))
+        XCTAssertEqual(try loadPoll(id: "poll"), poll)
+    }
+
+    func test_queryPolls_whenNextIsEmpty_returnsNoCursor() async throws {
+        apiClient.test_mockResponseResult(.success(QueryPollsResponse(next: "", polls: [])))
+
+        let response = try await repository.queryPolls(PollListQuery())
+
+        XCTAssertNil(response.next)
     }
 
     func test_queryPolls_whenFailure_throws() async throws {

@@ -314,19 +314,6 @@ final class ChatClient_Tests: XCTestCase {
         )
     }
 
-    func test_queryPolls_forwardsQueryAndReturnsPage() async throws {
-        let client = ChatClient.mock(config: inMemoryStorageConfig)
-        let apiClient = client.mockAPIClient
-        apiClient.test_mockResponseResult(.success(QueryPollsResponse(next: "next", polls: [dummyPollPayload(id: "poll")])))
-
-        let page = try await client.queryPolls(with: PollListQuery(pageSize: 5))
-
-        XCTAssertEqual(apiClient.request_endpoint?.path.value, "/api/v2/polls/query")
-        XCTAssertEqual(try apiClient.request_endpoint?.bodyAsDictionary() as? NSDictionary, ["limit": 5])
-        XCTAssertEqual(page.polls.map(\.id), ["poll"])
-        XCTAssertEqual(page.next, "next")
-    }
-
     private func makeClientWithDeliverableGroupedChannel() throws -> (ChatClient_Mock, AnyEndpoint) {
         let client = ChatClient.mock(config: inMemoryStorageConfig)
         try client.databaseContainer.createCurrentUser()

@@ -690,6 +690,10 @@ class DatabaseSession_Mock: DatabaseSession {
         try underlyingSession.savePoll(payload: payload, cache: cache, fromEvent: fromEvent)
     }
     
+    func savePolls(payload: QueryPollsResponse, query: PollListQuery) -> [PollDTO] {
+        underlyingSession.savePolls(payload: payload, query: query)
+    }
+
     func savePollVotes(
         payload: PollVoteListResponse,
         query: PollVoteListQuery?,

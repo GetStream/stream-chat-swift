@@ -9,6 +9,10 @@ public struct PollListFilterScope: FilterScope {}
 
 extension VotingVisibility: FilterValue {}
 
+extension VotingVisibility: CustomStringConvertible {
+    public var description: String { rawValue }
+}
+
 /// Filter keys for the poll list.
 extension FilterKey where Scope == PollListFilterScope {
     /// A filter key for matching the `allow_answers` value.
@@ -79,11 +83,11 @@ extension PollListSortingKey {
     public static let updatedAt = Self(rawValue: "updated_at")
 }
 
-/// A query for fetching polls with ``ChatClient/queryPolls(with:)``.
+/// A query for fetching polls with ``PollListController`` or ``PollList``.
 public struct PollListQuery: Sendable {
     /// A filter for the query (see `Filter`).
     public let filter: Filter<PollListFilterScope>?
-    /// A sorting for the query (see `Sorting`).
+    /// A sorting for the query (see `Sorting`). The server supports sorting by one key, optionally followed by `id`.
     public let sort: [Sorting<PollListSortingKey>]
     /// A pagination.
     public var pagination: Pagination
@@ -92,22 +96,28 @@ public struct PollListQuery: Sendable {
     ///
     /// - Parameters:
     ///   - filter: A filter for the polls. All polls are matched if `nil` is passed.
-    ///   - sort: A sorting list for the polls.
+    ///   - sort: A sorting list for the polls. The server supports sorting by one key, optionally followed by `id`.
     ///   - pageSize: The number of polls in a page.
-    ///   - next: The cursor of the page to fetch, from ``PollPage/next``.
     public init(
         filter: Filter<PollListFilterScope>? = nil,
         sort: [Sorting<PollListSortingKey>] = [],
-        pageSize: Int = 25,
-        next: String? = nil
+        pageSize: Int = 25
     ) {
         self.filter = filter
         self.sort = sort
-        pagination = Pagination(pageSize: pageSize, cursor: next)
+        pagination = Pagination(pageSize: pageSize)
     }
 }
 
 extension PollListQuery {
+    var queryHash: String {
+        [
+            "polls",
+            filter?.filterHash,
+            sort.map(\.description).joined()
+        ].compactMap { $0 }.joined(separator: "-")
+    }
+
     func toRequest() -> QueryPollsRequest {
         QueryPollsRequest(
             filter: filter,

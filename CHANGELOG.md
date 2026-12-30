@@ -12,7 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Add `ChatChannel.canCreateAttachment` [#4508](https://github.com/GetStream/stream-chat-swift/pull/4508)
 - Add `matchedTerms` to `UnifiedSearchMessageResult` [#4512](https://github.com/GetStream/stream-chat-swift/pull/4512)
 - Add `updatePoll()`, `partialUpdatePoll()`, `updatePollOption()` and `deletePollOption()` to `PollController` [#4517](https://github.com/GetStream/stream-chat-swift/pull/4517)
-- Add `ChatClient.queryPolls(with:)` for querying polls [#4517](https://github.com/GetStream/stream-chat-swift/pull/4517)
+- Add `PollListController` and `PollList` for querying polls [#4517](https://github.com/GetStream/stream-chat-swift/pull/4517)
 ### 🐞 Fixed
 - Fix duplicate mark read requests for channels that are already read [#4490](https://github.com/GetStream/stream-chat-swift/pull/4490)
 - Send delivery receipts for channels loaded with `ChannelList` and `ChatClient.queryGroupedChannels` [#4500](https://github.com/GetStream/stream-chat-swift/pull/4500)

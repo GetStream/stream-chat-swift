@@ -2,6 +2,7 @@
 // Copyright © 2026 Stream.io Inc. All rights reserved.
 //
 
+import CoreData
 @testable import StreamChat
 @testable import StreamChatTestTools
 import XCTest
@@ -350,6 +351,194 @@ final class PollDTO_Tests: XCTestCase {
         XCTAssertEqual(loadedVote.answerTextTranslations, [.french: "Bonjour", .english: "Hello"])
         XCTAssertEqual(loadedVote.translatedAnswerText(for: .english), "Hello")
         XCTAssertNil(loadedVote.translatedAnswerText(for: .french))
+    }
+
+    // MARK: - Poll lists
+
+    func test_savePolls_whenFirstPage_replacesTheListedPolls() throws {
+        let query = PollListQuery()
+        try savePolls(ids: ["a", "b"], query: query)
+
+        try savePolls(ids: ["b", "c"], query: query)
+
+        XCTAssertEqual(Set(try loadPollIds(query: query)), ["b", "c"])
+        XCTAssertEqual(try loadPoll(id: "a").id, "a")
+    }
+
+    func test_savePolls_whenNextPage_addsToTheListedPolls() throws {
+        let query = PollListQuery()
+        var nextPageQuery = query
+        nextPageQuery.pagination = Pagination(pageSize: 2, cursor: "cursor")
+        try savePolls(ids: ["a", "b"], query: query)
+
+        try savePolls(ids: ["b", "c"], query: nextPageQuery)
+
+        XCTAssertEqual(Set(try loadPollIds(query: query)), ["a", "b", "c"])
+    }
+
+    func test_pollListFetchRequest_excludesPollsOfOtherQueries() throws {
+        let query = PollListQuery()
+        let otherQuery = PollListQuery(filter: .equal(.isClosed, to: true))
+        try savePoll(dummyPollPayload(id: "unrelated"), fromEvent: false)
+        try savePolls(ids: ["a", "b"], query: query)
+        try savePolls(ids: ["b", "c"], query: otherQuery)
+
+        XCTAssertEqual(Set(try loadPollIds(query: query)), ["a", "b"])
+        XCTAssertEqual(Set(try loadPollIds(query: otherQuery)), ["b", "c"])
+    }
+
+    func test_pollListFetchRequest_sortsPolls() throws {
+        let dates = [100, 200, 300, 400].map { Date(timeIntervalSince1970: $0) }
+        let polls = [
+            dummyPollPayload(createdAt: dates[0], id: "1", name: "B", updatedAt: dates[2], isClosed: true),
+            dummyPollPayload(createdAt: dates[1], id: "2", name: "C", updatedAt: dates[0], isClosed: false),
+            dummyPollPayload(createdAt: dates[1], id: "3", name: "A", updatedAt: dates[1], isClosed: true),
+            dummyPollPayload(createdAt: dates[1], id: "4", name: "D", updatedAt: dates[3], isClosed: true)
+        ]
+        let expectedIds: [([Sorting<PollListSortingKey>], [String])] = [
+            ([], ["1", "2", "3", "4"]),
+            ([.init(key: .createdAt, isAscending: true)], ["1", "2", "3", "4"]),
+            ([.init(key: .createdAt, isAscending: false)], ["4", "3", "2", "1"]),
+            ([.init(key: .id, isAscending: true)], ["1", "2", "3", "4"]),
+            ([.init(key: .isClosed, isAscending: true)], ["2", "1", "3", "4"]),
+            ([.init(key: .isClosed, isAscending: true), .init(key: .createdAt, isAscending: false)], ["2", "4", "3", "1"]),
+            ([.init(key: .isClosed, isAscending: true), .init(key: .id, isAscending: false)], ["2", "4", "3", "1"]),
+            ([.init(key: .isClosed, isAscending: true), .init(key: .name, isAscending: false)], ["2", "4", "1", "3"]),
+            ([.init(key: .name, isAscending: true)], ["3", "1", "2", "4"]),
+            ([.init(key: .updatedAt, isAscending: true)], ["2", "3", "1", "4"]),
+            ([.init(key: .init(rawValue: "unknown"), isAscending: false)], ["1", "2", "3", "4"]),
+            ([.init(key: .init(rawValue: "unknown"), isAscending: false), .init(key: .name, isAscending: true)], ["3", "1", "2", "4"])
+        ]
+
+        for (sort, ids) in expectedIds {
+            let query = PollListQuery(sort: sort)
+            try savePolls(polls, query: query)
+
+            XCTAssertEqual(try loadPollIds(query: query), ids, "\(sort)")
+        }
+    }
+
+    func test_savePolls_keepsOwnVotes() throws {
+        let currentUserId = String.unique
+        try database.createCurrentUser(id: currentUserId)
+        let option = dummyPollOptionPayload(id: "option")
+        let ownVote = dummyPollVotePayload(id: "own_vote", optionId: "option", pollId: "poll", user: .dummy(userId: currentUserId))
+        try savePoll(dummyPollPayload(id: "poll", options: [option], ownVotes: [ownVote]), fromEvent: false)
+
+        try savePolls([dummyPollPayload(id: "poll", name: "Updated", options: [option])], query: PollListQuery())
+
+        let poll = try loadPoll(id: "poll")
+        XCTAssertEqual(poll.name, "Updated")
+        XCTAssertEqual(poll.ownVotes.map(\.id), ["own_vote"])
+    }
+
+    func test_savePolls_whenAPollCannotBeSaved_listsTheOthers() throws {
+        let query = PollListQuery()
+        let answerOfUnknownPoll = dummyPollVotePayload(pollId: "unknown", isAnswer: true)
+
+        try savePolls([dummyPollPayload(id: "invalid", latestAnswers: [answerOfUnknownPoll]), dummyPollPayload(id: "valid")], query: query)
+
+        XCTAssertEqual(try loadPollIds(query: query), ["valid"])
+    }
+
+    func test_savePolls_whenThePollCreatorIsUnknown_listsThePollWithoutTheCreator() throws {
+        let query = PollListQuery()
+
+        try savePolls([dummyPollPayload(createdById: "unknown", id: "a", user: nil), dummyPollPayload(id: "b")], query: query)
+
+        XCTAssertEqual(Set(try loadPollIds(query: query)), ["a", "b"])
+        XCTAssertNil(try loadPoll(id: "a").createdBy)
+    }
+
+    func test_savePolls_whenThePayloadHasNoCreator_linksTheStoredUser() throws {
+        try database.writeSynchronously { session in
+            try session.saveUser(payload: .dummy(userId: "creator"))
+        }
+
+        try savePolls([dummyPollPayload(createdById: "creator", id: "a", user: nil)], query: PollListQuery())
+
+        XCTAssertEqual(try loadPoll(id: "a").createdBy?.id, "creator")
+    }
+
+    func test_saveEvent_whenPollUpdatedAfterItWasDeleted_doesNotListThePollAgain() throws {
+        let query = PollListQuery()
+        try savePolls(ids: ["a", "b"], query: query)
+        let poll = dummyPollPayload(id: "a")
+
+        try database.writeSynchronously { session in
+            try session.saveEvent(event: .typePollDeletedEvent(PollDeletedEventDTO(createdAt: .unique, poll: poll)))
+        }
+        try database.writeSynchronously { session in
+            try session.saveEvent(event: .typePollUpdatedEvent(PollUpdatedEventDTO(createdAt: .unique, poll: poll)))
+        }
+
+        XCTAssertEqual(try loadPollIds(query: query), ["b"])
+    }
+
+    func test_saveEvent_whenPollDeleted_removesThePollFromLists() throws {
+        let query = PollListQuery()
+        try savePolls(ids: ["a", "b"], query: query)
+
+        try database.writeSynchronously { session in
+            try session.saveEvent(event: .typePollDeletedEvent(PollDeletedEventDTO(createdAt: .unique, poll: self.dummyPollPayload(id: "a"))))
+        }
+
+        XCTAssertEqual(try loadPollIds(query: query), ["b"])
+    }
+
+    func test_deletePoll_keepsTheQueryAndItsOtherPolls() throws {
+        let query = PollListQuery()
+        try savePolls(ids: ["a", "b"], query: query)
+
+        try database.writeSynchronously { session in
+            _ = try session.deletePoll(pollId: "a")
+        }
+
+        try database.readSynchronously { session in
+            let context = try XCTUnwrap(session as? NSManagedObjectContext)
+            let queryDTO = try XCTUnwrap(PollListQueryDTO.load(queryHash: query.queryHash, context: context))
+            XCTAssertEqual(queryDTO.polls.map(\.id), ["b"])
+        }
+    }
+
+    func test_pollListObserver_whenStoredPollIsLinkedLater_isNotified() throws {
+        let query = PollListQuery()
+        try savePoll(dummyPollPayload(id: "poll"), fromEvent: false)
+        let observer = StateLayerDatabaseObserver<ListResult, Poll, PollDTO>(
+            database: database,
+            fetchRequest: PollDTO.pollListFetchRequest(query: query),
+            itemCreator: { try $0.asModel() },
+            itemReuseKeyPaths: (\Poll.id, \PollDTO.id)
+        )
+        let notified = expectation(description: "observer is notified")
+        let initialPolls = try observer.startObserving(onContextDidChange: { polls, _ in
+            XCTAssertEqual(polls.map(\.id), ["poll"])
+            notified.fulfill()
+        })
+        XCTAssertEqual(initialPolls, [])
+
+        try savePolls(ids: ["poll"], query: query)
+
+        wait(for: [notified], timeout: defaultTimeout)
+    }
+
+    // MARK: - Helpers
+
+    private func savePolls(ids: [String], query: PollListQuery) throws {
+        try savePolls(ids.map { dummyPollPayload(id: $0) }, query: query)
+    }
+
+    private func savePolls(_ payloads: [PollPayload], query: PollListQuery) throws {
+        try database.writeSynchronously { session in
+            session.savePolls(payload: QueryPollsResponse(polls: payloads), query: query)
+        }
+    }
+
+    private func loadPollIds(query: PollListQuery) throws -> [String] {
+        try database.readSynchronously { session in
+            let context = try XCTUnwrap(session as? NSManagedObjectContext)
+            return try context.fetch(PollDTO.pollListFetchRequest(query: query)).map(\.id)
+        }
     }
 
     private func savePoll(_ payload: PollPayload, fromEvent: Bool) throws {

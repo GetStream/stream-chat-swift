@@ -360,9 +360,17 @@ class PollsRepository: @unchecked Sendable {
         }
     }
 
-    func queryPolls(_ query: PollListQuery) async throws -> PollPage {
+    func queryPolls(_ query: PollListQuery) async throws -> PollListResponse {
         let response = try await apiClient.request(endpoint: .queryPolls(queryPollsRequest: query.toRequest()))
-        return PollPage(polls: response.polls.map { $0.asModel() }, next: response.next)
+        let polls = try await withCheckedThrowingContinuation { continuation in
+            database.write(
+                converting: { session in
+                    session.savePolls(payload: response, query: query).compactMapLoggingError { try $0.asModel() }
+                },
+                completion: { continuation.resume(with: $0) }
+            )
+        }
+        return PollListResponse(polls: polls, next: response.next.flatMap { $0.isEmpty ? nil : $0 })
     }
 
     func queryPollVotes(
@@ -437,6 +445,11 @@ class PollsRepository: @unchecked Sendable {
         }
     }
     
+    struct PollListResponse: Sendable {
+        let polls: [Poll]
+        let next: String?
+    }
+
     struct VotePaginationResponse {
         var votes: [PollVote]
         var next: String?

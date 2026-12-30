@@ -695,6 +695,9 @@ protocol PollDatabaseSession {
     /// - Throws: An error if the save operation fails.
     @discardableResult
     func savePoll(payload: PollPayload, cache: PreWarmedCache?, fromEvent: Bool) throws -> PollDTO
+
+    @discardableResult
+    func savePolls(payload: QueryPollsResponse, query: PollListQuery) -> [PollDTO]
     
     /// Saves a list of poll votes with the provided payload.
     /// - Parameters:
@@ -955,7 +958,10 @@ extension DatabaseSession {
         }
         
         if let poll = payload.poll {
-            try savePoll(payload: poll, cache: nil, fromEvent: true)
+            let dto = try savePoll(payload: poll, cache: nil, fromEvent: true)
+            if case .typePollDeletedEvent = event {
+                dto.queries = []
+            }
         }
     }
 

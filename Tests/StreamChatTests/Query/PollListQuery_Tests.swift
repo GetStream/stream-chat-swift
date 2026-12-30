@@ -14,12 +14,12 @@ final class PollListQuery_Tests: XCTestCase {
     }
 
     func test_toRequest_withAllFields() throws {
-        let query = PollListQuery(
+        var query = PollListQuery(
             filter: .and([.equal(.isClosed, to: true), .in(.createdById, values: ["user"])]),
             sort: [.init(key: .createdAt, isAscending: false), .init(key: .name, isAscending: true)],
-            pageSize: 10,
-            next: "cursor"
+            pageSize: 10
         )
+        query.pagination = Pagination(pageSize: 10, cursor: "cursor")
 
         let expectedBody: NSDictionary = [
             "filter": ["$and": [["is_closed": ["$eq": true]], ["created_by_id": ["$in": ["user"]]]]],
@@ -40,6 +40,31 @@ final class PollListQuery_Tests: XCTestCase {
         let query = PollListQuery(filter: .greater(.createdAt, than: Date(timeIntervalSince1970: 1_700_000_000)))
 
         XCTAssertEqual(try body(of: query), ["filter": ["created_at": ["$gt": "2023-11-14T22:13:20Z"]], "limit": 25])
+    }
+
+    func test_queryHash_dependsOnFilterAndSort() {
+        let queries = [
+            PollListQuery(),
+            PollListQuery(filter: .equal(.isClosed, to: true)),
+            PollListQuery(filter: .equal(.isClosed, to: false)),
+            PollListQuery(filter: .equal(.votingVisibility, to: .anonymous)),
+            PollListQuery(filter: .equal(.votingVisibility, to: .public)),
+            PollListQuery(sort: [.init(key: .name, isAscending: true)]),
+            PollListQuery(sort: [.init(key: .name, isAscending: false)]),
+            PollListQuery(sort: [.init(key: .createdAt, isAscending: true)]),
+            PollListQuery(filter: .equal(.isClosed, to: true), sort: [.init(key: .name, isAscending: true)])
+        ]
+
+        XCTAssertEqual(Set(queries.map(\.queryHash)).count, queries.count)
+        XCTAssertFalse(PollListQuery().queryHash.isEmpty)
+    }
+
+    func test_queryHash_isTheSameForAllPages() {
+        let query = PollListQuery(filter: .equal(.isClosed, to: true), pageSize: 10)
+        var nextPageQuery = query
+        nextPageQuery.pagination = Pagination(pageSize: 5, cursor: "cursor")
+
+        XCTAssertEqual(query.queryHash, nextPageQuery.queryHash)
     }
 
     func test_filterKeys() {

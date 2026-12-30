@@ -599,6 +599,7 @@ final class DatabaseContainer_Tests: XCTestCase {
                 query: .init(pollId: "pollId", filter: .contains(.pollId, value: "pollId")),
                 cache: nil
             )
+            session.savePolls(payload: QueryPollsResponse(polls: [self.dummyPollPayload()]), query: .init())
             
             try session.saveScheduledMessage(payload: .dummy(cid: cid))
 
