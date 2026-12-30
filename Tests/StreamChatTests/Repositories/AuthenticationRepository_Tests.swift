@@ -819,6 +819,24 @@ final class AuthenticationRepository_Tests: XCTestCase {
         XCTAssertNil(repository.currentUserId)
     }
 
+    func test_logOutUser_synchronouslyClearsStateAcrossQueues() {
+        let token = Token.unique(userId: "user-1")
+        repository.connectUser(userInfo: .init(id: "user-1"), tokenProvider: { _ in }, completion: { _ in })
+        repository.setToken(token: token, completeTokenWaiters: false)
+
+        repository.logOutUser()
+
+        let checked = expectation(description: "checked from concurrent queue")
+        DispatchQueue.global(qos: .userInitiated).async {
+            XCTAssertNil(self.repository.tokenProvider)
+            XCTAssertNil(self.repository.currentToken)
+            XCTAssertNil(self.repository.currentUserId)
+            XCTAssertFalse(self.repository.isGettingToken)
+            checked.fulfill()
+        }
+        wait(for: [checked], timeout: defaultTimeout)
+    }
+
     // MARK: Refresh token
 
     func test_refreshToken_returnsError_ifThereIsNoTokenProvider() {

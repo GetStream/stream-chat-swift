@@ -53,7 +53,7 @@ class AuthenticationRepository: @unchecked Sendable {
 
     private(set) var isGettingToken: Bool {
         get { tokenQueue.sync { _isGettingToken } }
-        set { tokenQueue.async(flags: .barrier) { self._isGettingToken = newValue }}
+        set { tokenQueue.sync(flags: .barrier) { _isGettingToken = newValue } }
     }
 
     private var consecutiveRefreshFailures: Int {
@@ -62,20 +62,22 @@ class AuthenticationRepository: @unchecked Sendable {
 
     private(set) var currentUserId: UserId? {
         get { tokenQueue.sync { _currentUserId } }
-        set { tokenQueue.async(flags: .barrier) { self._currentUserId = newValue }}
+        set { tokenQueue.sync(flags: .barrier) { _currentUserId = newValue } }
     }
 
     private(set) var currentToken: Token? {
         get { tokenQueue.sync { _currentToken } }
-        set { tokenQueue.async(flags: .barrier) {
-            self._currentToken = newValue
-            self._currentUserId = newValue?.userId
-        }}
+        set {
+            tokenQueue.sync(flags: .barrier) {
+                _currentToken = newValue
+                _currentUserId = newValue?.userId
+            }
+        }
     }
 
     private(set) var tokenProvider: TokenProvider? {
         get { tokenQueue.sync { _tokenProvider } }
-        set { tokenQueue.async(flags: .barrier) { self._tokenProvider = newValue }}
+        set { tokenQueue.sync(flags: .barrier) { _tokenProvider = newValue } }
     }
 
     private var tokenProviderTimer: TimerControl? {
@@ -190,23 +192,28 @@ class AuthenticationRepository: @unchecked Sendable {
     }
 
     func clearTokenProvider() {
-        tokenProvider = nil
-        isGettingToken = false
+        tokenQueue.sync(flags: .barrier) {
+            _tokenProvider = nil
+            _isGettingToken = false
+        }
     }
 
     func reset() {
         connectionProviderTimer?.cancel()
         tokenProviderTimer?.cancel()
-        tokenQueue.async(flags: .barrier) {
-            self._tokenExpirationRetryStrategy.resetConsecutiveFailures()
+        tokenQueue.sync(flags: .barrier) {
+            _tokenExpirationRetryStrategy.resetConsecutiveFailures()
         }
     }
 
     func logOutUser() {
         log.debug("Logging out user", subsystems: .authentication)
-        clearTokenProvider()
-        currentToken = nil
-        currentUserId = nil
+        tokenQueue.sync(flags: .barrier) {
+            _tokenProvider = nil
+            _isGettingToken = false
+            _currentToken = nil
+            _currentUserId = nil
+        }
     }
 
     func clearCurrentUserId() {
@@ -316,16 +323,15 @@ class AuthenticationRepository: @unchecked Sendable {
     }
 
     private func scheduleTokenFetch(isRetry: Bool, userInfo: UserInfo?, tokenProvider: @escaping TokenProvider, completion: @escaping @Sendable (Error?) -> Void) {
-        guard !isGettingToken || isRetry else {
-            tokenQueue.async(flags: .barrier) {
-                self._tokenRequestCompletions.append(completion)
+        let interval: TimeInterval? = tokenQueue.sync(flags: .barrier) {
+            guard !_isGettingToken || isRetry else {
+                _tokenRequestCompletions.append(completion)
+                return nil
             }
-            return
+            return _tokenExpirationRetryStrategy.getDelayAfterTheFailure()
         }
+        guard let interval else { return }
 
-        let interval = tokenQueue.sync(flags: .barrier) {
-            _tokenExpirationRetryStrategy.getDelayAfterTheFailure()
-        }
         tokenProviderTimer = timerType.schedule(
             timeInterval: interval,
             queue: .main
@@ -336,16 +342,6 @@ class AuthenticationRepository: @unchecked Sendable {
     }
 
     private func getToken(isRetry: Bool, userInfo: UserInfo?, tokenProvider: @escaping TokenProvider, completion: @escaping @Sendable (Error?) -> Void) {
-        tokenQueue.async(flags: .barrier) {
-            self._tokenRequestCompletions.append(completion)
-        }
-        guard !isGettingToken || isRetry else {
-            log.debug("Trying to get a token while already getting one", subsystems: .authentication)
-            return
-        }
-
-        isGettingToken = true
-
         let onCompletion: @Sendable (Error?) -> Void = { [weak self] error in
             if let error = error {
                 log.error("Error when getting token: \(error)", subsystems: .authentication)
@@ -355,9 +351,33 @@ class AuthenticationRepository: @unchecked Sendable {
             self?.completeTokenCompletions(error: error)
         }
 
-        guard consecutiveRefreshFailures < Constants.maximumTokenRefreshAttempts else {
+        enum TokenFetchAction {
+            case alreadyInFlight
+            case tooManyFailures
+            case fetch
+        }
+
+        let action: TokenFetchAction = tokenQueue.sync(flags: .barrier) {
+            _tokenRequestCompletions.append(completion)
+            guard !_isGettingToken || isRetry else {
+                return .alreadyInFlight
+            }
+            _isGettingToken = true
+            guard _consecutiveRefreshFailures < Constants.maximumTokenRefreshAttempts else {
+                return .tooManyFailures
+            }
+            return .fetch
+        }
+
+        switch action {
+        case .alreadyInFlight:
+            log.debug("Trying to get a token while already getting one", subsystems: .authentication)
+            return
+        case .tooManyFailures:
             onCompletion(ClientError.TooManyFailedTokenRefreshAttempts())
             return
+        case .fetch:
+            break
         }
 
         let onTokenReceived: @Sendable (Token) -> Void = { [weak self, weak connectionRepository] token in
@@ -372,10 +392,11 @@ class AuthenticationRepository: @unchecked Sendable {
 
         let retryFetchIfPossible: @Sendable (Error?) -> Void = { [weak self] error in
             guard let self = self else { return }
-            self.tokenQueue.async(flags: .barrier) {
+            let failures: Int = self.tokenQueue.sync(flags: .barrier) {
                 self._consecutiveRefreshFailures += 1
+                return self._consecutiveRefreshFailures
             }
-            guard self.consecutiveRefreshFailures < Constants.maximumTokenRefreshAttempts else {
+            guard failures < Constants.maximumTokenRefreshAttempts else {
                 onCompletion(error ?? ClientError.TooManyFailedTokenRefreshAttempts())
                 return
             }
