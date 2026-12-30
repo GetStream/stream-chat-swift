@@ -7,6 +7,7 @@ import Foundation
 class ConnectionRepository: @unchecked Sendable {
     private let connectionQueue: DispatchQueue = DispatchQueue(label: "io.getstream.connection-repository", attributes: .concurrent)
     private var _connectionIdWaiters: [String: @Sendable (Result<ConnectionId, Error>) -> Void] = [:]
+    private var _connectionIdWaiterTimers: [String: TimerControl] = [:]
     private var _connectionId: ConnectionId?
     private var _connectionStatus: ConnectionStatus = .initialized
 
@@ -253,13 +254,25 @@ class ConnectionRepository: @unchecked Sendable {
         }
 
         let globalQueue = DispatchQueue.global()
-        timerType.schedule(timeInterval: timeout, queue: globalQueue) { [weak self] in
+        let timer = timerType.schedule(timeInterval: timeout, queue: globalQueue) { [weak self] in
             guard let self = self else { return }
 
             let waiter = self.connectionQueue.sync(flags: .barrier) {
-                self._connectionIdWaiters.removeValue(forKey: waiterToken)
+                self._connectionIdWaiterTimers.removeValue(forKey: waiterToken)
+                return self._connectionIdWaiters.removeValue(forKey: waiterToken)
             }
             waiter?(.failure(ClientError.WaiterTimeout()))
+        }
+
+        let shouldCancelTimer: Bool = connectionQueue.sync(flags: .barrier) {
+            guard _connectionIdWaiters[waiterToken] != nil else {
+                return true
+            }
+            _connectionIdWaiterTimers[waiterToken] = timer
+            return false
+        }
+        if shouldCancelTimer {
+            timer.cancel()
         }
     }
 
@@ -280,14 +293,17 @@ class ConnectionRepository: @unchecked Sendable {
         connectionId: String?,
         shouldNotifyWaiters: Bool
     ) {
-        let waiters: [String: @Sendable (Result<ConnectionId, Error>) -> Void] = connectionQueue.sync(flags: .barrier) {
+        let (waiters, waiterTimers): ([String: @Sendable (Result<ConnectionId, Error>) -> Void], [TimerControl]) = connectionQueue.sync(flags: .barrier) {
             _connectionId = connectionId
-            guard shouldNotifyWaiters else { return [:] }
+            guard shouldNotifyWaiters else { return ([:], []) }
             let waiters = _connectionIdWaiters
             _connectionIdWaiters = [:]
-            return waiters
+            let timers = Array(_connectionIdWaiterTimers.values)
+            _connectionIdWaiterTimers.removeAll()
+            return (waiters, timers)
         }
 
+        waiterTimers.forEach { $0.cancel() }
         waiters.forEach { waiter in
             if let connectionId = connectionId {
                 waiter.value(.success(connectionId))

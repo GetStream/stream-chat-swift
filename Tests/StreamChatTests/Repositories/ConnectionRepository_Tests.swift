@@ -757,6 +757,26 @@ final class ConnectionRepository_Tests: XCTestCase {
         }
     }
 
+    func test_completeConnectionIdWaiters_cancelsPendingWaiterTimers() {
+        let mockTimer = MockTimer()
+        FakeTimer.mockTimer.value = mockTimer
+        let repository = ConnectionRepository(
+            isClientInActiveMode: true,
+            syncRepository: syncRepository,
+            webSocketEncoder: webSocketRequestEncoder,
+            webSocketClient: webSocketClient,
+            apiClient: apiClient,
+            timerType: FakeTimer.self
+        )
+
+        repository.provideConnectionId(completion: { _ in })
+        repository.provideConnectionId(completion: { _ in })
+        repository.provideConnectionId(completion: { _ in })
+
+        repository.completeConnectionIdWaiters(connectionId: "connection-id")
+        XCTAssertEqual(mockTimer.cancelCallCount, 3)
+    }
+
     // MARK: Force ConnectionStatus for Inactive Mode
 
     func test_forceConnectionStatusForInactiveModeIfNeeded_doesNotChangeConnectionStatus_ifActiveMode() {
