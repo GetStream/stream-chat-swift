@@ -39,6 +39,26 @@ public struct ChannelQuery: Encodable, Sendable {
         id.map { ChannelId(type: type, id: $0) }
     }
 
+    /// Member IDs provided when creating the channel, or an empty set when none were specified.
+    public var memberIds: Set<UserId> {
+        Set(channelInput?.members?.compactMap(\.userId) ?? [])
+    }
+
+    /// The team the channel is created in, when one is set.
+    public var team: TeamId? {
+        channelInput?.team
+    }
+
+    /// The name provided when creating the channel, when one is set.
+    public var name: String? {
+        channelInput?.custom?[ChannelCodingKeys.name.rawValue]?.stringValue
+    }
+
+    /// The avatar URL provided when creating the channel, when one is set.
+    public var imageURL: URL? {
+        channelInput?.custom?[ChannelCodingKeys.imageURL.rawValue]?.stringValue.flatMap(URL.init(string:))
+    }
+
     /// Init a channel query.
     /// - Parameters:
     ///   - cid: a channel cid.

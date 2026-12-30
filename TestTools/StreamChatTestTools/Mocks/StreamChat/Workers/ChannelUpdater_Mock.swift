@@ -12,6 +12,11 @@ final class ChannelUpdater_Mock: ChannelUpdater, @unchecked Sendable {
     @Atomic var update_completion: ((Result<ChannelPayload, Error>) -> Void)?
     @Atomic var update_callCount = 0
 
+    @Atomic var findExistingChannel_channelQuery: ChannelQuery?
+    @Atomic var findExistingChannel_onChannelFound: ((ChannelId) -> Void)?
+    @Atomic var findExistingChannel_completion: ((Result<ChannelPayload?, Error>) -> Void)?
+    @Atomic var findExistingChannel_callCount = 0
+
     typealias ChannelUpdateArguments = (
         cid: ChannelId,
         name: String?,
@@ -202,6 +207,12 @@ final class ChannelUpdater_Mock: ChannelUpdater, @unchecked Sendable {
         update_channelQuery = nil
         update_onChannelCreated = nil
         update_completion = nil
+        update_callCount = 0
+
+        findExistingChannel_channelQuery = nil
+        findExistingChannel_onChannelFound = nil
+        findExistingChannel_completion = nil
+        findExistingChannel_callCount = 0
 
         updateChannel_arguments = nil
         updateChannel_completion = nil
@@ -376,6 +387,18 @@ final class ChannelUpdater_Mock: ChannelUpdater, @unchecked Sendable {
         update_onChannelCreated = onChannelCreated
         update_completion = completion
         update_callCount += 1
+    }
+
+    override func findExistingChannel(
+        channelQuery: ChannelQuery,
+        isInRecoveryMode: Bool,
+        onChannelFound: ((ChannelId) -> Void)? = nil,
+        completion: ((Result<ChannelPayload?, Error>) -> Void)? = nil
+    ) {
+        findExistingChannel_channelQuery = channelQuery
+        findExistingChannel_onChannelFound = onChannelFound
+        findExistingChannel_completion = completion
+        findExistingChannel_callCount += 1
     }
 
     override func updateChannel(
