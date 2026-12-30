@@ -28,7 +28,23 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
     /// In this case `cid` on `channelQuery `will be valid but all channel modifications will
     /// fail because channel with provided `id` will be missing on backend side.
     /// That is why we need to check both flag and valid `cid` before modifications.
-    private var isChannelAlreadyCreated: Bool
+    @Atomic private var isChannelAlreadyCreated: Bool
+
+    /// A boolean indicating whether sending the first message creates the channel when it is not created yet.
+    ///
+    /// When `true` and the channel is not created on the server yet, calling ``synchronize(_:)`` checks whether an
+    /// existing matching channel already exists locally or on the server without creating a new one. Sending the
+    /// first message creates the channel on the server and then sends the message to it.
+    /// When `false`, ``synchronize(_:)`` creates the channel and sending a message before creation fails with
+    /// ``ClientError/ChannelNotCreatedYet``.
+    @Atomic public var createsChannelOnFirstMessage: Bool
+
+    /// A boolean indicating whether the channel exists on the backend.
+    public var isChannelCreated: Bool { isChannelAlreadyCreated }
+
+    private let channelCreationLock = NSRecursiveLock()
+    private var isCreatingChannelOnBackend = false
+    private var pendingChannelCreationCompletions: [@MainActor (Error?) -> Void] = []
 
     /// The identifier of a channel this controller observes.
     /// Will be `nil` when we want to create direct message channel and `id`
@@ -216,6 +232,7 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
         client: ChatClient,
         environment: Environment = .init(),
         isChannelAlreadyCreated: Bool = true,
+        createsChannelOnFirstMessage: Bool = false,
         messageOrdering: MessageOrdering = .topToBottom
     ) {
         self.channelQuery = channelQuery
@@ -223,6 +240,7 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
         self.client = client
         self.environment = environment
         self.isChannelAlreadyCreated = isChannelAlreadyCreated
+        self.createsChannelOnFirstMessage = createsChannelOnFirstMessage
         self.messageOrdering = messageOrdering
         updater = self.environment.channelUpdaterBuilder(
             client.channelRepository,
@@ -242,7 +260,9 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
     }
 
     override public func synchronize(_ completion: (@MainActor (_ error: Error?) -> Void)? = nil) {
-        client.syncRepository.startTrackingChannelController(self)
+        if !createsChannelOnFirstMessage || isChannelAlreadyCreated {
+            client.syncRepository.startTrackingChannelController(self)
+        }
         synchronize(isInRecoveryMode: false, completion)
     }
 
@@ -2163,8 +2183,50 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
     ) {
         /// Perform action only if channel is already created on backend side and have a valid `cid`.
         guard let cid = cid, isChannelAlreadyCreated else {
-            channelModificationFailed { error in
-                completion?(.failure(error ?? ClientError.Unknown()))
+            guard createsChannelOnFirstMessage, !isChannelAlreadyCreated else {
+                channelModificationFailed { error in
+                    completion?(.failure(error ?? ClientError.Unknown()))
+                }
+                return
+            }
+            if isClientOffline {
+                callback {
+                    completion?(.failure(ClientError.ConnectionError()))
+                }
+                return
+            }
+            createChannelForFirstMessage { [weak self] error in
+                guard let self else { return }
+                if let error {
+                    completion?(.failure(error))
+                    return
+                }
+                guard self.isChannelAlreadyCreated, self.cid != nil else {
+                    self.channelModificationFailed { error in
+                        completion?(.failure(error ?? ClientError.Unknown()))
+                    }
+                    return
+                }
+                self.createNewMessage(
+                    messageId: messageId,
+                    text: text,
+                    pinning: pinning,
+                    isSilent: isSilent,
+                    attachments: attachments,
+                    mentionedUserIds: mentionedUserIds,
+                    mentionedHere: mentionedHere,
+                    mentionedChannel: mentionedChannel,
+                    mentionedGroupIds: mentionedGroupIds,
+                    mentionedRoles: mentionedRoles,
+                    quotedMessageId: quotedMessageId,
+                    skipPush: skipPush,
+                    skipEnrichUrl: skipEnrichUrl,
+                    restrictedVisibility: restrictedVisibility,
+                    location: location,
+                    extraData: extraData,
+                    poll: poll,
+                    completion: completion
+                )
             }
             return
         }
@@ -2252,7 +2314,56 @@ public enum MessageOrdering: Sendable {
 // MARK: - Helpers
 
 private extension ChatChannelController {
+    private enum ChannelCreationAction {
+        case alreadyCreated
+        case queued
+        case startCreating
+    }
+
+    private var isClientOffline: Bool {
+        switch client.connectionStatus {
+        case .connected, .initialized:
+            return false
+        case .connecting, .disconnecting, .disconnected:
+            return true
+        @unknown default:
+            return false
+        }
+    }
+
     func synchronize(
+        isInRecoveryMode: Bool,
+        _ completion: (@MainActor (_ error: Error?) -> Void)? = nil
+    ) {
+        if createsChannelOnFirstMessage && !isChannelAlreadyCreated {
+            if !bindStoredChannelIfNeeded() {
+                if isClientOffline {
+                    state = .remoteDataFetchFailed(ClientError.ConnectionError())
+                    callback { completion?(ClientError.ConnectionError()) }
+                    return
+                }
+                updater.findExistingChannel(
+                    channelQuery: channelQuery,
+                    isInRecoveryMode: isInRecoveryMode,
+                    onChannelFound: channelCreated(forwardErrorTo: setLocalStateBasedOnError),
+                    completion: { result in
+                        switch result {
+                        case .success:
+                            self.state = .remoteDataFetched
+                            self.callback { completion?(nil) }
+                        case let .failure(error):
+                            self.state = .remoteDataFetchFailed(ClientError(with: error))
+                            self.callback { completion?(error) }
+                        }
+                    }
+                )
+                return
+            }
+        }
+        synchronizeWithBackend(isInRecoveryMode: isInRecoveryMode, completion)
+    }
+
+    func synchronizeWithBackend(
         isInRecoveryMode: Bool,
         _ completion: (@MainActor (_ error: Error?) -> Void)? = nil
     ) {
@@ -2278,6 +2389,65 @@ private extension ChatChannelController {
         if let cid = cid {
             setupEventObservers(for: cid)
             setLocalStateBasedOnError(startDatabaseObservers())
+        }
+    }
+
+    private func bindStoredChannelIfNeeded() -> Bool {
+        guard !isChannelAlreadyCreated else { return true }
+        let query = channelQuery
+        let storedCid: ChannelId? = try? client.databaseContainer.readAndWait { session in
+            if let cid = query.cid {
+                return session.channel(cid: cid) != nil ? cid : nil
+            }
+            guard !query.memberIds.isEmpty,
+                  let context = session as? NSManagedObjectContext,
+                  let dto = ChannelDTO.distinctChannel(
+                      type: query.type,
+                      memberIds: query.memberIds,
+                      team: query.team,
+                      matchExactTeam: true,
+                      context: context
+                  ) else { return nil }
+            return try ChannelId(cid: dto.cid)
+        }
+        guard let storedCid else { return false }
+        isChannelAlreadyCreated = true
+        client.syncRepository.startTrackingChannelController(self)
+        setLocalStateBasedOnError(set(cid: storedCid))
+        return true
+    }
+
+    private func createChannelForFirstMessage(_ completion: @escaping @MainActor (Error?) -> Void) {
+        let action: ChannelCreationAction = channelCreationLock.withLock {
+            if isChannelAlreadyCreated {
+                return .alreadyCreated
+            }
+            pendingChannelCreationCompletions.append(completion)
+            if isCreatingChannelOnBackend {
+                return .queued
+            }
+            isCreatingChannelOnBackend = true
+            return .startCreating
+        }
+
+        switch action {
+        case .alreadyCreated:
+            callback { completion(nil) }
+        case .queued:
+            return
+        case .startCreating:
+            synchronizeWithBackend(isInRecoveryMode: false) { [weak self] error in
+                guard let self else { return }
+                let completions = self.channelCreationLock.withLock {
+                    self.isCreatingChannelOnBackend = false
+                    let pending = self.pendingChannelCreationCompletions
+                    self.pendingChannelCreationCompletions.removeAll()
+                    return pending
+                }
+                for pendingCompletion in completions {
+                    pendingCompletion(error)
+                }
+            }
         }
     }
 
@@ -2468,7 +2638,15 @@ private extension ChatChannelController {
         return { [weak self] cid in
             guard let self = self else { return }
             self.isChannelAlreadyCreated = true
-            completion?(self.set(cid: cid))
+            self.client.syncRepository.startTrackingChannelController(self)
+            let error: Error?
+            if self.cid != cid {
+                error = self.set(cid: cid)
+            } else {
+                self.setupEventObservers(for: cid)
+                error = self.startDatabaseObservers()
+            }
+            completion?(error)
         }
     }
 
