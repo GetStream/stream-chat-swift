@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Add `matchedTerms` to `UnifiedSearchMessageResult` [#4512](https://github.com/GetStream/stream-chat-swift/pull/4512)
 ### 🐞 Fixed
 - Fix duplicate mark read requests for channels that are already read [#4490](https://github.com/GetStream/stream-chat-swift/pull/4490)
+- Recreate a damaged local database on the next app launch [#4513](https://github.com/GetStream/stream-chat-swift/pull/4513)
 - Send delivery receipts for channels loaded with `ChannelList` and `ChatClient.queryGroupedChannels` [#4500](https://github.com/GetStream/stream-chat-swift/pull/4500)
 - Fix draft messages losing local attachments when they also include a remote-URL attachment [#4510](https://github.com/GetStream/stream-chat-swift/pull/4510)
 ### 🔄 Changed
