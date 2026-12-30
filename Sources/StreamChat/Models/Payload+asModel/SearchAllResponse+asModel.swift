@@ -18,7 +18,7 @@ extension SearchAllResponse {
 extension SearchAllMessagesSection {
     func asModel(currentUserId: UserId?) -> UnifiedSearchSection<UnifiedSearchMessageResult> {
         UnifiedSearchSection(
-            items: (results ?? []).compactMap { $0.message.asModel(currentUserId: currentUserId) },
+            items: (results ?? []).compactMap { $0.asModel(currentUserId: currentUserId) },
             next: next,
             error: error?.asModel(),
             isCursorRejected: warning?.code == .cursorRejected
@@ -71,15 +71,22 @@ extension SearchWarning {
     }
 }
 
-extension SearchResultMessage {
+extension SearchResult {
     func asModel(currentUserId: UserId?) -> UnifiedSearchMessageResult? {
+        message.asModel(currentUserId: currentUserId, matchedTerms: matchedTerms ?? [])
+    }
+}
+
+extension SearchResultMessage {
+    func asModel(currentUserId: UserId?, matchedTerms: [String] = []) -> UnifiedSearchMessageResult? {
         guard let cid = (try? ChannelId(cid: cid)) ?? channel?.cid else {
             log.warning("Skipping search result \(id): the channel id \(self.cid) is invalid")
             return nil
         }
         return UnifiedSearchMessageResult(
             message: asMessageResponse().asModel(cid: cid, currentUserId: currentUserId, channelReads: []),
-            channel: channel?.asModel()
+            channel: channel?.asModel(),
+            matchedTerms: matchedTerms
         )
     }
 }

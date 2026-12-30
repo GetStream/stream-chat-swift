@@ -68,7 +68,7 @@ public final class DatabaseContainer_Spy: DatabaseContainer, Spy, @unchecked Sen
         )
     }
 
-    override init(
+    init(
         kind: DatabaseContainer.Kind,
         modelName: String = "StreamChatModel",
         bundle: Bundle? = .streamChat,

@@ -58,6 +58,17 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
     private var loggerNotificationObserver: NSObjectProtocol?
 
     let chatClientConfig: ChatClientConfig
+    private let isAppExtension: Bool
+
+    // The file outlives the process, so the next launch knows that the store needs to be recreated.
+    private var corruptionMarkerURL: URL? {
+        guard let storeURL = persistentStoreDescriptions.first?.url, storeURL.path != "/dev/null" else { return nil }
+        return storeURL.appendingPathExtension("corrupt")
+    }
+
+    private var isMarkedCorrupted: Bool {
+        corruptionMarkerURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+    }
 
     static let cachedModels = AllocatedUnfairLock([String: NSManagedObjectModel]())
 
@@ -80,7 +91,8 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
         kind: Kind,
         modelName: String = "StreamChatModel",
         bundle: Bundle? = .streamChat,
-        chatClientConfig: ChatClientConfig
+        chatClientConfig: ChatClientConfig,
+        isAppExtension: Bool = Bundle.main.isAppExtension
     ) {
         let managedObjectModel: NSManagedObjectModel
         if let cachedModel = Self.cachedModels.withLock({ $0[modelName] }) {
@@ -95,6 +107,7 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
         }
 
         self.chatClientConfig = chatClientConfig
+        self.isAppExtension = isAppExtension
 
         super.init(name: modelName, managedObjectModel: managedObjectModel)
 
@@ -121,7 +134,7 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
             }
         }
 
-        if chatClientConfig.shouldFlushLocalStorageOnStart {
+        if chatClientConfig.shouldFlushLocalStorageOnStart || (!isAppExtension && isMarkedCorrupted) {
             recreatePersistentStore(completion: persistentStoreCreatedCompletion)
         } else {
             setupPersistentStore(completion: persistentStoreCreatedCompletion)
@@ -193,6 +206,7 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
                 completion(nil)
             } catch {
                 log.error("Failed to save data to DB. Error: \(error)", subsystems: .database)
+                self.handleStoreError(error)
                 self.writableContext.reset()
                 FetchCache.clear()
                 completion(error)
@@ -270,6 +284,11 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
         }
     }
 
+    private func handleStoreError(_ error: Error) {
+        guard error.isSQLiteCorruption, let corruptionMarkerURL else { return }
+        FileManager.default.createFile(atPath: corruptionMarkerURL.path, contents: nil)
+    }
+
     /// Removes all data from the local storage.
     func removeAllData(completion: (@Sendable (Error?) -> Void)? = nil) {
         let entityNames = managedObjectModel.entities.compactMap(\.name)
@@ -292,6 +311,7 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
                 } catch {
                     log.error("Batch delete request failed with error \(error)")
                     lastEncounteredError = error
+                    self?.handleStoreError(error)
                 }
             }
             FetchCache.clear()
@@ -356,10 +376,15 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
     /// Tries to load a persistent store.
     ///
     /// If it fails, for example because of non-matching models, it removes the store, recreates is, and tries to load it again.
+    /// An app extension never removes the store because the app might be using it.
     ///
     private func setupPersistentStore(completion: ((Error?) -> Void)? = nil) {
         loadPersistentStores { _, error in
             if let error = error {
+                guard !self.isAppExtension else {
+                    completion?(error)
+                    return
+                }
                 log.debug("Persistent store setup failed with \(error). Trying to recreate persistent store")
                 self.recreatePersistentStore(completion: completion)
             } else {
@@ -405,6 +430,9 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
                 completion?(error)
                 return
             }
+            if let corruptionMarkerURL {
+                try? FileManager.default.removeItem(at: corruptionMarkerURL)
+            }
         }
 
         log.debug("Reloading persistent store", subsystems: .database)
@@ -448,6 +476,7 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
                     }
                 } catch {
                     log.error("Resetting values failed with error \(error)", subsystems: .database)
+                    handleStoreError(error)
                 }
             }
             guard !updatedObjectIDs.isEmpty else { return }
@@ -463,8 +492,21 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
             } catch {
                 FetchCache.clear()
                 log.error("Error resetting ephemeral values: \(error)", subsystems: .database)
+                handleStoreError(error)
             }
         }
+    }
+}
+
+extension Error {
+    var isSQLiteCorruption: Bool {
+        let error = self as NSError
+        let sqliteCode = error.domain == NSSQLiteErrorDomain ? error.code : error.userInfo[NSSQLiteErrorDomain] as? Int
+        // The low byte of an extended code is the primary code: 11 is SQLITE_CORRUPT and 26 is SQLITE_NOTADB.
+        if let sqliteCode, [11, 26].contains(sqliteCode & 0xff) {
+            return true
+        }
+        return (error.userInfo[NSUnderlyingErrorKey] as? Error)?.isSQLiteCorruption ?? false
     }
 }
 
