@@ -17,6 +17,7 @@ public class Chat: @unchecked Sendable {
     private let scheduledMessagesRepository: ScheduledMessagesRepository
     @MainActor private var stateBuilder: StateBuilder<ChatState>
     private let typingEventsSender: TypingEventsSender
+    let watchState: ChannelWatchState
     
     init(
         channelQuery: ChannelQuery,
@@ -26,6 +27,7 @@ public class Chat: @unchecked Sendable {
         environment: Environment = .init()
     ) {
         self.client = client
+        watchState = ChannelWatchState(isWatching: channelQuery.options.contains(.watch))
         eventNotificationCenter = client.eventNotificationCenter
         databaseContainer = client.databaseContainer
         channelUpdater = environment.channelUpdaterBuilder(
@@ -87,14 +89,42 @@ public class Chat: @unchecked Sendable {
     ///
     /// - Throws: An error while communicating with the Stream API.
     public func get(watch: Bool) async throws {
+        let stopGeneration: UInt64? = watch ? watchState.beginWatching() : nil
+        if let stopGeneration {
+            await watchState.waitForInFlightStops()
+            guard !watchState.wasSupersededByStop(stopGeneration: stopGeneration) else { return }
+        }
         let query = await state.channelQuery.withOptions(forWatching: watch)
         let payload = try await channelUpdater.update(
             channelQuery: query,
             memberSorting: state.memberSorting
         )
+        if let stopGeneration {
+            let applied = await MainActor.run { () -> Bool in
+                guard !watchState.wasSupersededByStop(stopGeneration: stopGeneration) else {
+                    if query.cid != payload.channel.cid {
+                        state.setChannelId(payload.channel.cid)
+                    }
+                    return false
+                }
+                state.setChannelQuery(query)
+                client.syncRepository.startTrackingChat(self)
+                if query.cid != payload.channel.cid {
+                    state.setChannelId(payload.channel.cid)
+                }
+                return true
+            }
+            if !applied {
+                if watchState.beginCompensatingStopIfNeeded(after: stopGeneration) {
+                    defer { watchState.endStopping() }
+                    try? await channelUpdater.stopWatching(cid: payload.channel.cid)
+                }
+            }
+            return
+        }
         // Store the watch state
         await state.setChannelQuery(query)
-        
+
         client.syncRepository.startTrackingChat(self)
         // cid is retrieved from the server when we are creating new channels or there is no local state present
         guard query.cid != payload.channel.cid else { return }
@@ -111,8 +141,16 @@ public class Chat: @unchecked Sendable {
     ///
     /// - Throws: An error while communicating with the Stream API.
     public func watch() async throws {
-        try await channelUpdater.startWatching(cid: cid, includeScheduledMessages: state.channelQuery.includeScheduledMessages, isInRecoveryMode: false)
-        client.syncRepository.startTrackingChat(self)
+        let cid = try await self.cid
+        let stopGeneration = watchState.beginWatching()
+        await watchState.waitForInFlightStops()
+        guard !watchState.wasSupersededByStop(stopGeneration: stopGeneration) else { return }
+        let includeScheduledMessages = await state.channelQuery.includeScheduledMessages
+        try await performWatch(
+            cid: cid,
+            includeScheduledMessages: includeScheduledMessages,
+            stopGeneration: stopGeneration
+        )
     }
     
     /// Stop watching the channel which disables server-side events.
@@ -121,8 +159,46 @@ public class Chat: @unchecked Sendable {
     ///
     /// - Throws: An error while communicating with the Stream API.
     public func stopWatching() async throws {
+        let cid: ChannelId = try await MainActor.run {
+            let cid = try self.cid
+            watchState.beginStopping()
+            return cid
+        }
+        defer { watchState.endStopping() }
         try await channelUpdater.stopWatching(cid: cid)
-        client.syncRepository.stopTrackingChat(self)
+        await MainActor.run {
+            state.setChannelQuery(state.channelQuery.withOptions(forWatching: false))
+            client.syncRepository.stopTrackingChat(self)
+        }
+    }
+
+    @discardableResult
+    private func performWatch(
+        cid: ChannelId,
+        includeScheduledMessages: Bool,
+        stopGeneration: UInt64
+    ) async throws -> Bool {
+        try await channelUpdater.startWatching(
+            cid: cid,
+            includeScheduledMessages: includeScheduledMessages,
+            isInRecoveryMode: false
+        )
+        let applied = await MainActor.run { () -> Bool in
+            guard !watchState.wasSupersededByStop(stopGeneration: stopGeneration) else {
+                return false
+            }
+            state.setChannelQuery(state.channelQuery.withOptions(forWatching: true))
+            client.syncRepository.startTrackingChat(self)
+            return true
+        }
+        guard applied else {
+            if watchState.beginCompensatingStopIfNeeded(after: stopGeneration) {
+                defer { watchState.endStopping() }
+                try? await channelUpdater.stopWatching(cid: cid)
+            }
+            return false
+        }
+        return true
     }
     
     // MARK: - Archiving the Channel
