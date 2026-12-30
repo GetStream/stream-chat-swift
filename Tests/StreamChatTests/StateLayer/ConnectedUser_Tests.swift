@@ -45,6 +45,29 @@ final class ConnectedUser_Tests: XCTestCase {
         await XCTAssertEqual(UserRole.user, connectedUser.state.user.userRole)
     }
     
+    func test_updateUser_whenIsInvisibleProvided_thenRequestHasInvisibleAndStateUpdates() async throws {
+        try await setUpConnectedUser(usesMockedUpdaters: false)
+        await XCTAssertEqual(true, connectedUser.state.user.isInvisible)
+
+        let updatedUser = FullUserResponse.dummy(userId: connectedUserId, role: .user, isInvisible: false)
+        let apiResult = CurrentUserUpdateResponse(users: [updatedUser.id: updatedUser])
+        env.client.mockAPIClient.test_mockResponseResult(.success(apiResult))
+        try await connectedUser.update(isInvisible: false)
+
+        let endpoint = try XCTUnwrap(env.client.mockAPIClient.request_endpoint)
+        XCTAssertEqual(endpoint.path.value, EndpointPath.updateUsersPartial.value)
+        AssertDictionary(try endpoint.bodyAsDictionary(), [
+            "users": [
+                [
+                    "id": try XCTUnwrap(connectedUserId),
+                    "set": ["invisible": false],
+                    "unset": [String]()
+                ] as [String: Any]
+            ]
+        ])
+        await XCTAssertEqual(false, connectedUser.state.user.isInvisible)
+    }
+
     func test_markAllChannelsRead_whenAPIRequestSucceeds_thenMarkAllSucceeds() async throws {
         try await setUpConnectedUser(usesMockedUpdaters: true)
         env.currentUserUpdaterMock.markAllRead_completion_result = .success(())

@@ -244,6 +244,7 @@ public extension CurrentChatUserController {
     /// - Parameters:
     ///   - name: Optionally provide a new name to be updated.
     ///   - imageURL: Optionally provide a new image to be updated.
+    ///   - isInvisible: Whether the user appears offline to other users. Pass `false` to become visible again.
     ///   - privacySettings: The privacy settings of the user. Example: If the user does not want to expose typing events or read events.
     ///   - role: The role for the user.
     ///   - teamsRole: The role for the user in a specific team. Example: `["teamId": "role"]`.
@@ -253,6 +254,7 @@ public extension CurrentChatUserController {
     func updateUserData(
         name: String? = nil,
         imageURL: URL? = nil,
+        isInvisible: Bool? = nil,
         privacySettings: UserPrivacySettings? = nil,
         role: UserRole? = nil,
         teamsRole: [TeamId: UserRole]? = nil,
@@ -271,6 +273,7 @@ public extension CurrentChatUserController {
             currentUserId: currentUserId,
             name: name,
             imageURL: imageURL,
+            isInvisible: isInvisible,
             privacySettings: privacySettings,
             role: role,
             teamsRole: teamsRole,
