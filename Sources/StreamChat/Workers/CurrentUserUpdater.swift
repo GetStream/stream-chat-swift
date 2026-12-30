@@ -15,6 +15,7 @@ class CurrentUserUpdater: Worker, @unchecked Sendable {
     ///   - currentUserId: The current user identifier.
     ///   - name: Optionally provide a new name to be updated.
     ///   - imageURL: Optionally provide a new image to be updated.
+    ///   - isInvisible: Whether the user appears offline to other users. Pass `false` to become visible again.
     ///   - privacySettings: The privacy settings of the user. Example: If the user does not want to expose typing events or read events.
     ///   - userExtraData: Optionally provide new user extra data to be updated.
     ///   - unset: Existing values for specified fields are removed. For example, `image` or `name`.
@@ -23,6 +24,7 @@ class CurrentUserUpdater: Worker, @unchecked Sendable {
         currentUserId: UserId,
         name: String?,
         imageURL: URL?,
+        isInvisible: Bool?,
         privacySettings: UserPrivacySettings?,
         role: UserRole?,
         teamsRole: [TeamId: UserRole]?,
@@ -30,7 +32,7 @@ class CurrentUserUpdater: Worker, @unchecked Sendable {
         unset: Set<String>,
         completion: (@Sendable (Error?) -> Void)? = nil
     ) {
-        let params: [Any?] = [imageURL, name, privacySettings, role, teamsRole, userExtraData]
+        let params: [Any?] = [imageURL, isInvisible, name, privacySettings, role, teamsRole, userExtraData]
         guard !params.allSatisfy({ $0 == nil }) || !unset.isEmpty else {
             log.warning("Update user request not performed. All provided data was nil.")
             completion?(nil)
@@ -43,6 +45,9 @@ class CurrentUserUpdater: Worker, @unchecked Sendable {
         }
         if let imageURL = imageURL {
             set[StringCodingKey.image.stringValue] = .string(imageURL.absoluteString)
+        }
+        if let isInvisible = isInvisible {
+            set[StringCodingKey.invisible.stringValue] = .bool(isInvisible)
         }
         if let privacySettings = privacySettings {
             guard let rawJSON = privacySettings.rawJSON else {
@@ -473,6 +478,7 @@ extension CurrentUserUpdater {
         currentUserId: UserId,
         name: String?,
         imageURL: URL?,
+        isInvisible: Bool?,
         privacySettings: UserPrivacySettings?,
         role: UserRole?,
         teamsRole: [TeamId: UserRole]?,
@@ -484,6 +490,7 @@ extension CurrentUserUpdater {
                 currentUserId: currentUserId,
                 name: name,
                 imageURL: imageURL,
+                isInvisible: isInvisible,
                 privacySettings: privacySettings,
                 role: role,
                 teamsRole: teamsRole,

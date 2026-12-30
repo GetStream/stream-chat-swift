@@ -43,6 +43,7 @@ public final class ConnectedUser: Sendable {
     /// - Parameters:
     ///   - name: The name to be set to the user.
     ///   - imageURL: The URL of the avatar image.
+    ///   - isInvisible: Whether the user appears offline to other users. Pass `false` to become visible again.
     ///   - privacySettings: The privacy settings of the user. Example: If the user does not want to expose typing events or read events.
     ///   - role: The role for the user.
     ///   - teamRoles: The roles for the user in the teams. Example: `["teamId": "role"]`.
@@ -53,6 +54,7 @@ public final class ConnectedUser: Sendable {
     public func update(
         name: String? = nil,
         imageURL: URL? = nil,
+        isInvisible: Bool? = nil,
         privacySettings: UserPrivacySettings? = nil,
         role: UserRole? = nil,
         teamRoles: [TeamId: UserRole]? = nil,
@@ -63,6 +65,7 @@ public final class ConnectedUser: Sendable {
             currentUserId: try currentUserId(),
             name: name,
             imageURL: imageURL,
+            isInvisible: isInvisible,
             privacySettings: privacySettings,
             role: role,
             teamsRole: teamRoles,
