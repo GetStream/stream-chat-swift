@@ -131,7 +131,8 @@ extension LoginViewController: UITableViewDelegate, UITableViewDataSource {
                 let userToken = alert.textFields?[2].text ?? ""
                 let userName = alert.textFields?[3].text ?? ""
                 let userAvatarURL = alert.textFields?[4].text ?? ""
-                let token = (try? Token(rawValue: userToken)) ?? Token.development(userId: userId)
+                let customToken = Token(rawValue: userToken)
+                let token = customToken.userId.isEmpty ? Token.development(userId: userId) : customToken
                 let userCredentials = UserCredentials(
                     id: userId,
                     name: userName,

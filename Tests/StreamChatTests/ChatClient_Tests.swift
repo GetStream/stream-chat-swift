@@ -762,6 +762,21 @@ final class ChatClient_Tests: XCTestCase {
         XCTAssertTrue(receivedError is ClientError.MissingTokenProvider)
     }
 
+    func test_connectUser_staticToken_withoutUserId_returnsError() throws {
+        let client = ChatClient(config: inMemoryStorageConfig, environment: testEnv.environment)
+        let userInfo = UserInfo(id: "id")
+        let authenticationRepository = try XCTUnwrap(client.authenticationRepository as? AuthenticationRepository_Mock)
+
+        authenticationRepository.connectUserResult = .success(())
+        let invalidToken = Token(rawValue: "invalid", userId: "", expiration: nil)
+        let receivedError = try waitFor { done in
+            client.connectUser(userInfo: userInfo, token: invalidToken, completion: done)
+        }
+
+        XCTAssertNotCall(AuthenticationRepository_Mock.Signature.connectTokenProvider, on: authenticationRepository)
+        XCTAssertTrue(receivedError is ClientError.InvalidToken)
+    }
+
     func test_connectUser_developmentToken_success() throws {
         let client = ChatClient(config: inMemoryStorageConfig, environment: testEnv.environment)
         let userInfo = UserInfo(id: "id")

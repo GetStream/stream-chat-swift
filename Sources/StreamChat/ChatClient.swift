@@ -425,6 +425,15 @@ public class ChatClient: @unchecked Sendable {
             return
         }
 
+        guard !token.userId.isEmpty else {
+            let error = ClientError.InvalidToken("Provided token does not contain `user_id`")
+            log.error(error.localizedDescription, subsystems: .authentication)
+            StreamConcurrency.onMain {
+                completion?(error)
+            }
+            return
+        }
+
         connectUser(
             userInfo: userInfo,
             tokenProvider: { $0(.success(token)) },
@@ -523,6 +532,7 @@ public class ChatClient: @unchecked Sendable {
     /// without connecting as a user.
     /// You should only use this in special cases like a notification service or other background process
     public func setToken(token: Token) {
+        log.assert(!token.userId.isEmpty, "The provided token must contain `user_id`.")
         authenticationRepository.setToken(token: token, completeTokenWaiters: true)
     }
 

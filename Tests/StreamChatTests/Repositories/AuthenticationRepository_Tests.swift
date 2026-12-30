@@ -189,6 +189,27 @@ final class AuthenticationRepository_Tests: XCTestCase {
         XCTAssertNotCall(ConnectionRepository_Mock.Signature.forceConnectionInactiveMode, on: connectionRepository)
     }
 
+    func test_connectUser_tokenWithoutUserId_failsWithInvalidToken() throws {
+        nonisolated(unsafe) var tokenCalls = 0
+        let provider: TokenProvider = {
+            tokenCalls += 1
+            $0(.success(Token(rawValue: "invalid", userId: "", expiration: nil)))
+        }
+
+        let completionExpectation = expectation(description: "Connect completion")
+        nonisolated(unsafe) var receivedError: Error?
+        repository.connectUser(userInfo: UserInfo(id: "123"), tokenProvider: provider, completion: { error in
+            receivedError = error
+            completionExpectation.fulfill()
+        })
+
+        waitForExpectations(timeout: defaultTimeout)
+        XCTAssertNil(repository.currentToken)
+        XCTAssertTrue(receivedError is ClientError.InvalidToken)
+        XCTAssertEqual(tokenCalls, 10)
+        XCTAssertNotCall(ConnectionRepository_Mock.Signature.connect, on: connectionRepository)
+    }
+
     func test_connectUser_failsGettingToken8Times_retriesA9thTime_success() throws {
         let userInfo = UserInfo(id: "123")
 
