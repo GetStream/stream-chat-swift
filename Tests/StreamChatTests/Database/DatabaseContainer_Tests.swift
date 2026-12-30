@@ -496,6 +496,181 @@ final class DatabaseContainer_Tests: XCTestCase {
         )
     }
     
+    // MARK: - Corrupt Store
+
+    func test_corruptStore_whenWriteFails_thenNextContainerRecreatesStore() throws {
+        let dbURL = URL.newTemporaryFileURL()
+        let userId = UserId.unique
+        try DatabaseContainer.createCorruptStore(at: dbURL) { try $0.createUser(id: userId) }
+
+        var container: DatabaseContainer? = DatabaseContainer(kind: .onDisk(databaseFileURL: dbURL))
+        XCTAssertThrowsError(try container?.createUser(extraData: DatabaseContainer.largeExtraData)) { error in
+            XCTAssertEqual((error as NSError).domain, NSSQLiteErrorDomain)
+            XCTAssertEqual((error as NSError).code, 11)
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dbURL.path + ".corrupt"))
+
+        container = nil
+        let nextContainer = DatabaseContainer(kind: .onDisk(databaseFileURL: dbURL))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dbURL.path + ".corrupt"))
+        XCTAssertEqual(nextContainer.persistentStoreDescriptions.first?.url, dbURL)
+        XCTAssertNil(try nextContainer.readSynchronously { $0.user(id: userId)?.id })
+        XCTAssertNoThrow(try nextContainer.createUser(extraData: DatabaseContainer.largeExtraData))
+    }
+
+    func test_unreadableStore_whenClientIsActive_thenStoreIsRecreated() throws {
+        let dbURL = URL.newTemporaryFileURL()
+        try Data(repeating: 0xab, count: 8192).write(to: dbURL)
+
+        let container = DatabaseContainer(kind: .onDisk(databaseFileURL: dbURL))
+
+        XCTAssertEqual(container.persistentStoreDescriptions.first?.url, dbURL)
+        XCTAssertNoThrow(try container.createUser())
+    }
+
+    func test_unreadableStore_whenClientIsInactive_thenStoreIsRecreated() throws {
+        let dbURL = URL.newTemporaryFileURL()
+        try Data(repeating: 0xab, count: 8192).write(to: dbURL)
+
+        let container = DatabaseContainer(
+            kind: .onDisk(databaseFileURL: dbURL),
+            chatClientConfig: makeConfig(isClientInActiveMode: false)
+        )
+
+        XCTAssertEqual(container.persistentStoreDescriptions.first?.url, dbURL)
+        XCTAssertNoThrow(try container.createUser())
+    }
+
+    func test_unreadableStore_whenProcessIsAppExtension_thenFileIsNotChanged() throws {
+        let dbURL = URL.newTemporaryFileURL()
+        let data = Data(repeating: 0xab, count: 8192)
+        try data.write(to: dbURL)
+
+        let container = DatabaseContainer(
+            kind: .onDisk(databaseFileURL: dbURL),
+            chatClientConfig: makeConfig(isClientInActiveMode: true),
+            isAppExtension: true
+        )
+
+        XCTAssertEqual(container.persistentStoreDescriptions.first?.url, URL(fileURLWithPath: "/dev/null"))
+        XCTAssertEqual(try Data(contentsOf: dbURL), data)
+    }
+
+    func test_storeMarkedAsCorrupt_whenClientIsInactive_thenStoreIsRecreated() throws {
+        let dbURL = URL.newTemporaryFileURL()
+        let userId = UserId.unique
+        try createStoreMarkedAsCorrupt(at: dbURL, userId: userId)
+
+        let container = DatabaseContainer(
+            kind: .onDisk(databaseFileURL: dbURL),
+            chatClientConfig: makeConfig(isClientInActiveMode: false)
+        )
+
+        XCTAssertNil(try container.readSynchronously { $0.user(id: userId)?.id })
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dbURL.path + ".corrupt"))
+    }
+
+    func test_storeMarkedAsCorrupt_whenProcessIsAppExtension_thenStoreIsNotRecreated() throws {
+        let dbURL = URL.newTemporaryFileURL()
+        let userId = UserId.unique
+        try createStoreMarkedAsCorrupt(at: dbURL, userId: userId)
+
+        let container = DatabaseContainer(
+            kind: .onDisk(databaseFileURL: dbURL),
+            chatClientConfig: makeConfig(isClientInActiveMode: true),
+            isAppExtension: true
+        )
+
+        XCTAssertEqual(try container.readSynchronously { $0.user(id: userId)?.id }, userId)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dbURL.path + ".corrupt"))
+    }
+
+    func test_removingAllData_whenStoreIsCorrupt_thenNextContainerRecreatesStore() throws {
+        let dbURL = URL.newTemporaryFileURL()
+        let userId = UserId.unique
+        try DatabaseContainer.createCorruptStore(at: dbURL) {
+            try $0.createUser(id: userId, extraData: DatabaseContainer.largeExtraData)
+        }
+        // An inactive client does not reset ephemeral values, which would create the marker before the data is removed.
+        let config = makeConfig(isClientInActiveMode: false)
+        var container: DatabaseContainer? = DatabaseContainer(kind: .onDisk(databaseFileURL: dbURL), chatClientConfig: config)
+        let storeIdentifier = try XCTUnwrap(container?.persistentStoreCoordinator.persistentStores.first?.identifier)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dbURL.path + ".corrupt"))
+
+        let error: Error? = try waitFor { container?.removeAllData(completion: $0) }
+
+        XCTAssertEqual((error as NSError?)?.code, 11)
+        XCTAssertEqual(container?.persistentStoreCoordinator.persistentStores.first?.identifier, storeIdentifier)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dbURL.path + ".corrupt"))
+
+        container = nil
+        let nextContainer = DatabaseContainer(kind: .onDisk(databaseFileURL: dbURL), chatClientConfig: config)
+        XCTAssertNotEqual(nextContainer.persistentStoreCoordinator.persistentStores.first?.identifier, storeIdentifier)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dbURL.path + ".corrupt"))
+        XCTAssertNil(try nextContainer.readSynchronously { $0.user(id: userId)?.id })
+        XCTAssertNoThrow(try nextContainer.createUser(extraData: DatabaseContainer.largeExtraData))
+    }
+
+    func test_resetEphemeralValues_whenBatchUpdateFailsInCorruptStore_thenStoreIsMarkedAsCorrupt() throws {
+        let dbURL = URL.newTemporaryFileURL()
+        try DatabaseContainer.createCorruptStore(at: dbURL) { try $0.createUser(extraData: DatabaseContainer.largeExtraData) }
+
+        let container = DatabaseContainer(kind: .onDisk(databaseFileURL: dbURL))
+
+        XCTAssertEqual(container.persistentStoreDescriptions.first?.url, dbURL)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dbURL.path + ".corrupt"))
+    }
+
+    func test_resetEphemeralValues_whenSaveFailsInCorruptStore_thenStoreIsMarkedAsCorrupt() throws {
+        let dbURL = URL.newTemporaryFileURL()
+        let payload = dummyPayload(
+            with: .unique,
+            watchers: [.dummy(userId: .unique)],
+            channelExtraData: DatabaseContainer.largeExtraData
+        )
+        // Only the first update of a saved row changes its size. SQLite uses the free list only when the size changes.
+        try DatabaseContainer.createCorruptStore(at: dbURL) { container in
+            try container.writeSynchronously { try $0.saveChannel(payload: payload) }
+        }
+
+        let container = DatabaseContainer(kind: .onDisk(databaseFileURL: dbURL))
+
+        XCTAssertEqual(container.persistentStoreDescriptions.first?.url, dbURL)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dbURL.path + ".corrupt"))
+    }
+
+    func test_write_whenValidationFails_thenStoreIsNotMarkedAsCorrupt() throws {
+        let dbURL = URL.newTemporaryFileURL()
+        let container = DatabaseContainer(kind: .onDisk(databaseFileURL: dbURL))
+
+        XCTAssertThrowsError(try container.writeSynchronously { session in
+            let context = try XCTUnwrap(session as? NSManagedObjectContext)
+            NSEntityDescription.insertNewObject(forEntityName: UserDTO.entityName, into: context)
+        })
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dbURL.path + ".corrupt"))
+    }
+
+    func test_isSQLiteCorruption() {
+        func makeError(domain: String = NSSQLiteErrorDomain, code: Int, userInfo: [String: Any] = [:]) -> Error {
+            NSError(domain: domain, code: code, userInfo: userInfo)
+        }
+        for code in [11, 26, 779] {
+            XCTAssertTrue(makeError(code: code).isSQLiteCorruption, "\(code)")
+            XCTAssertTrue(
+                makeError(domain: NSCocoaErrorDomain, code: 259, userInfo: [NSSQLiteErrorDomain: code]).isSQLiteCorruption,
+                "\(code)"
+            )
+            XCTAssertTrue(
+                makeError(domain: NSCocoaErrorDomain, code: 134_030, userInfo: [NSUnderlyingErrorKey: makeError(code: code)]).isSQLiteCorruption,
+                "\(code)"
+            )
+        }
+        XCTAssertFalse(makeError(code: 13).isSQLiteCorruption)
+        XCTAssertFalse(makeError(domain: NSCocoaErrorDomain, code: 11).isSQLiteCorruption)
+        XCTAssertFalse(ClientError.Unknown().isSQLiteCorruption)
+    }
+
     // MARK: -
     
     private func writeDataForAllEntities(to container: DatabaseContainer) throws {
@@ -606,6 +781,17 @@ final class DatabaseContainer_Tests: XCTestCase {
             QueuedRequestDTO.createRequest(date: .unique, endpoint: Data(), context: container.writableContext)
         }
     }
+
+    private func createStoreMarkedAsCorrupt(at url: URL, userId: UserId) throws {
+        try DatabaseContainer(kind: .onDisk(databaseFileURL: url)).createUser(id: userId)
+        XCTAssertTrue(FileManager.default.createFile(atPath: url.path + ".corrupt", contents: nil))
+    }
+
+    private func makeConfig(isClientInActiveMode: Bool) -> ChatClientConfig {
+        var config = ChatClientConfig(apiKeyString: .unique)
+        config.isClientInActiveMode = isClientInActiveMode
+        return config
+    }
 }
 
 private extension DatabaseContainer {
@@ -621,5 +807,34 @@ private extension NSManagedObjectContext {
 
     var localCachingSettings: ChatClientConfig.LocalCaching {
         chatClientConfig?.localCaching ?? .init()
+    }
+}
+
+private extension DatabaseContainer {
+    // Spans many database pages, so writing it takes pages from the free list and deleting it returns them.
+    static let largeExtraData: [String: RawJSON] = ["large": .string(String(repeating: "a", count: 100_000))]
+
+    static func createCorruptStore(at url: URL, prepare: (DatabaseContainer) throws -> Void) throws {
+        let container = DatabaseContainer(kind: .onDisk(databaseFileURL: url))
+        try prepare(container)
+        let userId = UserId.unique
+        try container.createUser(id: userId, extraData: largeExtraData)
+        try container.writeSynchronously { session in
+            let context = try XCTUnwrap(session as? NSManagedObjectContext)
+            try context.delete(XCTUnwrap(session.user(id: userId)))
+        }
+        // Closing the store checkpoints the WAL. Otherwise SQLite reads the intact page from there.
+        let coordinator = container.persistentStoreCoordinator
+        try coordinator.persistentStores.forEach { try coordinator.remove($0) }
+
+        let file = try FileHandle(forUpdating: url)
+        defer { file.closeFile() }
+        file.seek(toFileOffset: 16)
+        let pageSize = file.readData(ofLength: 2).reduce(0) { $0 << 8 | UInt64($1) }
+        file.seek(toFileOffset: 32)
+        let firstFreeListPage = file.readData(ofLength: 4).reduce(0) { $0 << 8 | UInt64($1) }
+        guard firstFreeListPage > 0 else { throw ClientError.Unexpected("The free list is empty") }
+        file.seek(toFileOffset: (firstFreeListPage - 1) * pageSize)
+        file.write(Data(repeating: 0xff, count: Int(pageSize)))
     }
 }

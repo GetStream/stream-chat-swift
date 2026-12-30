@@ -63,6 +63,7 @@ final class CurrentUserUpdater_Tests: XCTestCase {
             currentUserId: expectedId,
             name: expectedName,
             imageURL: expectedImageUrl,
+            isInvisible: false,
             privacySettings: .init(
                 typingIndicators: .init(enabled: true),
                 readReceipts: .init(enabled: true)
@@ -102,6 +103,7 @@ final class CurrentUserUpdater_Tests: XCTestCase {
                     "set": [
                         "name": expectedName,
                         "image": expectedImageUrl.absoluteString,
+                        "invisible": false,
                         "privacy_settings": [
                             "typing_indicators": ["enabled": true],
                             "read_receipts": ["enabled": true]
@@ -127,6 +129,7 @@ final class CurrentUserUpdater_Tests: XCTestCase {
             currentUserId: userPayload.id,
             name: nil,
             imageURL: nil,
+            isInvisible: nil,
             privacySettings: nil,
             role: nil,
             teamsRole: nil,
@@ -150,6 +153,54 @@ final class CurrentUserUpdater_Tests: XCTestCase {
         ])
     }
 
+    func test_updateUser_whenOnlyIsInvisibleProvided_updatesCurrentUser() throws {
+        // Simulate user already set
+        let userPayload: CurrentUserPayload = .dummy(userId: .unique, isInvisible: false, role: .user)
+        try database.writeSynchronously {
+            try $0.saveCurrentUser(payload: userPayload)
+        }
+
+        // Call update user
+        let completionCalled = expectation(description: "completion called")
+        currentUserUpdater.updateUserData(
+            currentUserId: userPayload.id,
+            name: nil,
+            imageURL: nil,
+            isInvisible: true,
+            privacySettings: nil,
+            role: nil,
+            teamsRole: nil,
+            userExtraData: nil,
+            unset: [],
+            completion: { error in
+                XCTAssertNil(error)
+                completionCalled.fulfill()
+            }
+        )
+
+        // Assert that request is made with the correct body
+        let endpoint = try XCTUnwrap(apiClient.request_endpoint)
+        AssertDictionary(try endpoint.bodyAsDictionary(), [
+            "users": [
+                [
+                    "id": userPayload.id,
+                    "set": ["invisible": true],
+                    "unset": [String]()
+                ] as [String: Any]
+            ]
+        ])
+
+        // Simulate API response
+        let updatedUser = FullUserResponse.dummy(userId: userPayload.id, role: .user, isInvisible: true)
+        apiClient.test_simulateResponse(
+            .success(CurrentUserUpdateResponse(users: [updatedUser.id: updatedUser]))
+        )
+        wait(for: [completionCalled], timeout: defaultTimeout)
+
+        let currentUser = try database.readSynchronously { try XCTUnwrap($0.currentUser?.asModel()) }
+        XCTAssertTrue(currentUser.isInvisible)
+    }
+
     func test_updateUser_updatesCurrentUserToDatabase() throws {
         // Simulate user already set
         let userPayload: CurrentUserPayload = .dummy(userId: .unique, role: .user)
@@ -169,6 +220,7 @@ final class CurrentUserUpdater_Tests: XCTestCase {
             currentUserId: expectedId,
             name: expectedName,
             imageURL: expectedImageUrl,
+            isInvisible: nil,
             privacySettings: .init(
                 typingIndicators: .init(enabled: false),
                 readReceipts: .init(enabled: false)
@@ -228,6 +280,7 @@ final class CurrentUserUpdater_Tests: XCTestCase {
             currentUserId: userPayload.id,
             name: .unique,
             imageURL: nil,
+            isInvisible: nil,
             privacySettings: nil,
             role: nil,
             teamsRole: nil,
@@ -265,6 +318,7 @@ final class CurrentUserUpdater_Tests: XCTestCase {
             currentUserId: userPayload.id,
             name: .unique,
             imageURL: nil,
+            isInvisible: nil,
             privacySettings: nil,
             role: nil,
             teamsRole: nil,
@@ -300,6 +354,7 @@ final class CurrentUserUpdater_Tests: XCTestCase {
                 currentUserId: .unique,
                 name: nil,
                 imageURL: nil,
+                isInvisible: nil,
                 privacySettings: nil,
                 role: nil,
                 teamsRole: nil,
@@ -330,6 +385,7 @@ final class CurrentUserUpdater_Tests: XCTestCase {
             currentUserId: userPayload.id,
             name: .unique,
             imageURL: nil,
+            isInvisible: nil,
             privacySettings: nil,
             role: nil,
             teamsRole: nil,

@@ -288,6 +288,7 @@ final class CurrentUserController_Tests: XCTestCase {
         controller.updateUserData(
             name: expectedName,
             imageURL: expectedImageUrl,
+            isInvisible: true,
             privacySettings: .init(
                 typingIndicators: .init(enabled: true), readReceipts: .init(enabled: true)
             ),
@@ -299,6 +300,7 @@ final class CurrentUserController_Tests: XCTestCase {
         // Assert udpater is called with correct data
         XCTAssertEqual(env.currentUserUpdater.updateUserData_name, expectedName)
         XCTAssertEqual(env.currentUserUpdater.updateUserData_imageURL, expectedImageUrl)
+        XCTAssertEqual(env.currentUserUpdater.updateUserData_isInvisible, true)
         XCTAssertEqual(env.currentUserUpdater.updateUserData_privacySettings?.typingIndicators?.enabled, true)
         XCTAssertEqual(env.currentUserUpdater.updateUserData_privacySettings?.readReceipts?.enabled, true)
         XCTAssertEqual(env.currentUserUpdater.updateUserData_unset, ["image"])
@@ -756,7 +758,7 @@ final class CurrentUserController_Tests: XCTestCase {
     private func delayExecution(of function: @escaping @Sendable ((@Sendable (Error?) -> Void)?) -> Void, onCompletion: (@Sendable () -> Void)?) {
         let exp = expectation(description: "completion called")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            function() { _ in
+            function { _ in
                 exp.fulfill()
             }
             onCompletion?()

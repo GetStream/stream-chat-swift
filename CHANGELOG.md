@@ -13,8 +13,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Add `matchedTerms` to `UnifiedSearchMessageResult` [#4512](https://github.com/GetStream/stream-chat-swift/pull/4512)
 - Add `updatePoll()`, `partialUpdatePoll()`, `updatePollOption()` and `deletePollOption()` to `PollController` [#4517](https://github.com/GetStream/stream-chat-swift/pull/4517)
 - Add `PollListController` and `PollList` for querying polls [#4517](https://github.com/GetStream/stream-chat-swift/pull/4517)
+- Add `isInvisible` to `CurrentChatUserController.updateUserData()` and `ConnectedUser.update()` [#4518](https://github.com/GetStream/stream-chat-swift/pull/4518)
 ### 🐞 Fixed
 - Fix duplicate mark read requests for channels that are already read [#4490](https://github.com/GetStream/stream-chat-swift/pull/4490)
+- Recreate a damaged local database on the next app launch [#4513](https://github.com/GetStream/stream-chat-swift/pull/4513)
 - Send delivery receipts for channels loaded with `ChannelList` and `ChatClient.queryGroupedChannels` [#4500](https://github.com/GetStream/stream-chat-swift/pull/4500)
 - Fix draft messages losing local attachments when they also include a remote-URL attachment [#4510](https://github.com/GetStream/stream-chat-swift/pull/4510)
 - Fix polls keeping a removed vote limit, removed options with their votes, and outdated voters [#4517](https://github.com/GetStream/stream-chat-swift/pull/4517)

@@ -209,6 +209,19 @@ class ConnectionRepository: @unchecked Sendable {
         case let .connected(healthCheckInfo: healthCheckInfo):
             shouldNotifyConnectionIdWaiters = true
             connectionId = healthCheckInfo.connectionId
+            // The server has already applied `isInvisible`, and resending it on a reconnect would undo later changes.
+            connectUserInfo.withLock { userInfo in
+                guard let current = userInfo else { return }
+                userInfo = UserInfo(
+                    id: current.id,
+                    name: current.name,
+                    imageURL: current.imageURL,
+                    isInvisible: nil,
+                    language: current.language,
+                    privacySettings: current.privacySettings,
+                    extraData: current.extraData
+                )
+            }
             syncRepository.syncLocalState {
                 log.info("Local state sync completed", subsystems: .offlineSupport)
             }
