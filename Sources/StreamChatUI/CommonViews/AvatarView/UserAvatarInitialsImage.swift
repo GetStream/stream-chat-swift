@@ -86,21 +86,14 @@ enum UserAvatarInitialsImage {
     }
 
     /// Convenience that derives font size from the rendered image dimensions.
-    ///
-    /// The colors are resolved with the given traits, because `UITraitCollection.current` can belong to another view.
-    @MainActor static func image(
-        name: String,
-        size: CGSize,
-        appearance: Appearance,
-        traitCollection: UITraitCollection
-    ) -> UIImage {
+    @MainActor static func image(name: String, size: CGSize, appearance: Appearance) -> UIImage {
         let initials = String(self.initials(from: name).prefix(size.width >= 28 ? 2 : 1))
         let font = scaledFont(for: size, appearance: appearance)
         return image(
             initials: initials,
             size: size,
-            backgroundColor: appearance.colorPalette.avatarBackgroundDefault.resolvedColor(with: traitCollection),
-            textColor: appearance.colorPalette.avatarTextDefault.resolvedColor(with: traitCollection),
+            backgroundColor: appearance.colorPalette.avatarBackgroundDefault,
+            textColor: appearance.colorPalette.avatarTextDefault,
             font: font,
             fallbackIcon: appearance.images.userAvatarPlaceholder
         )

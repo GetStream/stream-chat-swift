@@ -34,8 +34,7 @@ open class ChatUserAvatarView: _View, ThemeProvider {
         let placeholder = UserAvatarInitialsImage.image(
             name: content?.name ?? "",
             size: components.avatarThumbnailSize,
-            appearance: appearance,
-            traitCollection: traitCollection
+            appearance: appearance
         )
         components.mediaLoader.loadImage(
             into: presenceAvatarView.avatarView.imageView,
