@@ -25,19 +25,19 @@ final class ThreadSafeWeakCollection<T: AnyObject & Sendable>: Sendable {
     }
 
     func add(_ object: T) {
-        queue.async(flags: .barrier) {
+        queue.sync(flags: .barrier) {
             self.storage.add(object)
         }
     }
 
     func remove(_ object: T) {
-        queue.async(flags: .barrier) {
+        queue.sync(flags: .barrier) {
             self.storage.remove(object)
         }
     }
 
     func removeAllObjects() {
-        queue.async(flags: .barrier) {
+        queue.sync(flags: .barrier) {
             self.storage.removeAllObjects()
         }
     }

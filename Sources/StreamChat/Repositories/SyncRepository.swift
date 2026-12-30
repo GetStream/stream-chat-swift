@@ -249,16 +249,16 @@ class SyncRepository: @unchecked Sendable {
             // 6. Re-watch channels what we were watching before disconnect
             // Needs to be done explicitly after reconnection, otherwise SDK users need to handle connection changes
             operations.append(contentsOf: activeChannelControllers.allObjects.map {
-                WatchChannelOperation(controller: $0, context: context, recovery: false)
+                WatchChannelOperation(controller: $0, context: context, recovery: false, syncRepository: self)
             })
             operations.append(contentsOf: activeChats.allObjects.map {
-                WatchChannelOperation(chat: $0, context: context)
+                WatchChannelOperation(chat: $0, context: context, syncRepository: self)
             })
             operations.append(contentsOf: activeLivestreamChats.allObjects.map {
-                WatchChannelOperation(livestreamChat: $0, context: context)
+                WatchChannelOperation(livestreamChat: $0, context: context, syncRepository: self)
             })
             operations.append(contentsOf: activeLivestreamControllers.allObjects.map {
-                WatchChannelOperation(livestreamController: $0, context: context, recovery: false)
+                WatchChannelOperation(livestreamController: $0, context: context, recovery: false, syncRepository: self)
             })
             
             operations.append(BlockOperation(block: {
@@ -330,10 +330,10 @@ class SyncRepository: @unchecked Sendable {
         completion: @escaping @Sendable (Result<Set<ChannelId>, SyncError>) -> Void
     ) {
         var channelIds = Set<ChannelId>()
-        channelIds.formUnion(activeChannelControllers.allObjects.compactMap(\.cid))
-        channelIds.formUnion(activeLivestreamControllers.allObjects.compactMap(\.cid))
-        channelIds.formUnion(activeLivestreamChats.allObjects.compactMap { try? $0.cid })
-        let chats = activeChats.allObjects
+        channelIds.formUnion(activeChannelControllers.allObjects.filter(\.watchState.isWatching).compactMap(\.cid))
+        channelIds.formUnion(activeLivestreamControllers.allObjects.filter(\.watchState.isWatching).compactMap(\.cid))
+        channelIds.formUnion(activeLivestreamChats.allObjects.filter(\.watchState.isWatching).compactMap { try? $0.cid })
+        let chats = activeChats.allObjects.filter(\.watchState.isWatching)
 
         let finish: @Sendable (Set<ChannelId>) -> Void = { [weak self] ids in
             guard let self else {
@@ -353,7 +353,11 @@ class SyncRepository: @unchecked Sendable {
         } else {
             DispatchQueue.main.async {
                 var ids = channelIds
-                ids.formUnion(chats.compactMap { try? $0.cid })
+                ids.formUnion(
+                    chats
+                        .filter { $0.state.channelQuery.options.contains(.watch) && $0.watchState.isWatching }
+                        .compactMap { try? $0.cid }
+                )
                 finish(ids)
             }
         }

@@ -171,7 +171,7 @@ class SyncRepository_Tests: XCTestCase {
         chatController.state = .remoteDataFetched
         repository.startTrackingChannelController(chatController)
         
-        let chat = Chat_Mock(
+        let chat = Chat_Spy(
             chatClient: client,
             channelQuery: .init(cid: Chat_Mock.cid),
             channelListQuery: nil
@@ -556,7 +556,7 @@ class SyncRepository_Tests: XCTestCase {
         chatController.state = .remoteDataFetched
         repository.startTrackingChannelController(chatController)
         
-        let chat = Chat_Mock(
+        let chat = Chat_Spy(
             chatClient: client,
             channelQuery: .init(cid: Chat_Mock.cid),
             channelListQuery: nil

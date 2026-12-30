@@ -162,8 +162,23 @@ final class SyncOperations_Tests: XCTestCase {
         let context = SyncContext(lastSyncAt: .init())
         let controller = ChatChannelController_Spy(client: client)
         controller.state = .initialized
-        let operation = WatchChannelOperation(controller: controller, context: context, recovery: true)
+        syncRepository.startTrackingChannelController(controller)
+        let operation = WatchChannelOperation(controller: controller, context: context, recovery: true, syncRepository: syncRepository)
 
+        operation.startAndWaitForCompletion()
+
+        XCTAssertEqual(context.watchedAndSynchedChannelIds.count, 0)
+        XCTAssertNotCall("recoverWatchedChannel(recovery:completion:)", on: controller)
+    }
+
+    func test_WatchChannelOperation_whenControllerUntrackedBeforeExecution_doesNotWatch() {
+        let context = SyncContext(lastSyncAt: .init())
+        let controller = ChatChannelController_Spy(client: client)
+        controller.state = .remoteDataFetched
+        syncRepository.startTrackingChannelController(controller)
+        let operation = WatchChannelOperation(controller: controller, context: context, recovery: true, syncRepository: syncRepository)
+
+        syncRepository.stopTrackingChannelController(controller)
         operation.startAndWaitForCompletion()
 
         XCTAssertEqual(context.watchedAndSynchedChannelIds.count, 0)
@@ -174,9 +189,10 @@ final class SyncOperations_Tests: XCTestCase {
         let context = SyncContext(lastSyncAt: .init())
         let controller = ChatChannelController_Spy(client: client)
         controller.state = .remoteDataFetched
+        syncRepository.startTrackingChannelController(controller)
         context.synchedChannelIds.insert(controller.cid!)
 
-        let operation = WatchChannelOperation(controller: controller, context: context, recovery: true)
+        let operation = WatchChannelOperation(controller: controller, context: context, recovery: true, syncRepository: syncRepository)
 
         operation.startAndWaitForCompletion()
 
@@ -188,8 +204,9 @@ final class SyncOperations_Tests: XCTestCase {
         let context = SyncContext(lastSyncAt: .init())
         let controller = ChatChannelController_Spy(client: client)
         controller.state = .remoteDataFetched
+        syncRepository.startTrackingChannelController(controller)
 
-        let operation = WatchChannelOperation(controller: controller, context: context, recovery: true)
+        let operation = WatchChannelOperation(controller: controller, context: context, recovery: true, syncRepository: syncRepository)
 
         operation.startAndWaitForCompletion()
 
@@ -203,8 +220,9 @@ final class SyncOperations_Tests: XCTestCase {
         let controller = ChatChannelController_Spy(client: client)
         controller.state = .remoteDataFetched
         controller.watchActiveChannelError = ClientError("")
+        syncRepository.startTrackingChannelController(controller)
 
-        let operation = WatchChannelOperation(controller: controller, context: context, recovery: true)
+        let operation = WatchChannelOperation(controller: controller, context: context, recovery: true, syncRepository: syncRepository)
 
         operation.startAndWaitForCompletion()
 
@@ -217,13 +235,31 @@ final class SyncOperations_Tests: XCTestCase {
         let controller = ChatChannelController_Spy(client: client)
         controller.state = .remoteDataFetched
         controller.watchActiveChannelError = nil
+        syncRepository.startTrackingChannelController(controller)
 
-        let operation = WatchChannelOperation(controller: controller, context: context, recovery: true)
+        let operation = WatchChannelOperation(controller: controller, context: context, recovery: true, syncRepository: syncRepository)
 
         operation.startAndWaitForCompletion()
 
         XCTAssertEqual(context.watchedAndSynchedChannelIds.count, 1)
         XCTAssertCall("recoverWatchedChannel(recovery:completion:)", on: controller, times: 1)
+    }
+
+    func test_WatchChannelOperation_chat_whenUntrackedBeforeExecution_doesNotWatch() {
+        let context = SyncContext(lastSyncAt: .init())
+        let chat = Chat_Spy(
+            chatClient: client,
+            channelQuery: .init(cid: Chat_Mock.cid),
+            channelListQuery: nil
+        )
+        syncRepository.startTrackingChat(chat)
+        let operation = WatchChannelOperation(chat: chat, context: context, syncRepository: syncRepository)
+
+        syncRepository.stopTrackingChat(chat)
+        operation.startAndWaitForCompletion()
+
+        XCTAssertEqual(context.watchedAndSynchedChannelIds.count, 0)
+        XCTAssertNotCall("watch()", on: chat)
     }
 
     // MARK: - WatchChannelOperation with LivestreamChannelController
@@ -236,7 +272,8 @@ final class SyncOperations_Tests: XCTestCase {
         do {
             let controller = LivestreamChannelController_Spy(client: client)
             weakController = controller
-            operation = WatchChannelOperation(livestreamController: controller, context: context, recovery: true)
+            syncRepository.startTrackingLivestreamController(controller)
+            operation = WatchChannelOperation(livestreamController: controller, context: context, recovery: true, syncRepository: syncRepository)
             // Let controller be released
         }
         
@@ -246,13 +283,27 @@ final class SyncOperations_Tests: XCTestCase {
         
         XCTAssertEqual(context.watchedAndSynchedChannelIds.count, 0)
     }
+
+    func test_WatchChannelOperation_livestreamController_whenUntrackedBeforeExecution_doesNotWatch() {
+        let context = SyncContext(lastSyncAt: .init())
+        let controller = LivestreamChannelController_Spy(client: client)
+        syncRepository.startTrackingLivestreamController(controller)
+        let operation = WatchChannelOperation(livestreamController: controller, context: context, recovery: true, syncRepository: syncRepository)
+
+        syncRepository.stopTrackingLivestreamController(controller)
+        operation.startAndWaitForCompletion()
+
+        XCTAssertEqual(context.watchedAndSynchedChannelIds.count, 0)
+        XCTAssertNotCall("startWatching(isInRecoveryMode:completion:)", on: controller)
+    }
     
     func test_WatchChannelOperation_livestreamController_startWatchingSuccess() {
         let context = SyncContext(lastSyncAt: .init())
         let controller = LivestreamChannelController_Spy(client: client)
         controller.startWatchingError = nil
+        syncRepository.startTrackingLivestreamController(controller)
         
-        let operation = WatchChannelOperation(livestreamController: controller, context: context, recovery: true)
+        let operation = WatchChannelOperation(livestreamController: controller, context: context, recovery: true, syncRepository: syncRepository)
         
         operation.startAndWaitForCompletion()
         
@@ -265,8 +316,9 @@ final class SyncOperations_Tests: XCTestCase {
         let context = SyncContext(lastSyncAt: .init())
         let controller = LivestreamChannelController_Spy(client: client)
         controller.startWatchingError = ClientError("Watch failed")
+        syncRepository.startTrackingLivestreamController(controller)
         
-        let operation = WatchChannelOperation(livestreamController: controller, context: context, recovery: false)
+        let operation = WatchChannelOperation(livestreamController: controller, context: context, recovery: false, syncRepository: syncRepository)
         
         operation.startAndWaitForCompletion()
         

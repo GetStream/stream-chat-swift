@@ -282,9 +282,13 @@ final class GroupedChannelsSyncValidationOperation: AsyncOperation, @unchecked S
 }
 
 final class WatchChannelOperation: AsyncOperation, @unchecked Sendable {
-    init(controller: ChatChannelController, context: SyncContext, recovery: Bool) {
-        super.init(maxRetries: syncOperationsMaximumRetries) { [weak controller] _, done in
-            guard let controller = controller, controller.canBeRecovered else {
+    init(controller: ChatChannelController, context: SyncContext, recovery: Bool, syncRepository: SyncRepository) {
+        super.init(maxRetries: syncOperationsMaximumRetries) { [weak controller, weak syncRepository] _, done in
+            guard let controller = controller,
+                  let syncRepository = syncRepository,
+                  syncRepository.activeChannelControllers.contains(controller),
+                  controller.canBeRecovered,
+                  controller.watchState.isWatching else {
                 done(.continue)
                 return
             }
@@ -293,8 +297,10 @@ final class WatchChannelOperation: AsyncOperation, @unchecked Sendable {
             log.info("Watching active channel \(cidString)", subsystems: .offlineSupport)
             controller.recoverWatchedChannel(recovery: recovery) { error in
                 if let cid = controller.cid, error == nil {
-                    log.info("Successfully watched active channel \(cidString)", subsystems: .offlineSupport)
-                    context.watchedAndSynchedChannelIds.insert(cid)
+                    if syncRepository.activeChannelControllers.contains(controller), controller.watchState.isWatching {
+                        log.info("Successfully watched active channel \(cidString)", subsystems: .offlineSupport)
+                        context.watchedAndSynchedChannelIds.insert(cid)
+                    }
                     done(.continue)
                 } else {
                     let errorMessage = error?.localizedDescription ?? "missing cid"
@@ -305,19 +311,24 @@ final class WatchChannelOperation: AsyncOperation, @unchecked Sendable {
         }
     }
 
-    init(livestreamController: LivestreamChannelController, context: SyncContext, recovery: Bool) {
-        super.init(maxRetries: syncOperationsMaximumRetries) { [weak livestreamController] _, done in
-            guard let controller = livestreamController else {
+    init(livestreamController: LivestreamChannelController, context: SyncContext, recovery: Bool, syncRepository: SyncRepository) {
+        super.init(maxRetries: syncOperationsMaximumRetries) { [weak livestreamController, weak syncRepository] _, done in
+            guard let controller = livestreamController,
+                  let syncRepository = syncRepository,
+                  syncRepository.activeLivestreamControllers.contains(controller),
+                  controller.watchState.isWatching else {
                 done(.continue)
                 return
             }
 
             let cidString = (controller.cid?.rawValue ?? "unknown")
             log.info("Watching active channel \(cidString)", subsystems: .offlineSupport)
-            controller.startWatching(isInRecoveryMode: recovery) { error in
+            controller.recoverWatchedChannel(recovery: recovery) { error in
                 if let cid = controller.cid, error == nil {
-                    log.info("Successfully watched active channel \(cidString)", subsystems: .offlineSupport)
-                    context.watchedAndSynchedChannelIds.insert(cid)
+                    if syncRepository.activeLivestreamControllers.contains(controller), controller.watchState.isWatching {
+                        log.info("Successfully watched active channel \(cidString)", subsystems: .offlineSupport)
+                        context.watchedAndSynchedChannelIds.insert(cid)
+                    }
                     done(.continue)
                 } else {
                     let errorMessage = error?.localizedDescription ?? "missing cid"
@@ -328,23 +339,35 @@ final class WatchChannelOperation: AsyncOperation, @unchecked Sendable {
         }
     }
 
-    init(chat: Chat, context: SyncContext) {
-        super.init(maxRetries: syncOperationsMaximumRetries) { [weak chat] _, done in
-            guard let chat else {
+    init(chat: Chat, context: SyncContext, syncRepository: SyncRepository) {
+        super.init(maxRetries: syncOperationsMaximumRetries) { [weak chat, weak syncRepository] _, done in
+            guard let chat,
+                  let syncRepository,
+                  syncRepository.activeChats.contains(chat),
+                  chat.watchState.isWatching else {
                 done(.continue)
                 return
             }
             Task {
-                guard await chat.state.channelQuery.options.contains(.watch) else {
+                let cid: ChannelId? = await MainActor.run {
+                    guard syncRepository.activeChats.contains(chat),
+                          chat.state.channelQuery.options.contains(.watch),
+                          chat.watchState.isWatching else {
+                        return nil
+                    }
+                    return try? chat.cid
+                }
+                guard let cid else {
                     done(.continue)
                     return
                 }
                 do {
-                    let cid = try await chat.cid
                     log.info("Watching active chat \(cid.rawValue)", subsystems: .offlineSupport)
-                    try await chat.watch()
-                    context.watchedAndSynchedChannelIds.insert(cid)
-                    log.info("Successfully watched active chat \(cid.rawValue)", subsystems: .offlineSupport)
+                    let didWatch = try await chat.recoverWatch(in: syncRepository)
+                    if didWatch {
+                        context.watchedAndSynchedChannelIds.insert(cid)
+                        log.info("Successfully watched active chat \(cid.rawValue)", subsystems: .offlineSupport)
+                    }
                     done(.continue)
                 } catch {
                     log.error("Failed watching active chat with error \(error.localizedDescription)", subsystems: .offlineSupport)
@@ -354,9 +377,12 @@ final class WatchChannelOperation: AsyncOperation, @unchecked Sendable {
         }
     }
 
-    init(livestreamChat: LivestreamChat, context: SyncContext) {
-        super.init(maxRetries: syncOperationsMaximumRetries) { [weak livestreamChat] _, done in
-            guard let livestreamChat else {
+    init(livestreamChat: LivestreamChat, context: SyncContext, syncRepository: SyncRepository) {
+        super.init(maxRetries: syncOperationsMaximumRetries) { [weak livestreamChat, weak syncRepository] _, done in
+            guard let livestreamChat,
+                  let syncRepository,
+                  syncRepository.activeLivestreamChats.contains(livestreamChat),
+                  livestreamChat.watchState.isWatching else {
                 done(.continue)
                 return
             }
@@ -364,9 +390,11 @@ final class WatchChannelOperation: AsyncOperation, @unchecked Sendable {
                 do {
                     let cid = try livestreamChat.cid
                     log.info("Watching active livestream chat \(cid.rawValue)", subsystems: .offlineSupport)
-                    try await livestreamChat.watch()
-                    context.watchedAndSynchedChannelIds.insert(cid)
-                    log.info("Successfully watched active livestream chat \(cid.rawValue)", subsystems: .offlineSupport)
+                    let didWatch = try await livestreamChat.recoverWatch(in: syncRepository)
+                    if didWatch {
+                        context.watchedAndSynchedChannelIds.insert(cid)
+                        log.info("Successfully watched active livestream chat \(cid.rawValue)", subsystems: .offlineSupport)
+                    }
                     done(.continue)
                 } catch {
                     log.error("Failed watching active livestream chat with error \(error.localizedDescription)", subsystems: .offlineSupport)

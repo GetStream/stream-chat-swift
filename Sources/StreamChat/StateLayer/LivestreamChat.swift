@@ -177,6 +177,17 @@ public class LivestreamChat: AppStateObserverDelegate, @unchecked Sendable {
         try await channelUpdater.stopWatching(cid: cid)
     }
 
+    func recoverWatch(in syncRepository: SyncRepository) async throws -> Bool {
+        guard syncRepository.activeLivestreamChats.contains(self),
+              let stopGeneration = watchState.currentWatchStopGeneration() else {
+            return false
+        }
+        let cid = try self.cid
+        await watchState.waitForInFlightStops()
+        guard !watchState.wasSupersededByStop(stopGeneration: stopGeneration) else { return false }
+        return try await performWatch(cid: cid, stopGeneration: stopGeneration)
+    }
+
     @discardableResult
     private func performWatch(cid: ChannelId, stopGeneration: UInt64) async throws -> Bool {
         try await channelUpdater.startWatching(cid: cid, isInRecoveryMode: false)

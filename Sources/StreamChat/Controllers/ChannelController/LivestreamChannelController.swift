@@ -313,6 +313,22 @@ public class LivestreamChannelController: AppStateObserverDelegate, @unchecked S
         }
     }
 
+    func recoverWatchedChannel(recovery: Bool, completion: @escaping @MainActor (Error?) -> Void) {
+        guard let cid, let stopGeneration = watchState.currentWatchStopGeneration() else {
+            callback {
+                completion(nil)
+            }
+            return
+        }
+
+        performStartWatching(
+            cid: cid,
+            isInRecoveryMode: recovery,
+            stopGeneration: stopGeneration,
+            completion: completion
+        )
+    }
+
     /// Loads previous (older) messages from backend.
     /// - Parameters:
     ///   - messageId: ID of the last fetched message. You will get messages `older` than the provided ID.

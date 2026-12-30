@@ -162,14 +162,32 @@ public class Chat: @unchecked Sendable {
         let cid: ChannelId = try await MainActor.run {
             let cid = try self.cid
             watchState.beginStopping()
+            state.setChannelQuery(state.channelQuery.withOptions(forWatching: false))
+            client.syncRepository.stopTrackingChat(self)
             return cid
         }
         defer { watchState.endStopping() }
         try await channelUpdater.stopWatching(cid: cid)
-        await MainActor.run {
-            state.setChannelQuery(state.channelQuery.withOptions(forWatching: false))
-            client.syncRepository.stopTrackingChat(self)
+    }
+
+    func recoverWatch(in syncRepository: SyncRepository) async throws -> Bool {
+        let context: (cid: ChannelId, stopGeneration: UInt64, includeScheduledMessages: Bool)? = await MainActor.run {
+            guard syncRepository.activeChats.contains(self),
+                  state.channelQuery.options.contains(.watch),
+                  let stopGeneration = watchState.currentWatchStopGeneration(),
+                  let cid = try? self.cid else {
+                return nil
+            }
+            return (cid, stopGeneration, state.channelQuery.includeScheduledMessages)
         }
+        guard let context else { return false }
+        await watchState.waitForInFlightStops()
+        guard !watchState.wasSupersededByStop(stopGeneration: context.stopGeneration) else { return false }
+        return try await performWatch(
+            cid: context.cid,
+            includeScheduledMessages: context.includeScheduledMessages,
+            stopGeneration: context.stopGeneration
+        )
     }
 
     @discardableResult

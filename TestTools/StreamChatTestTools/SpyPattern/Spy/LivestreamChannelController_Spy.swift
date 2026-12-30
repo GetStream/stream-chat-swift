@@ -19,4 +19,8 @@ final class LivestreamChannelController_Spy: LivestreamChannelController, Spy, @
             completion?(startWatchingError)
         }
     }
+
+    override func recoverWatchedChannel(recovery: Bool, completion: @escaping @MainActor (Error?) -> Void) {
+        startWatching(isInRecoveryMode: recovery, completion: completion)
+    }
 }
