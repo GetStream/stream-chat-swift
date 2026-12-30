@@ -128,6 +128,7 @@ final class ChannelUpdater_Mock: ChannelUpdater, @unchecked Sendable {
     @Atomic var createNewMessage_pinning: MessagePinning?
     @Atomic var createNewMessage_location: NewLocationInfo?
     @Atomic var createNewMessage_extraData: [String: RawJSON]?
+    @Atomic var createNewMessage_texts: [String] = []
     @Atomic var createNewMessage_completion: ((Result<ChatMessage, Error>) -> Void)?
     @Atomic var createNewMessage_completion_result: Result<ChatMessage, Error>?
 
@@ -297,6 +298,7 @@ final class ChannelUpdater_Mock: ChannelUpdater, @unchecked Sendable {
         createNewMessage_mentionedGroupIds = nil
         createNewMessage_mentionedRoles = nil
         createNewMessage_extraData = nil
+        createNewMessage_texts = []
         createNewMessage_completion = nil
         createNewMessage_completion_result = nil
 
@@ -510,6 +512,7 @@ final class ChannelUpdater_Mock: ChannelUpdater, @unchecked Sendable {
     ) {
         createNewMessage_cid = cid
         createNewMessage_text = text
+        createNewMessage_texts.append(text)
         createNewMessage_isSilent = isSilent
         createNewMessage_isSystem = isSystem
         createNewMessage_skipPush = skipPush

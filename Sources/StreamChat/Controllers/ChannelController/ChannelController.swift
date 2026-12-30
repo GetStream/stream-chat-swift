@@ -43,6 +43,8 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
     public var isChannelCreated: Bool { isChannelAlreadyCreated }
 
     private let channelCreationLock = NSRecursiveLock()
+    private var inFlightLookupCount = 0
+    private var isWaitingForInitialLookup = false
     private var isCreatingChannelOnBackend = false
     private var pendingChannelCreationCompletions: [@MainActor (Error?) -> Void] = []
 
@@ -2320,6 +2322,12 @@ private extension ChatChannelController {
         case startCreating
     }
 
+    private enum LookupCompletionAction {
+        case none
+        case finishWaiting([@MainActor (Error?) -> Void], Error?)
+        case startCreating
+    }
+
     private var isClientOffline: Bool {
         switch client.connectionStatus {
         case .connected, .initialized:
@@ -2342,6 +2350,9 @@ private extension ChatChannelController {
                     callback { completion?(ClientError.ConnectionError()) }
                     return
                 }
+                channelCreationLock.withLock {
+                    inFlightLookupCount += 1
+                }
                 updater.findExistingChannel(
                     channelQuery: channelQuery,
                     isInRecoveryMode: isInRecoveryMode,
@@ -2350,10 +2361,16 @@ private extension ChatChannelController {
                         switch result {
                         case .success:
                             self.state = .remoteDataFetched
-                            self.callback { completion?(nil) }
+                            self.callback {
+                                completion?(nil)
+                                self.handleInitialLookupFinished()
+                            }
                         case let .failure(error):
                             self.state = .remoteDataFetchFailed(ClientError(with: error))
-                            self.callback { completion?(error) }
+                            self.callback {
+                                completion?(error)
+                                self.handleInitialLookupFinished()
+                            }
                         }
                     }
                 )
@@ -2423,7 +2440,11 @@ private extension ChatChannelController {
                 return .alreadyCreated
             }
             pendingChannelCreationCompletions.append(completion)
-            if isCreatingChannelOnBackend {
+            if isCreatingChannelOnBackend || isWaitingForInitialLookup {
+                return .queued
+            }
+            if inFlightLookupCount > 0 {
+                isWaitingForInitialLookup = true
                 return .queued
             }
             isCreatingChannelOnBackend = true
@@ -2436,17 +2457,55 @@ private extension ChatChannelController {
         case .queued:
             return
         case .startCreating:
-            synchronizeWithBackend(isInRecoveryMode: false) { [weak self] error in
-                guard let self else { return }
-                let completions = self.channelCreationLock.withLock {
-                    self.isCreatingChannelOnBackend = false
-                    let pending = self.pendingChannelCreationCompletions
-                    self.pendingChannelCreationCompletions.removeAll()
-                    return pending
-                }
-                for pendingCompletion in completions {
-                    pendingCompletion(error)
-                }
+            startCreatingChannelOnBackend()
+        }
+    }
+
+    @MainActor
+    private func handleInitialLookupFinished() {
+        let action: LookupCompletionAction = channelCreationLock.withLock {
+            inFlightLookupCount = max(0, inFlightLookupCount - 1)
+            guard inFlightLookupCount == 0, isWaitingForInitialLookup else {
+                return .none
+            }
+            isWaitingForInitialLookup = false
+            if isChannelAlreadyCreated {
+                let pending = pendingChannelCreationCompletions
+                pendingChannelCreationCompletions.removeAll()
+                return .finishWaiting(pending, nil)
+            }
+            if isClientOffline {
+                let pending = pendingChannelCreationCompletions
+                pendingChannelCreationCompletions.removeAll()
+                return .finishWaiting(pending, ClientError.ConnectionError())
+            }
+            isCreatingChannelOnBackend = true
+            return .startCreating
+        }
+
+        switch action {
+        case .none:
+            return
+        case let .finishWaiting(completions, error):
+            for pendingCompletion in completions {
+                pendingCompletion(error)
+            }
+        case .startCreating:
+            startCreatingChannelOnBackend()
+        }
+    }
+
+    private func startCreatingChannelOnBackend() {
+        synchronizeWithBackend(isInRecoveryMode: false) { [weak self] error in
+            guard let self else { return }
+            let completions = self.channelCreationLock.withLock {
+                self.isCreatingChannelOnBackend = false
+                let pending = self.pendingChannelCreationCompletions
+                self.pendingChannelCreationCompletions.removeAll()
+                return pending
+            }
+            for pendingCompletion in completions {
+                pendingCompletion(error)
             }
         }
     }
