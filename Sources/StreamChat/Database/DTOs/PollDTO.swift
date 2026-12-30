@@ -153,7 +153,13 @@ extension NSManagedObjectContext {
     @discardableResult
     func savePoll(payload: PollPayload, cache: PreWarmedCache?, fromEvent: Bool) throws -> PollDTO {
         let pollDto = PollDTO.loadOrCreate(pollId: payload.id, context: self, cache: cache)
-        
+
+        // Deleting an option changes the vote counts, so it happens before they are set from the payload.
+        let optionIds = Set(payload.options.map(\.id))
+        for option in pollDto.options.array as? [PollOptionDTO] ?? [] where !optionIds.contains(option.id) {
+            try deletePollOption(id: option.id, pollId: payload.id)
+        }
+
         pollDto.allowAnswers = payload.allowAnswers
         pollDto.allowUserSuggestedOptions = payload.allowUserSuggestedOptions
         pollDto.answersCount = payload.answersCount
@@ -166,12 +172,10 @@ extension NSManagedObjectContext {
         pollDto.originalLanguage = I18n.originalLanguage(from: payload.nameI18n)
         pollDto.descriptionOriginalLanguage = I18n.originalLanguage(from: payload.descriptionI18n)
         pollDto.updatedAt = payload.updatedAt.bridgeDate
-        pollDto.voteCount = payload.voteCount
-        pollDto.voteCountsByOption = payload.voteCountsByOption
+        pollDto.voteCount = payload.voteCountOfCurrentOptions
+        pollDto.voteCountsByOption = payload.voteCountsByCurrentOption
         pollDto.isClosed = payload.isClosed ?? false
-        if let maxVotesAllowed = payload.maxVotesAllowed {
-            pollDto.maxVotesAllowed = NSNumber(value: maxVotesAllowed)
-        }
+        pollDto.maxVotesAllowed = payload.maxVotesAllowed.map { NSNumber(value: $0) }
         pollDto.votingVisibility = payload.votingVisibility.rawValue
         
         if !payload.custom.isEmpty {
@@ -185,26 +189,23 @@ extension NSManagedObjectContext {
         } else {
             pollDto.createdBy = UserDTO.loadOrCreate(id: payload.createdById, context: self, cache: cache)
         }
-        pollDto.options = try NSOrderedSet(
-            array: payload.options.map { payload in
-                let optionDto = try savePollOption(
-                    payload: payload,
-                    pollId: payload.id,
-                    cache: cache
-                )
-                optionDto.poll = pollDto
-                return optionDto
-            }
-        )
+        let optionDtos = try payload.options.map { payload in
+            let optionDto = try savePollOption(
+                payload: payload,
+                pollId: payload.id,
+                cache: cache
+            )
+            optionDto.poll = pollDto
+            return optionDto
+        }
+        let optionDtosById = Dictionary(optionDtos.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        pollDto.options = NSOrderedSet(array: optionDtos)
+        for optionDto in optionDtos where payload.latestVotesByOption[optionDto.id] == nil {
+            optionDto.latestVotes = []
+        }
         pollDto.latestVotesByOption = try Set(
             payload.latestVotesByOption.compactMap { optionId, votesByOption in
-                let optionDto = PollOptionDTO.loadOrCreate(
-                    pollId: payload.id,
-                    optionId: optionId,
-                    context: self,
-                    cache: cache
-                )
-                optionDto.poll = pollDto
+                guard let optionDto = optionDtosById[optionId] else { return nil }
                 optionDto.latestVotes = Set(
                     try votesByOption.compactMap { vote in
                         let voteDto = try savePollVote(payload: vote, query: nil, cache: cache)

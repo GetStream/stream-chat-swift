@@ -102,6 +102,233 @@ final class PollDTO_Tests: XCTestCase {
         XCTAssertNil(poll.options.first?.translatedText(for: .spanish))
     }
 
+    func test_savePoll_whenMaxVotesAllowedIsRemoved_clearsMaxVotesAllowed() throws {
+        let pollId = String.unique
+        try database.createCurrentUser(id: .unique)
+
+        try database.writeSynchronously { session in
+            try session.savePoll(payload: self.dummyPollPayload(id: pollId, maxVotesAllowed: 3), cache: nil, fromEvent: false)
+        }
+        try database.writeSynchronously { session in
+            try session.savePoll(payload: self.dummyPollPayload(id: pollId, maxVotesAllowed: nil), cache: nil, fromEvent: true)
+        }
+
+        let poll = try XCTUnwrap(database.readSynchronously { try $0.poll(id: pollId)?.asModel() })
+        XCTAssertNil(poll.maxVotesAllowed)
+    }
+
+    func test_savePoll_whenOptionIsRemoved_deletesOptionAndItsVotes() throws {
+        let pollId = String.unique
+        let currentUserId = String.unique
+        try database.createCurrentUser(id: currentUserId)
+        let keptOption = dummyPollOptionPayload(id: "kept", text: "Kept")
+        let removedOption = dummyPollOptionPayload(id: "removed", text: "Removed")
+        let keptVote = dummyPollVotePayload(id: "kept_vote", optionId: "kept", pollId: pollId, user: .dummy(userId: currentUserId))
+        let removedVote = dummyPollVotePayload(id: "removed_vote", optionId: "removed", pollId: pollId, user: .dummy(userId: currentUserId))
+
+        try database.writeSynchronously { session in
+            try session.savePoll(
+                payload: self.dummyPollPayload(
+                    id: pollId,
+                    options: [keptOption, removedOption],
+                    ownVotes: [keptVote, removedVote],
+                    latestVotesByOption: ["kept": [keptVote], "removed": [removedVote]]
+                ),
+                cache: nil,
+                fromEvent: false
+            )
+        }
+        try database.writeSynchronously { session in
+            try session.savePoll(
+                payload: self.dummyPollPayload(id: pollId, options: [keptOption], latestVotesByOption: ["kept": [keptVote]]),
+                cache: nil,
+                fromEvent: true
+            )
+        }
+
+        try database.readSynchronously { session in
+            let poll = try XCTUnwrap(try session.poll(id: pollId)?.asModel())
+            XCTAssertEqual(poll.options.map(\.id), ["kept"])
+            XCTAssertEqual(poll.ownVotes.map(\.id), ["kept_vote"])
+            XCTAssertNil(try session.option(id: "removed", pollId: pollId))
+            XCTAssertNil(try session.pollVote(id: "removed_vote", pollId: pollId))
+        }
+    }
+
+    func test_savePoll_whenLatestVotesContainUnknownOption_ignoresTheOption() throws {
+        let pollId = String.unique
+        try database.createCurrentUser(id: .unique)
+        let option = dummyPollOptionPayload(id: "kept", text: "Kept")
+        let vote = dummyPollVotePayload(id: "vote", optionId: "unknown", pollId: pollId)
+
+        try database.writeSynchronously { session in
+            try session.savePoll(
+                payload: self.dummyPollPayload(id: pollId, options: [option], latestVotesByOption: ["unknown": [vote]]),
+                cache: nil,
+                fromEvent: true
+            )
+        }
+
+        try database.readSynchronously { session in
+            let poll = try XCTUnwrap(try session.poll(id: pollId)?.asModel())
+            XCTAssertEqual(poll.options.map(\.id), ["kept"])
+            XCTAssertNil(try session.option(id: "unknown", pollId: pollId))
+        }
+    }
+
+    func test_savePoll_whenFromEventWithoutOwnVotes_keepsOwnVotesOfRemainingOptions() throws {
+        let pollId = String.unique
+        let currentUserId = String.unique
+        try database.createCurrentUser(id: currentUserId)
+        let option = dummyPollOptionPayload(id: "option", text: "Option")
+        let ownVote = dummyPollVotePayload(id: "own_vote", optionId: "option", pollId: pollId, user: .dummy(userId: currentUserId))
+        let initialPoll = dummyPollPayload(id: pollId, options: [option], ownVotes: [ownVote])
+        let updatedPoll = dummyPollPayload(id: pollId, name: "Updated", options: [option])
+
+        try database.writeSynchronously { session in
+            try session.savePoll(payload: initialPoll, cache: nil, fromEvent: false)
+        }
+        try database.writeSynchronously { session in
+            try session.savePoll(payload: updatedPoll, cache: nil, fromEvent: true)
+        }
+
+        let poll = try XCTUnwrap(database.readSynchronously { try $0.poll(id: pollId)?.asModel() })
+        XCTAssertEqual(poll.name, "Updated")
+        XCTAssertEqual(poll.ownVotes.map(\.id), ["own_vote"])
+    }
+
+    func test_savePoll_whenOwnVoteHasNoUser_keepsOwnVote() throws {
+        let pollId = String.unique
+        let currentUserId = String.unique
+        try database.createCurrentUser(id: currentUserId)
+        let option = dummyPollOptionPayload(id: "option")
+        let ownVote = dummyPollVotePayload(id: "own_vote", optionId: "option", pollId: pollId, user: .dummy(userId: currentUserId))
+        let voteWithoutUser = dummyPollVotePayload(id: "own_vote", optionId: "option", pollId: pollId, user: nil)
+        let poll = dummyPollPayload(id: pollId, options: [option], ownVotes: [ownVote], latestVotesByOption: ["option": [ownVote]])
+        let anonymousPoll = dummyPollPayload(
+            id: pollId,
+            options: [option],
+            latestVotesByOption: ["option": [voteWithoutUser]],
+            votingVisibility: .anonymous
+        )
+
+        try savePoll(poll, fromEvent: false)
+        try savePoll(anonymousPoll, fromEvent: true)
+
+        XCTAssertEqual(try loadPoll(id: pollId).ownVotes.map(\.id), ["own_vote"])
+    }
+
+    func test_savePoll_whenOwnAnswerHasNoUser_keepsUserOfAnswer() throws {
+        let pollId = String.unique
+        let currentUserId = String.unique
+        try database.createCurrentUser(id: currentUserId)
+        let ownAnswer = dummyPollVotePayload(id: "answer", pollId: pollId, answerText: "Fish", isAnswer: true, user: .dummy(userId: currentUserId))
+        let answerWithoutUser = dummyPollVotePayload(id: "answer", pollId: pollId, answerText: "Fish", isAnswer: true, user: nil)
+
+        try savePoll(dummyPollPayload(id: pollId, latestAnswers: [ownAnswer]), fromEvent: false)
+        try savePoll(dummyPollPayload(id: pollId, latestAnswers: [answerWithoutUser], votingVisibility: .anonymous), fromEvent: true)
+
+        XCTAssertEqual(try loadPoll(id: pollId).latestAnswers.map(\.user?.id), [currentUserId])
+    }
+
+    func test_savePoll_whenVotesOfOtherUsersHaveNoUser_clearsTheirUsers() throws {
+        let pollId = String.unique
+        try database.createCurrentUser(id: .unique)
+        let option = dummyPollOptionPayload(id: "option")
+        let vote = dummyPollVotePayload(id: "vote", optionId: "option", pollId: pollId)
+        let answer = dummyPollVotePayload(id: "answer", pollId: pollId, answerText: "Fish", isAnswer: true)
+        let voteWithoutUser = dummyPollVotePayload(id: "vote", optionId: "option", pollId: pollId, user: nil)
+        let answerWithoutUser = dummyPollVotePayload(id: "answer", pollId: pollId, answerText: "Fish", isAnswer: true, user: nil)
+        let poll = dummyPollPayload(id: pollId, latestAnswers: [answer], options: [option], latestVotesByOption: ["option": [vote]])
+        let anonymousPoll = dummyPollPayload(
+            id: pollId,
+            latestAnswers: [answerWithoutUser],
+            options: [option],
+            latestVotesByOption: ["option": [voteWithoutUser]],
+            votingVisibility: .anonymous
+        )
+
+        try savePoll(poll, fromEvent: false)
+        try savePoll(anonymousPoll, fromEvent: true)
+
+        let savedPoll = try loadPoll(id: pollId)
+        XCTAssertEqual(savedPoll.latestVotes.map(\.id), ["vote"])
+        XCTAssertEqual(savedPoll.latestVotes.compactMap(\.user), [])
+        XCTAssertEqual(savedPoll.latestAnswers.map(\.id), ["answer"])
+        XCTAssertEqual(savedPoll.latestAnswers.compactMap(\.user), [])
+    }
+
+    func test_savePoll_whenOptionHasNoLatestVotes_clearsVotesOfOptionAndKeepsOwnVotes() throws {
+        let pollId = String.unique
+        let currentUserId = String.unique
+        try database.createCurrentUser(id: currentUserId)
+        let option = dummyPollOptionPayload(id: "option")
+        let ownVote = dummyPollVotePayload(id: "own_vote", optionId: "option", pollId: pollId, user: .dummy(userId: currentUserId))
+        let otherVote = dummyPollVotePayload(id: "other_vote", optionId: "option", pollId: pollId)
+        let poll = dummyPollPayload(
+            id: pollId,
+            options: [option],
+            ownVotes: [ownVote],
+            latestVotesByOption: ["option": [ownVote, otherVote]]
+        )
+
+        try savePoll(poll, fromEvent: false)
+        try savePoll(dummyPollPayload(id: pollId, options: [option], votingVisibility: .anonymous), fromEvent: true)
+
+        let savedPoll = try loadPoll(id: pollId)
+        XCTAssertEqual(savedPoll.options.map(\.id), ["option"])
+        XCTAssertEqual(savedPoll.options.flatMap(\.latestVotes), [])
+        XCTAssertEqual(savedPoll.latestVotes, [])
+        XCTAssertEqual(savedPoll.ownVotes.map(\.id), ["own_vote"])
+        XCTAssertEqual(savedPoll.ownVotes.map(\.optionId), ["option"])
+    }
+
+    func test_savePoll_whenVoteCountsContainRemovedOption_ignoresItsVotes() throws {
+        let pollId = String.unique
+        try database.createCurrentUser(id: .unique)
+        let options = [dummyPollOptionPayload(id: "kept"), dummyPollOptionPayload(id: "removed")]
+        let voteCounts = ["kept": 3, "removed": 5]
+        let poll = dummyPollPayload(id: pollId, voteCount: 8, options: options, voteCountsByOption: voteCounts)
+        let updatedPoll = dummyPollPayload(
+            id: pollId,
+            voteCount: 8,
+            options: [options[0]],
+            voteCountsByOption: voteCounts,
+            isClosed: true
+        )
+
+        try savePoll(poll, fromEvent: false)
+        try savePoll(updatedPoll, fromEvent: true)
+
+        let savedPoll = try loadPoll(id: pollId)
+        XCTAssertEqual(savedPoll.options.map(\.id), ["kept"])
+        XCTAssertEqual(savedPoll.voteCount, 3)
+        XCTAssertEqual(savedPoll.voteCountsByOption, ["kept": 3])
+        XCTAssertTrue(savedPoll.isOptionWinner(savedPoll.options[0]))
+    }
+
+    func test_saveMessage_whenPollOptionIsRemoved_deletesOption() throws {
+        let cid = ChannelId.unique
+        let pollId = String.unique
+        let messageId = MessageId.unique
+        try database.createCurrentUser(id: .unique)
+        try database.createChannel(cid: cid, withMessages: false)
+        let options = [dummyPollOptionPayload(id: "kept"), dummyPollOptionPayload(id: "removed")]
+        let polls = [dummyPollPayload(id: pollId, options: options), dummyPollPayload(id: pollId, options: [options[0]])]
+
+        for poll in polls {
+            try database.writeSynchronously { session in
+                try session.saveMessage(payload: .dummy(messageId: messageId, cid: cid, poll: poll), syncOwnReactions: false, skipDraftUpdate: false, cache: nil)
+            }
+        }
+
+        try database.readSynchronously { session in
+            let message = try XCTUnwrap(session.message(id: messageId)?.asModel())
+            XCTAssertEqual(message.poll?.options.map(\.id), ["kept"])
+            XCTAssertNil(try session.option(id: "removed", pollId: pollId))
+        }
+    }
+
     func test_savePollVote_storesAndLoadsAnswerTranslations() throws {
         let pollId = String.unique
         try database.createCurrentUser(id: .unique)
@@ -123,5 +350,15 @@ final class PollDTO_Tests: XCTestCase {
         XCTAssertEqual(loadedVote.answerTextTranslations, [.french: "Bonjour", .english: "Hello"])
         XCTAssertEqual(loadedVote.translatedAnswerText(for: .english), "Hello")
         XCTAssertNil(loadedVote.translatedAnswerText(for: .french))
+    }
+
+    private func savePoll(_ payload: PollPayload, fromEvent: Bool) throws {
+        try database.writeSynchronously { session in
+            try session.savePoll(payload: payload, cache: nil, fromEvent: fromEvent)
+        }
+    }
+
+    private func loadPoll(id: String) throws -> Poll {
+        try XCTUnwrap(database.readSynchronously { try $0.poll(id: id)?.asModel() })
     }
 }

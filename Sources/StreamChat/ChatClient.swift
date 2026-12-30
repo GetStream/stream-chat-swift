@@ -733,6 +733,20 @@ public class ChatClient: @unchecked Sendable {
         return channelGroups
     }
     
+    // MARK: - Polls
+
+    /// Fetches a page of the polls that match the query.
+    ///
+    /// The returned polls aren't stored or updated when they change, and their ``Poll/ownVotes`` is empty.
+    /// Use ``PollController`` to observe a poll and the votes of the current user.
+    ///
+    /// - Parameter query: The query with the filter, the sort and the pagination.
+    /// - Returns: The matching polls and the cursor of the next page.
+    /// - Throws: An error while communicating with the Stream API.
+    public func queryPolls(with query: PollListQuery) async throws -> PollPage {
+        try await pollsRepository.queryPolls(query)
+    }
+
     // MARK: - Upload attachments
     
     /// Uploads an attachment to the specified CDN.

@@ -64,6 +64,12 @@ class PollVoteDTO: NSManagedObject {
         let results = load(by: request, context: context)
         return results.first
     }
+
+    static func load(optionId: String, pollId: String, context: NSManagedObjectContext) -> [PollVoteDTO] {
+        let request = NSFetchRequest<PollVoteDTO>(entityName: PollVoteDTO.entityName)
+        request.predicate = NSPredicate(format: "optionId == %@ && pollId == %@", optionId, pollId)
+        return load(by: request, context: context)
+    }
     
     static func fetchRequest(for voteId: String, pollId: String) -> NSFetchRequest<PollVoteDTO> {
         let request = NSFetchRequest<PollVoteDTO>(entityName: PollVoteDTO.entityName)
@@ -140,7 +146,10 @@ extension NSManagedObjectContext {
         )
         dto.option = option
         dto.poll = poll
-        dto.user = user
+        // Votes in anonymous polls have no user. Only the current user is kept, because own votes are matched by it.
+        if user != nil || dto.user?.id != currentUser?.user.id {
+            dto.user = user
+        }
         dto.createdAt = payload.createdAt.bridgeDate
         dto.updatedAt = payload.updatedAt.bridgeDate
         dto.pollId = payload.pollId

@@ -779,6 +779,11 @@ protocol PollDatabaseSession {
     /// - Throws: An error if the deletion operation fails.
     func deletePoll(pollId: String) throws -> PollDTO?
     
+    func deletePollOption(id: String, pollId: String) throws
+
+    @discardableResult
+    func savePollOption(payload: PollOptionPayload, pollId: String, cache: PreWarmedCache?) throws -> PollOptionDTO
+
     /// Removes a poll vote by its ID and poll ID.
     /// - Parameters:
     ///   - id: The ID of the poll vote to remove.

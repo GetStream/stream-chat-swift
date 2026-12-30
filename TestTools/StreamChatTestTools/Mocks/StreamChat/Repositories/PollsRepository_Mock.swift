@@ -15,6 +15,15 @@ final class PollsRepository_Mock: PollsRepository, Spy, @unchecked Sendable {
     @Atomic var castPollVote_optionId: String?
     @Atomic var removePollVote_voteId: String?
     @Atomic var closePoll_pollId: String?
+    @Atomic var updatePoll_request: UpdatePollRequest?
+    @Atomic var updatePoll_completion: ((Error?) -> Void)?
+    @Atomic var partialUpdatePoll_pollId: String?
+    @Atomic var partialUpdatePoll_properties: [String: AnyHashable]?
+    @Atomic var partialUpdatePoll_completion: ((Error?) -> Void)?
+    @Atomic var updatePollOption_request: UpdatePollOptionRequest?
+    @Atomic var updatePollOption_completion: ((Error?) -> Void)?
+    @Atomic var deletePollOption_optionId: String?
+    @Atomic var deletePollOption_completion: ((Error?) -> Void)?
     
     var recordedFunctions: [String] = []
     let spyState: SpyState = .init()
@@ -58,6 +67,87 @@ final class PollsRepository_Mock: PollsRepository, Spy, @unchecked Sendable {
         closePoll_completion = completion
     }
     
+    override func updatePoll(
+        pollId: String,
+        name: String,
+        allowAnswers: Bool?,
+        allowUserSuggestedOptions: Bool?,
+        description: String?,
+        enforceUniqueVote: Bool?,
+        isClosed: Bool?,
+        maxVotesAllowed: Int?,
+        votingVisibility: VotingVisibility?,
+        options: [PollOption],
+        custom: [String: RawJSON]?,
+        completion: ((Error?) -> Void)? = nil
+    ) {
+        updatePoll_request = UpdatePollRequest(
+            allowAnswers: allowAnswers,
+            allowUserSuggestedOptions: allowUserSuggestedOptions,
+            custom: custom,
+            description: description,
+            enforceUniqueVote: enforceUniqueVote,
+            id: pollId,
+            isClosed: isClosed,
+            maxVotesAllowed: maxVotesAllowed,
+            name: name,
+            options: options.map { PollOptionRequest(custom: $0.extraData, id: $0.id, text: $0.text) },
+            votingVisibility: votingVisibility
+        )
+        updatePoll_completion = completion
+    }
+
+    override func partialUpdatePoll(
+        pollId: String,
+        name: String?,
+        allowAnswers: Bool?,
+        allowUserSuggestedOptions: Bool?,
+        description: String?,
+        enforceUniqueVote: Bool?,
+        isClosed: Bool?,
+        maxVotesAllowed: Int?,
+        votingVisibility: VotingVisibility?,
+        custom: [String: RawJSON]?,
+        unset: [String]?,
+        completion: ((Error?) -> Void)? = nil
+    ) {
+        partialUpdatePoll_pollId = pollId
+        let properties: [String: Any?] = [
+            "allowAnswers": allowAnswers,
+            "allowUserSuggestedOptions": allowUserSuggestedOptions,
+            "custom": custom,
+            "description": description,
+            "enforceUniqueVote": enforceUniqueVote,
+            "isClosed": isClosed,
+            "maxVotesAllowed": maxVotesAllowed,
+            "name": name,
+            "unset": unset,
+            "votingVisibility": votingVisibility
+        ]
+        partialUpdatePoll_properties = properties.compactMapValues { $0 as? AnyHashable }
+        partialUpdatePoll_completion = completion
+    }
+
+    override func updatePollOption(
+        pollId: String,
+        optionId: String,
+        text: String,
+        custom: [String: RawJSON]?,
+        completion: ((Error?) -> Void)? = nil
+    ) {
+        updatePollOption_request = UpdatePollOptionRequest(custom: custom, id: optionId, text: text)
+        updatePollOption_completion = completion
+    }
+
+    override func deletePollOption(
+        pollId: String,
+        optionId: String,
+        completion: ((Error?) -> Void)? = nil
+    ) {
+        deletePollOption_optionId = optionId
+        deletePollOption_completion = completion
+    }
+
     override func suggestPollOption(
         pollId: String,
         text: String,
