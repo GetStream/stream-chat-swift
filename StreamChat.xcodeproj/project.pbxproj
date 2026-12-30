@@ -4688,7 +4688,7 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/GetStream/stream-core-swift";
 			requirement = {
-				branch = "add/user-token-claims";
+				branch = develop;
 				kind = branch;
 			};
 		};

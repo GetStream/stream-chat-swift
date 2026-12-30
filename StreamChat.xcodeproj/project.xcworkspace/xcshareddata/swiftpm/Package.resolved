@@ -51,8 +51,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/GetStream/stream-core-swift",
       "state" : {
-        "branch" : "add/user-token-claims",
-        "revision" : "ddbc5a1f9920777d45c65424570f7757ae067055"
+        "branch" : "develop",
+        "revision" : "3c5870069b976e834dc6c532a186470f725b7cbd"
       }
     },
     {
