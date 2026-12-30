@@ -107,4 +107,42 @@ import XCTest
 
         AssertSnapshot(sut)
     }
+
+    func test_uncreatedDeferredGroupChannel_titleTextUsesChannelQueryName() throws {
+        let client = ChatClient.mock()
+        client.currentUserId_mock = "me"
+        let deferredController = try client.channelController(
+            createChannelWithId: ChannelId(type: .messaging, id: "group-1"),
+            name: "Launch Squad",
+            members: ["alice", "bob"],
+            createsChannelOnFirstMessage: true
+        )
+        sut.channelController = deferredController
+
+        XCTAssertEqual(sut.titleText, "Launch Squad")
+    }
+
+    func test_uncreatedDeferredDMChannel_titleTextUsesOtherMemberIdFallback() throws {
+        let client = ChatClient.mock()
+        client.currentUserId_mock = "me"
+        let deferredController = try client.channelController(
+            createDirectMessageChannelWith: ["alice"],
+            extraData: [:],
+            createsChannelOnFirstMessage: true
+        )
+        sut.channelController = deferredController
+
+        XCTAssertEqual(sut.titleText, "alice")
+    }
+
+    func test_settingChannelController_doesNotOverwriteExistingDelegate() {
+        final class ExistingDelegate: ChatChannelControllerDelegate {}
+        let existingDelegate = ExistingDelegate()
+        let controller = ChatChannelController_Mock.mock()
+        controller.delegate = existingDelegate
+
+        sut.channelController = controller
+
+        XCTAssertTrue(controller.delegate === existingDelegate)
+    }
 }

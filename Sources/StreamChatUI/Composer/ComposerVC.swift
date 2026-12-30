@@ -495,6 +495,8 @@ open class ComposerVC: _ViewController,
     /// the media which is already being processed.
     private var mediaSelectionTasks: [UUID: Task<Void, Never>] = [:]
 
+    private var isCreatingDeferredChannel = false
+
     /// The number of attachments the composer had when the current pending media
     /// started being processed. Pending items are positioned relative to it.
     private var pendingMediaAnchorCount = 0
@@ -581,7 +583,9 @@ open class ComposerVC: _ViewController,
             for: .touchUpInside
         )
 
-        channelController?.delegate = self
+        if channelController?.delegate == nil {
+            channelController?.delegate = self
+        }
 
         setupAttachmentsView()
         setupVoiceRecordingView()
@@ -749,7 +753,7 @@ open class ComposerVC: _ViewController,
     }
 
     open func updateSendButtonEnabled() {
-        composerView.sendButton.isEnabled = !content.isEmpty && !hasProcessingAttachments
+        composerView.sendButton.isEnabled = !content.isEmpty && !hasProcessingAttachments && !isCreatingDeferredChannel
     }
 
     open func updateConfirmButtonEnabled() {
@@ -946,6 +950,34 @@ open class ComposerVC: _ViewController,
             content.clear()
             pendingMediaItems.removeAll()
             attachmentPreviewImages.removeAll()
+        } else if let channelController,
+                  channelController.createsChannelOnFirstMessage,
+                  !channelController.isChannelCreated {
+            guard !isCreatingDeferredChannel else { return }
+            isCreatingDeferredChannel = true
+            updateSendButtonEnabled()
+            createNewMessage(text: text) { [weak self] result in
+                guard let self else { return }
+                self.isCreatingDeferredChannel = false
+                switch result {
+                case .success:
+                    let channel = self.channelController?.channel
+                    let skipSlowMode = channel?.ownCapabilities.contains(.skipSlowMode) == true
+                    if !self.content.hasCommand, !skipSlowMode, let cooldownDuration = channel?.cooldownDuration {
+                        self.cooldownTracker.start(with: cooldownDuration)
+                    }
+
+                    self.content.clear()
+                    self.pendingMediaItems.removeAll()
+                    self.attachmentPreviewImages.removeAll()
+                case let .failure(error):
+                    self.presentAlert(
+                        title: L10n.Alert.Poll.genericErrorTitle,
+                        message: error.localizedDescription
+                    )
+                }
+                self.updateSendButtonEnabled()
+            }
         } else {
             createNewMessage(text: text)
 
@@ -1074,17 +1106,26 @@ open class ComposerVC: _ViewController,
     /// Creates a new message and notifies the delegate that a new message was created.
     /// - Parameter text: The text content of the message.
     open func createNewMessage(text: String) {
-        guard let cid = channelController?.cid else { return }
+        createNewMessage(text: text, completion: nil)
+    }
+
+    private func createNewMessage(
+        text: String,
+        completion: (@MainActor (Result<MessageId, Error>) -> Void)?
+    ) {
+        guard let channelController else { return }
+        guard channelController.cid != nil || channelController.createsChannelOnFirstMessage else { return }
 
         removeMentionUserIfNotIncluded(in: text)
 
         if let threadParentMessageId = content.threadMessage?.id {
-            let messageController = channelController?.client.messageController(
+            guard let cid = channelController.cid else { return }
+            let messageController = channelController.client.messageController(
                 cid: cid,
                 messageId: threadParentMessageId
             )
 
-            messageController?.createNewReply(
+            messageController.createNewReply(
                 text: text,
                 pinning: nil,
                 attachments: content.attachments,
@@ -1092,19 +1133,21 @@ open class ComposerVC: _ViewController,
                 showReplyInChannel: composerView.checkboxControl.isSelected,
                 quotedMessageId: content.quotingMessage?.id,
                 skipEnrichUrl: content.skipEnrichUrl,
-                extraData: content.extraData
+                extraData: content.extraData,
+                completion: completion
             )
             return
         }
 
-        channelController?.createNewMessage(
+        channelController.createNewMessage(
             text: text,
             pinning: nil,
             attachments: content.attachments,
             mentionedUserIds: content.mentionedUsers.map(\.id),
             quotedMessageId: content.quotingMessage?.id,
             skipEnrichUrl: content.skipEnrichUrl,
-            extraData: content.extraData
+            extraData: content.extraData,
+            completion: completion
         )
     }
 

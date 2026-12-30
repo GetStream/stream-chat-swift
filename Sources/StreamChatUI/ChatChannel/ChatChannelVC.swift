@@ -203,7 +203,12 @@ open class ChatChannelVC: _ViewController,
     }
 
     private func setChannelControllerToComposerIfNeeded(cid: ChannelId?) {
-        guard messageComposerVC.channelController == nil, let cid = cid else { return }
+        guard messageComposerVC.channelController == nil else { return }
+        if channelController.createsChannelOnFirstMessage && !channelController.isChannelCreated {
+            messageComposerVC.channelController = channelController
+            return
+        }
+        guard let cid = cid else { return }
         messageComposerVC.channelController = client.channelController(for: cid)
     }
 
@@ -229,8 +234,11 @@ open class ChatChannelVC: _ViewController,
         navigationItem.rightBarButtonItem = UIBarButtonItem(customView: channelAvatarView)
         channelAvatarView.content = (channelController.channel, client.currentUserId)
 
-        if let cid = channelController.cid {
+        if channelController.isChannelCreated, let cid = channelController.cid {
             headerView.channelController = client.channelController(for: cid)
+        } else if channelController.createsChannelOnFirstMessage {
+            headerView.channelController = channelController
+            headerView.updateContent()
         }
 
         navigationItem.titleView = headerView
@@ -583,8 +591,17 @@ open class ChatChannelVC: _ViewController,
             updateUnreadMessagesBannerRelatedComponents()
         }
 
-        if headerView.channelController == nil, let cid = channelController.cid {
-            headerView.channelController = client.channelController(for: cid)
+        if channelController.isChannelCreated, let cid = channelController.cid {
+            if headerView.channelController == nil || headerView.channelController === channelController {
+                headerView.channelController = client.channelController(for: cid)
+                headerView.updateContent()
+            }
+            if messageComposerVC.channelController == nil || messageComposerVC.channelController === channelController {
+                let composerController = client.channelController(for: cid)
+                composerController.delegate = messageComposerVC
+                messageComposerVC.channelController = composerController
+                messageComposerVC.updateContent()
+            }
         }
 
         channelAvatarView.content = (channelController.channel, client.currentUserId)

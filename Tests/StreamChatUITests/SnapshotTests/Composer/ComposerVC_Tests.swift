@@ -1878,6 +1878,79 @@ import XCTest
 
         XCTAssertEqual(mock.deleteDraftMessage_callCount, 0)
     }
+
+    func test_publishMessage_whenDeferredChannelCreationSucceeds_clearsContentAfterCompletion() {
+        let query = ChannelQuery(
+            type: .messaging,
+            id: nil,
+            channelInput: ChannelInput(
+                name: nil,
+                imageURL: nil,
+                team: nil,
+                members: ["alice", "bob"],
+                invites: [],
+                filterTags: [],
+                extraData: [:]
+            )
+        )
+        let deferredMock = ChatChannelController_Mock(
+            channelQuery: query,
+            channelListQuery: nil,
+            client: .mock(),
+            isChannelAlreadyCreated: false,
+            createsChannelOnFirstMessage: true
+        )
+        composerVC.channelController = deferredMock
+        composerVC.loadViewIfNeeded()
+        composerVC.content.text = "Hello deferred"
+
+        composerVC.publishMessage(sender: composerVC.composerView.sendButton)
+
+        XCTAssertEqual(deferredMock.createNewMessageCallCount, 1)
+        XCTAssertEqual(deferredMock.createNewMessage_text, "Hello deferred")
+        XCTAssertEqual(composerVC.content.text, "Hello deferred")
+        XCTAssertFalse(composerVC.composerView.sendButton.isEnabled)
+
+        deferredMock.createNewMessage_completion?(.success("msg-1"))
+
+        XCTAssertTrue(composerVC.content.text.isEmpty)
+    }
+
+    func test_publishMessage_whenDeferredChannelCreationFails_preservesContentAndReenablesSend() {
+        let query = ChannelQuery(
+            type: .messaging,
+            id: nil,
+            channelInput: ChannelInput(
+                name: nil,
+                imageURL: nil,
+                team: nil,
+                members: ["alice", "bob"],
+                invites: [],
+                filterTags: [],
+                extraData: [:]
+            )
+        )
+        let deferredMock = ChatChannelController_Mock(
+            channelQuery: query,
+            channelListQuery: nil,
+            client: .mock(),
+            isChannelAlreadyCreated: false,
+            createsChannelOnFirstMessage: true
+        )
+        composerVC.channelController = deferredMock
+        composerVC.loadViewIfNeeded()
+        composerVC.content.text = "Keep this message"
+
+        composerVC.publishMessage(sender: composerVC.composerView.sendButton)
+
+        XCTAssertEqual(deferredMock.createNewMessageCallCount, 1)
+        XCTAssertFalse(composerVC.composerView.sendButton.isEnabled)
+
+        deferredMock.createNewMessage_completion?(.failure(ClientError.ConnectionError()))
+
+        XCTAssertEqual(composerVC.content.text, "Keep this message")
+        XCTAssertTrue(composerVC.composerView.sendButton.isEnabled)
+    }
 }
 
 // MARK: - Helpers

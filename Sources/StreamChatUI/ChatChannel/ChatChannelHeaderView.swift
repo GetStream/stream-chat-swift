@@ -12,7 +12,9 @@ open class ChatChannelHeaderView: _View,
     /// Controller for observing data changes within the channel.
     open var channelController: ChatChannelController? {
         didSet {
-            channelController?.delegate = self
+            if channelController?.delegate == nil {
+                channelController?.delegate = self
+            }
         }
     }
 
@@ -61,11 +63,23 @@ open class ChatChannelHeaderView: _View,
 
     /// The title text used to render the title label. By default it is the channel name.
     open var titleText: String? {
-        guard let channel = channelController?.channel else { return nil }
-        return appearance.formatters.channelName.format(
-            channel: channel,
-            forCurrentUserId: currentUserId
-        )
+        if let channel = channelController?.channel {
+            return appearance.formatters.channelName.format(
+                channel: channel,
+                forCurrentUserId: currentUserId
+            )
+        }
+        guard let channelController, channelController.createsChannelOnFirstMessage else { return nil }
+        if let name = channelController.channelQuery.name, !name.isEmpty {
+            return name
+        }
+        let otherIds = channelController.channelQuery.memberIds
+            .subtracting([currentUserId].compactMap { $0 })
+            .sorted()
+        guard !otherIds.isEmpty else { return nil }
+        return otherIds
+            .map { channelController.dataStore.user(id: $0)?.name ?? $0 }
+            .joined(separator: ", ")
     }
 
     /// The subtitle text used in the subtitle label. By default it shows member online status.
