@@ -34,12 +34,8 @@ class AuthenticationRepository: @unchecked Sendable {
     }
 
     private let tokenQueue: DispatchQueue = DispatchQueue(label: "io.getstream.auth-repository", attributes: .concurrent)
-    private var _isGettingToken: Bool = false {
-        didSet {
-            guard oldValue != _isGettingToken else { return }
-            _isGettingToken ? apiClient.enterTokenFetchMode() : apiClient.exitTokenFetchMode()
-        }
-    }
+    private let tokenFetchModeLock = AllocatedUnfairLock<Bool>(false)
+    private var _isGettingToken: Bool = false
 
     private var _authGeneration: UInt64 = 0
     private var _consecutiveRefreshFailures: Int = 0
@@ -58,7 +54,10 @@ class AuthenticationRepository: @unchecked Sendable {
 
     private(set) var isGettingToken: Bool {
         get { tokenQueue.sync { _isGettingToken } }
-        set { tokenQueue.sync(flags: .barrier) { _isGettingToken = newValue } }
+        set {
+            tokenQueue.sync(flags: .barrier) { _isGettingToken = newValue }
+            syncTokenFetchMode()
+        }
     }
 
     private var consecutiveRefreshFailures: Int {
@@ -203,6 +202,7 @@ class AuthenticationRepository: @unchecked Sendable {
             _tokenProvider = nil
             _isGettingToken = false
         }
+        syncTokenFetchMode()
     }
 
     func reset() {
@@ -225,6 +225,7 @@ class AuthenticationRepository: @unchecked Sendable {
             _currentToken = nil
             _currentUserId = nil
         }
+        syncTokenFetchMode()
     }
 
     func logOutUser(ifGenerationMatches generation: UInt64) {
@@ -238,6 +239,7 @@ class AuthenticationRepository: @unchecked Sendable {
             return true
         }
         if shouldLogOut {
+            syncTokenFetchMode()
             log.debug("Logging out user", subsystems: .authentication)
         }
     }
@@ -336,7 +338,17 @@ class AuthenticationRepository: @unchecked Sendable {
             self._consecutiveRefreshFailures = 0
             return completions
         }
+        syncTokenFetchMode()
         completionBlocks?.forEach { $0(error) }
+    }
+
+    private func syncTokenFetchMode() {
+        tokenFetchModeLock.withLock { applied in
+            let desired = isGettingToken
+            guard applied != desired else { return }
+            applied = desired
+            desired ? apiClient.enterTokenFetchMode() : apiClient.exitTokenFetchMode()
+        }
     }
 
     private func updateToken(token: Token?, notifyTokenWaiters: Bool) {
@@ -416,10 +428,11 @@ class AuthenticationRepository: @unchecked Sendable {
             log.debug("Trying to get a token while already getting one", subsystems: .authentication)
             return
         case .tooManyFailures:
+            syncTokenFetchMode()
             onCompletion(ClientError.TooManyFailedTokenRefreshAttempts())
             return
         case .fetch:
-            break
+            syncTokenFetchMode()
         }
 
         let onTokenReceived: @Sendable (Token) -> Void = { [weak self, weak connectionRepository] token in

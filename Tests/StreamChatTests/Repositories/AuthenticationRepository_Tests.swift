@@ -1098,6 +1098,67 @@ final class AuthenticationRepository_Tests: XCTestCase {
         repository.reset()
         XCTAssertEqual(mockTimer.cancelCallCount, 3)
     }
+
+    func test_tokenFetchModeTransition_doesNotHoldTokenQueue() {
+        final class ReenteringAPIClient: APIClient, @unchecked Sendable {
+            let onEnter = AllocatedUnfairLock<(@Sendable () -> Void)?>(nil)
+            let onExit = AllocatedUnfairLock<(@Sendable () -> Void)?>(nil)
+            let enterCount = AllocatedUnfairLock<Int>(0)
+            let exitCount = AllocatedUnfairLock<Int>(0)
+
+            override func enterTokenFetchMode() {
+                enterCount.withLock { $0 += 1 }
+                onEnter.value?()
+                super.enterTokenFetchMode()
+            }
+
+            override func exitTokenFetchMode() {
+                exitCount.withLock { $0 += 1 }
+                onExit.value?()
+                super.exitTokenFetchMode()
+            }
+        }
+
+        let reenteringAPIClient = ReenteringAPIClient(
+            sessionConfiguration: .ephemeral,
+            requestEncoder: DefaultRequestEncoder(baseURL: .unique(), apiKey: .init(.unique)),
+            requestDecoder: DefaultRequestDecoder(),
+            attachmentDownloader: AttachmentDownloader_Spy(),
+            cdnStorage: CDNStorage_Spy()
+        )
+        let repository = AuthenticationRepository(
+            apiClient: reenteringAPIClient,
+            databaseContainer: database,
+            connectionRepository: connectionRepository,
+            tokenExpirationRetryStrategy: retryStrategy,
+            timerType: DefaultTimer.self
+        )
+
+        let entered = expectation(description: "enterTokenFetchMode called outside tokenQueue")
+        let exited = expectation(description: "exitTokenFetchMode called outside tokenQueue")
+        reenteringAPIClient.onEnter.value = { [weak repository] in
+            XCTAssertEqual(repository?.isGettingToken, true)
+            entered.fulfill()
+        }
+        reenteringAPIClient.onExit.value = { [weak repository] in
+            XCTAssertEqual(repository?.isGettingToken, false)
+            exited.fulfill()
+        }
+
+        repository.connectUser(
+            userInfo: .init(id: .newUniqueId),
+            tokenProvider: { _ in },
+            completion: { _ in }
+        )
+        wait(for: [entered], timeout: defaultTimeout)
+        XCTAssertEqual(reenteringAPIClient.enterCount.value, 1)
+        XCTAssertEqual(reenteringAPIClient.exitCount.value, 0)
+
+        repository.logOutUser()
+        wait(for: [exited], timeout: defaultTimeout)
+        XCTAssertEqual(reenteringAPIClient.enterCount.value, 1)
+        XCTAssertEqual(reenteringAPIClient.exitCount.value, 1)
+    }
     
     // MARK: EnvironmentState
 
