@@ -13,13 +13,13 @@ class ConnectionRepository: @unchecked Sendable {
     /// The current connection status of the client
     private(set) var connectionStatus: ConnectionStatus {
         get { connectionQueue.sync { _connectionStatus } }
-        set { connectionQueue.async(flags: .barrier) { self._connectionStatus = newValue }}
+        set { connectionQueue.sync(flags: .barrier) { self._connectionStatus = newValue } }
     }
 
     /// The current connection id
     private(set) var connectionId: ConnectionId? {
         get { connectionQueue.sync { _connectionId } }
-        set { connectionQueue.async(flags: .barrier) { self._connectionId = newValue }}
+        set { connectionQueue.sync(flags: .barrier) { self._connectionId = newValue } }
     }
 
     let webSocketConnectEndpoint = AllocatedUnfairLock<Endpoint<EmptyResponse>?>(nil)
@@ -116,11 +116,8 @@ class ConnectionRepository: @unchecked Sendable {
 
         // Disconnect the web socket
         webSocketClient?.disconnect(source: source) { [weak self] in
-            // Reset `connectionId`. This would happen asynchronously by the callback from WebSocketClient anyway, but it's
-            // safer to do it here synchronously to immediately stop all API calls.
-            self?.connectionId = nil
-
-            // Remove all waiters for connectionId
+            // Clear `connectionId` synchronously and complete waiters before running `completion`,
+            // so a `connect()` immediately after disconnect does not observe a stale `connectionId`.
             self?.completeConnectionIdWaiters(connectionId: nil)
 
             completion()

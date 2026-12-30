@@ -192,6 +192,30 @@ final class ConnectionRepository_Tests: XCTestCase {
         XCTAssertCall(SyncRepository_Mock.Signature.cancelRecoveryFlow, on: syncRepository)
     }
 
+    func test_disconnect_immediateConnectFromAnotherQueue_startsNewConnection() throws {
+        repository.completeConnectionIdWaiters(connectionId: "123")
+        XCTAssertEqual(repository.connectionId, "123")
+
+        let disconnectFinished = expectation(description: "disconnect completes")
+        let reconnectStarted = expectation(description: "reconnect starts")
+
+        repository.disconnect(source: .userInitiated) { [repository] in
+            DispatchQueue.global().async {
+                repository?.connect()
+                reconnectStarted.fulfill()
+            }
+            disconnectFinished.fulfill()
+        }
+
+        let disconnectCompletion = try XCTUnwrap(webSocketClient.disconnect_completion)
+        disconnectCompletion()
+
+        wait(for: [disconnectFinished, reconnectStarted], timeout: defaultTimeout)
+
+        XCTAssertNil(repository.connectionId)
+        XCTAssertEqual(webSocketClient.connect_calledCounter, 1)
+    }
+
     func test_disconnect_existingConnectionId_activeMode() throws {
         repository.completeConnectionIdWaiters(connectionId: "123")
         XCTAssertNotNil(repository.connectionId)
