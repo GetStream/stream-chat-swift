@@ -984,17 +984,14 @@ open class ComposerVC: _ViewController,
                     if !unsentContent.hasCommand, !skipSlowMode, let cooldownDuration = channel?.cooldownDuration {
                         self.cooldownTracker.start(with: cooldownDuration)
                     }
-                case let .failure(error):
+                case .failure:
                     if self.content.isEmpty {
                         self.attachmentPreviewImages = unsentAttachmentPreviewImages
                         self.pendingMediaItems = unsentPendingMediaItems
                         self.content = unsentContent
                     }
                     if self.presentedViewController == nil {
-                        self.presentAlert(
-                            title: L10n.Alert.Poll.genericErrorTitle,
-                            message: error.localizedDescription
-                        )
+                        self.presentAlert(title: L10n.Alert.Poll.genericErrorTitle)
                     }
                 }
             }
