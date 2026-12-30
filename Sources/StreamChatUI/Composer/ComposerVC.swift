@@ -495,8 +495,6 @@ open class ComposerVC: _ViewController,
     /// the media which is already being processed.
     private var mediaSelectionTasks: [UUID: Task<Void, Never>] = [:]
 
-    private var isCreatingDeferredChannel = false
-
     /// The number of attachments the composer had when the current pending media
     /// started being processed. Pending items are positioned relative to it.
     private var pendingMediaAnchorCount = 0
@@ -753,7 +751,7 @@ open class ComposerVC: _ViewController,
     }
 
     open func updateSendButtonEnabled() {
-        composerView.sendButton.isEnabled = !content.isEmpty && !hasProcessingAttachments && !isCreatingDeferredChannel
+        composerView.sendButton.isEnabled = !content.isEmpty && !hasProcessingAttachments
     }
 
     open func updateConfirmButtonEnabled() {
@@ -953,30 +951,52 @@ open class ComposerVC: _ViewController,
         } else if let channelController,
                   channelController.createsChannelOnFirstMessage,
                   !channelController.isChannelCreated {
-            guard !isCreatingDeferredChannel else { return }
-            isCreatingDeferredChannel = true
-            updateSendButtonEnabled()
-            createNewMessage(text: text) { [weak self] result in
+            let unsentContent = content
+            let unsentPendingMediaItems = pendingMediaItems
+            let unsentAttachmentPreviewImages = attachmentPreviewImages
+
+            removeMentionUserIfNotIncluded(in: text)
+
+            let attachments = content.attachments
+            let mentionedUserIds = content.mentionedUsers.map(\.id)
+            let quotedMessageId = content.quotingMessage?.id
+            let skipEnrichUrl = content.skipEnrichUrl
+            let extraData = content.extraData
+
+            content.clear()
+            pendingMediaItems.removeAll()
+            attachmentPreviewImages.removeAll()
+
+            channelController.createNewMessage(
+                text: text,
+                pinning: nil,
+                attachments: attachments,
+                mentionedUserIds: mentionedUserIds,
+                quotedMessageId: quotedMessageId,
+                skipEnrichUrl: skipEnrichUrl,
+                extraData: extraData
+            ) { [weak self] result in
                 guard let self else { return }
-                self.isCreatingDeferredChannel = false
                 switch result {
                 case .success:
                     let channel = self.channelController?.channel
                     let skipSlowMode = channel?.ownCapabilities.contains(.skipSlowMode) == true
-                    if !self.content.hasCommand, !skipSlowMode, let cooldownDuration = channel?.cooldownDuration {
+                    if !unsentContent.hasCommand, !skipSlowMode, let cooldownDuration = channel?.cooldownDuration {
                         self.cooldownTracker.start(with: cooldownDuration)
                     }
-
-                    self.content.clear()
-                    self.pendingMediaItems.removeAll()
-                    self.attachmentPreviewImages.removeAll()
                 case let .failure(error):
-                    self.presentAlert(
-                        title: L10n.Alert.Poll.genericErrorTitle,
-                        message: error.localizedDescription
-                    )
+                    if self.content.isEmpty {
+                        self.attachmentPreviewImages = unsentAttachmentPreviewImages
+                        self.pendingMediaItems = unsentPendingMediaItems
+                        self.content = unsentContent
+                    }
+                    if self.presentedViewController == nil {
+                        self.presentAlert(
+                            title: L10n.Alert.Poll.genericErrorTitle,
+                            message: error.localizedDescription
+                        )
+                    }
                 }
-                self.updateSendButtonEnabled()
             }
         } else {
             createNewMessage(text: text)
@@ -1106,13 +1126,6 @@ open class ComposerVC: _ViewController,
     /// Creates a new message and notifies the delegate that a new message was created.
     /// - Parameter text: The text content of the message.
     open func createNewMessage(text: String) {
-        createNewMessage(text: text, completion: nil)
-    }
-
-    private func createNewMessage(
-        text: String,
-        completion: (@MainActor (Result<MessageId, Error>) -> Void)?
-    ) {
         guard let channelController else { return }
         guard channelController.cid != nil || channelController.createsChannelOnFirstMessage else { return }
 
@@ -1133,8 +1146,7 @@ open class ComposerVC: _ViewController,
                 showReplyInChannel: composerView.checkboxControl.isSelected,
                 quotedMessageId: content.quotingMessage?.id,
                 skipEnrichUrl: content.skipEnrichUrl,
-                extraData: content.extraData,
-                completion: completion
+                extraData: content.extraData
             )
             return
         }
@@ -1146,8 +1158,7 @@ open class ComposerVC: _ViewController,
             mentionedUserIds: content.mentionedUsers.map(\.id),
             quotedMessageId: content.quotingMessage?.id,
             skipEnrichUrl: content.skipEnrichUrl,
-            extraData: content.extraData,
-            completion: completion
+            extraData: content.extraData
         )
     }
 

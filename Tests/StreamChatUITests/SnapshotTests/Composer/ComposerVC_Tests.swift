@@ -1879,7 +1879,7 @@ import XCTest
         XCTAssertEqual(mock.deleteDraftMessage_callCount, 0)
     }
 
-    func test_publishMessage_whenDeferredChannelCreationSucceeds_clearsContentAfterCompletion() {
+    func test_publishMessage_whenDeferredChannelCreationInFlight_clearsImmediatelyAndAllowsQueuedSends() {
         let query = ChannelQuery(
             type: .messaging,
             id: nil,
@@ -1908,15 +1908,19 @@ import XCTest
 
         XCTAssertEqual(deferredMock.createNewMessageCallCount, 1)
         XCTAssertEqual(deferredMock.createNewMessage_text, "Hello deferred")
-        XCTAssertEqual(composerVC.content.text, "Hello deferred")
-        XCTAssertFalse(composerVC.composerView.sendButton.isEnabled)
+        XCTAssertTrue(composerVC.content.text.isEmpty)
 
-        deferredMock.createNewMessage_completion?(.success("msg-1"))
+        composerVC.content.text = "Second deferred"
+        XCTAssertTrue(composerVC.composerView.sendButton.isEnabled)
 
+        composerVC.publishMessage(sender: composerVC.composerView.sendButton)
+
+        XCTAssertEqual(deferredMock.createNewMessageCallCount, 2)
+        XCTAssertEqual(deferredMock.createNewMessage_text, "Second deferred")
         XCTAssertTrue(composerVC.content.text.isEmpty)
     }
 
-    func test_publishMessage_whenDeferredChannelCreationFails_preservesContentAndReenablesSend() {
+    func test_publishMessage_whenDeferredChannelCreationFails_restoresContentWhenEmpty() {
         let query = ChannelQuery(
             type: .messaging,
             id: nil,
@@ -1944,12 +1948,76 @@ import XCTest
         composerVC.publishMessage(sender: composerVC.composerView.sendButton)
 
         XCTAssertEqual(deferredMock.createNewMessageCallCount, 1)
-        XCTAssertFalse(composerVC.composerView.sendButton.isEnabled)
+        XCTAssertTrue(composerVC.content.text.isEmpty)
 
         deferredMock.createNewMessage_completion?(.failure(ClientError.ConnectionError()))
 
         XCTAssertEqual(composerVC.content.text, "Keep this message")
         XCTAssertTrue(composerVC.composerView.sendButton.isEnabled)
+    }
+
+    func test_publishMessage_whenDeferredChannelCreationFails_doesNotOverwriteNewInput() {
+        let query = ChannelQuery(
+            type: .messaging,
+            id: nil,
+            channelInput: ChannelInput(
+                name: nil,
+                imageURL: nil,
+                team: nil,
+                members: ["alice", "bob"],
+                invites: [],
+                filterTags: [],
+                extraData: [:]
+            )
+        )
+        let deferredMock = ChatChannelController_Mock(
+            channelQuery: query,
+            channelListQuery: nil,
+            client: .mock(),
+            isChannelAlreadyCreated: false,
+            createsChannelOnFirstMessage: true
+        )
+        composerVC.channelController = deferredMock
+        composerVC.loadViewIfNeeded()
+        composerVC.content.text = "First message"
+
+        composerVC.publishMessage(sender: composerVC.composerView.sendButton)
+        composerVC.content.text = "Typing next"
+
+        deferredMock.createNewMessage_completion?(.failure(ClientError.ConnectionError()))
+
+        XCTAssertEqual(composerVC.content.text, "Typing next")
+    }
+
+    func test_uncreatedDeferredChannel_composerCapabilityDefaults() {
+        let query = ChannelQuery(
+            type: .messaging,
+            id: nil,
+            channelInput: ChannelInput(
+                name: nil,
+                imageURL: nil,
+                team: nil,
+                members: ["alice", "bob"],
+                invites: [],
+                filterTags: [],
+                extraData: [:]
+            )
+        )
+        let deferredMock = ChatChannelController_Mock(
+            channelQuery: query,
+            channelListQuery: nil,
+            client: .mock(),
+            isChannelAlreadyCreated: false,
+            createsChannelOnFirstMessage: true
+        )
+        composerVC.channelController = deferredMock
+        composerVC.loadViewIfNeeded()
+
+        XCTAssertTrue(composerVC.isSendMessageEnabled)
+        XCTAssertTrue(composerVC.isAttachmentsEnabled)
+        XCTAssertTrue(composerVC.canSendLinks)
+        XCTAssertFalse(composerVC.isCommandsEnabled)
+        XCTAssertFalse(composerVC.attachmentsPickerActions.contains { $0.title == L10n.Composer.Picker.poll })
     }
 }
 
