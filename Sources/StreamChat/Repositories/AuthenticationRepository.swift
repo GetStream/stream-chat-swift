@@ -41,6 +41,7 @@ class AuthenticationRepository: @unchecked Sendable {
         }
     }
 
+    private var _authGeneration: UInt64 = 0
     private var _consecutiveRefreshFailures: Int = 0
     private var _currentUserId: UserId?
     private var _currentToken: Token?
@@ -50,6 +51,10 @@ class AuthenticationRepository: @unchecked Sendable {
     private var _tokenWaiters: [String: @Sendable (Result<Token, Error>) -> Void] = [:]
     private var _tokenWaiterTimers: [String: TimerControl] = [:]
     private let _tokenProviderTimer = AllocatedUnfairLock<TimerControl?>(nil)
+
+    var authGeneration: UInt64 {
+        tokenQueue.sync { _authGeneration }
+    }
 
     private(set) var isGettingToken: Bool {
         get { tokenQueue.sync { _isGettingToken } }
@@ -168,7 +173,7 @@ class AuthenticationRepository: @unchecked Sendable {
         log.assert(delegate != nil, "Delegate should not be nil at this point")
 
         let handleTokenFetch = { [weak self] in
-            self?.tokenProvider = tokenProvider
+            self?.beginTokenFetchSession(with: tokenProvider)
             self?.scheduleTokenFetch(isRetry: false, userInfo: userInfo, tokenProvider: tokenProvider, completion: completion)
         }
 
@@ -183,6 +188,13 @@ class AuthenticationRepository: @unchecked Sendable {
             }
         } else {
             handleTokenFetch()
+        }
+    }
+
+    private func beginTokenFetchSession(with tokenProvider: @escaping TokenProvider) {
+        tokenQueue.sync(flags: .barrier) {
+            _authGeneration &+= 1
+            _tokenProvider = tokenProvider
         }
     }
 
@@ -207,10 +219,26 @@ class AuthenticationRepository: @unchecked Sendable {
     func logOutUser() {
         log.debug("Logging out user", subsystems: .authentication)
         tokenQueue.sync(flags: .barrier) {
+            _authGeneration &+= 1
             _tokenProvider = nil
             _isGettingToken = false
             _currentToken = nil
             _currentUserId = nil
+        }
+    }
+
+    func logOutUser(ifGenerationMatches generation: UInt64) {
+        let shouldLogOut: Bool = tokenQueue.sync(flags: .barrier) {
+            guard _authGeneration == generation else { return false }
+            _authGeneration &+= 1
+            _tokenProvider = nil
+            _isGettingToken = false
+            _currentToken = nil
+            _currentUserId = nil
+            return true
+        }
+        if shouldLogOut {
+            log.debug("Logging out user", subsystems: .authentication)
         }
     }
 
@@ -313,6 +341,9 @@ class AuthenticationRepository: @unchecked Sendable {
 
     private func updateToken(token: Token?, notifyTokenWaiters: Bool) {
         let (waiters, waiterTimers): ([String: @Sendable (Result<Token, Error>) -> Void], [TimerControl]) = tokenQueue.sync(flags: .barrier) {
+            if token != nil {
+                _authGeneration &+= 1
+            }
             _currentToken = token
             _currentUserId = token?.userId
             guard notifyTokenWaiters else { return ([:], []) }

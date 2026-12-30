@@ -837,6 +837,26 @@ final class AuthenticationRepository_Tests: XCTestCase {
         wait(for: [checked], timeout: defaultTimeout)
     }
 
+    func test_logOutUserIfGenerationMatches_whenNewSessionStarted_doesNotClearNewSession() {
+        let oldToken = Token.unique(userId: "user-old")
+        repository.setToken(token: oldToken, completeTokenWaiters: false)
+        let oldGeneration = repository.authGeneration
+
+        let newToken = Token.unique(userId: "user-new")
+        repository.setToken(token: newToken, completeTokenWaiters: false)
+
+        repository.logOutUser(ifGenerationMatches: oldGeneration)
+
+        XCTAssertEqual(repository.currentToken, newToken)
+        XCTAssertEqual(repository.currentUserId, "user-new")
+
+        let currentGeneration = repository.authGeneration
+        repository.logOutUser(ifGenerationMatches: currentGeneration)
+
+        XCTAssertNil(repository.currentToken)
+        XCTAssertNil(repository.currentUserId)
+    }
+
     // MARK: Refresh token
 
     func test_refreshToken_returnsError_ifThereIsNoTokenProvider() {
