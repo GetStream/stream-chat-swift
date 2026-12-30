@@ -102,7 +102,8 @@ open class ChatChannelAvatarView: _View, ThemeProvider {
         let placeholder = UserAvatarInitialsImage.image(
             name: otherMember.name ?? "",
             size: components.avatarThumbnailSize,
-            appearance: appearance
+            appearance: appearance,
+            traitCollection: traitCollection
         )
         loadIntoAvatarImageView(from: otherMember.imageURL, placeholder: placeholder)
         presenceAvatarView.isOnlineIndicatorVisible = otherMember.isOnline
@@ -209,6 +210,7 @@ open class ChatChannelAvatarView: _View, ThemeProvider {
         let avatarSize = components.avatarThumbnailSize
         let imageProcessor = components.imageProcessor
         let currentAppearance = appearance
+        let currentTraitCollection = traitCollection
         nonisolated(unsafe) var memberNames = names
         let requests = urls.prefix(maxNumberOfImagesInCombinedAvatar)
             .compactMap { $0 }
@@ -222,7 +224,8 @@ open class ChatChannelAvatarView: _View, ThemeProvider {
                 let initialsImage = UserAvatarInitialsImage.image(
                     name: name,
                     size: avatarSize,
-                    appearance: currentAppearance
+                    appearance: currentAppearance,
+                    traitCollection: currentTraitCollection
                 )
                 return imageProcessor.scale(image: initialsImage, to: avatarSize)
             }
@@ -256,7 +259,8 @@ open class ChatChannelAvatarView: _View, ThemeProvider {
         UserAvatarInitialsImage.image(
             name: name,
             size: size ?? components.avatarThumbnailSize,
-            appearance: appearance
+            appearance: appearance,
+            traitCollection: traitCollection
         )
     }
 

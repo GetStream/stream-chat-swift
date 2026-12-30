@@ -53,6 +53,18 @@ import XCTest
         AssertSnapshot(view, variants: .onlyUserInterfaceStyles)
     }
 
+    func test_placeholder_whenCurrentTraitsDifferFromViewTraits_thenViewTraitsAreUsed() throws {
+        try AssertPlaceholderUsesViewTraits { container in
+            let view = ChatUserAvatarView()
+            view.components = .mock
+            container.addSubview(view)
+            return view
+        } render: { (view: ChatUserAvatarView) in
+            view.content = .mock(id: .unique, name: "Luke Skywalker", imageURL: nil)
+            return view.presenceAvatarView.avatarView.imageView.image
+        }
+    }
+
     func test_appearance_whenOnlineIndicatorDisabled() {
         let avatarViewOnline = ChatUserAvatarView().withoutAutoresizingMaskConstraints
         avatarViewOnline.addSizeConstraints()

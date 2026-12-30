@@ -142,7 +142,7 @@ open class _View: UIView, Customizable, AccessibilityView {
 
         guard previousTraitCollection?.userInterfaceStyle != traitCollection.userInterfaceStyle else { return }
 
-        TraitCollectionReloadStack.push {
+        TraitCollectionReloadStack.push(for: self) {
             self.setUpAppearance()
             self.updateContent()
         }
@@ -183,7 +183,7 @@ open class _CollectionViewCell: UICollectionViewCell, Customizable, Accessibilit
 
         guard previousTraitCollection?.userInterfaceStyle != traitCollection.userInterfaceStyle else { return }
 
-        TraitCollectionReloadStack.push {
+        TraitCollectionReloadStack.push(for: self) {
             self.setUpAppearance()
             self.updateContent()
         }
@@ -224,7 +224,7 @@ open class _CollectionReusableView: UICollectionReusableView, Customizable, Acce
 
         guard previousTraitCollection?.userInterfaceStyle != traitCollection.userInterfaceStyle else { return }
 
-        TraitCollectionReloadStack.push {
+        TraitCollectionReloadStack.push(for: self) {
             self.setUpAppearance()
             self.updateContent()
         }
@@ -265,7 +265,7 @@ open class _Control: UIControl, Customizable, AccessibilityView {
 
         guard previousTraitCollection?.userInterfaceStyle != traitCollection.userInterfaceStyle else { return }
 
-        TraitCollectionReloadStack.push {
+        TraitCollectionReloadStack.push(for: self) {
             self.setUpAppearance()
             self.updateContent()
         }
@@ -306,7 +306,7 @@ open class _Button: UIButton, Customizable, AccessibilityView {
 
         guard previousTraitCollection?.userInterfaceStyle != traitCollection.userInterfaceStyle else { return }
 
-        TraitCollectionReloadStack.push {
+        TraitCollectionReloadStack.push(for: self) {
             self.setUpAppearance()
             self.updateContent()
         }
@@ -347,7 +347,7 @@ open class _NavigationBar: UINavigationBar, Customizable, AccessibilityView {
 
         guard previousTraitCollection?.userInterfaceStyle != traitCollection.userInterfaceStyle else { return }
 
-        TraitCollectionReloadStack.push {
+        TraitCollectionReloadStack.push(for: self) {
             self.setUpAppearance()
             self.updateContent()
         }
@@ -398,7 +398,7 @@ open class _ViewController: UIViewController, Customizable {
 
         guard previousTraitCollection?.userInterfaceStyle != traitCollection.userInterfaceStyle else { return }
 
-        TraitCollectionReloadStack.push {
+        TraitCollectionReloadStack.push(for: viewIfLoaded) {
             self.setUpAppearance()
             self.updateContent()
         }
@@ -438,8 +438,10 @@ struct DefaultViewVisibilityChecker: ViewVisibilityChecker {
         existingUpdates.reversed().forEach { $0() }
     }
 
-    static func push(_ closure: @escaping () -> Void) {
+    static func push(for view: UIView?, _ closure: @escaping () -> Void) {
         stack.append(closure)
+        // Traits can change after the layout pass, and pending updates only run in the next one.
+        view?.setNeedsLayout()
     }
 }
 
@@ -472,7 +474,7 @@ open class _TableViewCell: UITableViewCell, Customizable, AccessibilityView {
 
         guard previousTraitCollection?.userInterfaceStyle != traitCollection.userInterfaceStyle else { return }
 
-        TraitCollectionReloadStack.push {
+        TraitCollectionReloadStack.push(for: self) {
             self.setUpAppearance()
             self.updateContent()
         }
@@ -512,7 +514,7 @@ open class _TableHeaderFooterView: UITableViewHeaderFooterView, Customizable, Ac
 
         guard previousTraitCollection?.userInterfaceStyle != traitCollection.userInterfaceStyle else { return }
 
-        TraitCollectionReloadStack.push {
+        TraitCollectionReloadStack.push(for: self) {
             self.setUpAppearance()
             self.updateContent()
         }

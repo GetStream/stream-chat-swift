@@ -112,6 +112,30 @@ import XCTest
         AssertSnapshot(view, variants: .onlyUserInterfaceStyles)
     }
 
+    func test_placeholder_whenCurrentTraitsDifferFromViewTraits_thenViewTraitsAreUsed() throws {
+        let otherMembers: [ChatChannelMember] = [
+            .mock(id: .unique, name: "Luke Skywalker", imageURL: nil),
+            .mock(id: .unique, name: "Han Solo", imageURL: nil)
+        ]
+        let channels: [ChatChannel?] = [
+            nil,
+            .mockDMChannel(lastActiveMembers: [.mock(id: currentUserId), otherMembers[0]]),
+            groupChannel(cid: .unique, members: otherMembers)
+        ]
+        for channel in channels {
+            try AssertPlaceholderUsesViewTraits { container in
+                let view = ChatChannelAvatarView()
+                view.components = .mock
+                view.imageProcessingQueue = nil
+                container.addSubview(view)
+                return view
+            } render: { (view: ChatChannelAvatarView) in
+                view.content = (channel: channel, currentUserId: currentUserId)
+                return view.presenceAvatarView.avatarView.imageView.image
+            }
+        }
+    }
+
     func test_defaultAppearanceWithSingleMemberInNonDMChannel() {
         let singleMemberChannel = ChatChannel.mockNonDMChannel(lastActiveMembers: [
             .mock(id: currentUserId, imageURL: TestImages.vader.url),

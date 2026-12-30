@@ -62,7 +62,8 @@ final class UserAvatarInitialsImage_InitialsTests: XCTestCase {
         let image = UserAvatarInitialsImage.image(
             name: "Luke Skywalker",
             size: size,
-            appearance: .init()
+            appearance: .init(),
+            traitCollection: .current
         )
         let view = imageView(for: image)
         AssertSnapshot(view, variants: .onlyUserInterfaceStyles)
@@ -72,7 +73,8 @@ final class UserAvatarInitialsImage_InitialsTests: XCTestCase {
         let image = UserAvatarInitialsImage.image(
             name: "Yoda",
             size: size,
-            appearance: .init()
+            appearance: .init(),
+            traitCollection: .current
         )
         let view = imageView(for: image)
         AssertSnapshot(view, variants: .onlyUserInterfaceStyles)
@@ -82,7 +84,8 @@ final class UserAvatarInitialsImage_InitialsTests: XCTestCase {
         let image = UserAvatarInitialsImage.image(
             name: "han_solo",
             size: size,
-            appearance: .init()
+            appearance: .init(),
+            traitCollection: .current
         )
         let view = imageView(for: image)
         AssertSnapshot(view, variants: .onlyUserInterfaceStyles)
@@ -92,7 +95,8 @@ final class UserAvatarInitialsImage_InitialsTests: XCTestCase {
         let image = UserAvatarInitialsImage.image(
             name: "",
             size: size,
-            appearance: .init()
+            appearance: .init(),
+            traitCollection: .current
         )
         let view = imageView(for: image)
         AssertSnapshot(view, variants: .onlyUserInterfaceStyles)
@@ -104,7 +108,8 @@ final class UserAvatarInitialsImage_InitialsTests: XCTestCase {
         let image = UserAvatarInitialsImage.image(
             name: "Luke Skywalker",
             size: smallSize,
-            appearance: .init()
+            appearance: .init(),
+            traitCollection: .current
         )
         let view = imageView(for: image)
         AssertSnapshot(view, variants: .onlyUserInterfaceStyles)
