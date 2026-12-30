@@ -5,48 +5,33 @@
 import Foundation
 
 final class ThreadSafeWeakCollection<T: AnyObject & Sendable>: Sendable {
-    private let queue = DispatchQueue(label: "io.stream.com.weak-collection", attributes: .concurrent)
-    private nonisolated(unsafe) let storage = NSHashTable<T>.weakObjects()
+    private struct Storage: @unchecked Sendable {
+        let hashTable = NSHashTable<T>.weakObjects()
+    }
+
+    private let storage = AllocatedUnfairLock(Storage())
 
     var allObjects: [T] {
-        var objects: [T]!
-        queue.sync {
-            objects = storage.allObjects
-        }
-        return objects
+        storage.withLock { $0.hashTable.allObjects }
     }
 
     var count: Int {
-        var count: Int = 0
-        queue.sync {
-            count = storage.count
-        }
-        return count
+        storage.withLock { $0.hashTable.count }
     }
 
     func add(_ object: T) {
-        queue.sync(flags: .barrier) {
-            self.storage.add(object)
-        }
+        storage.withLock { $0.hashTable.add(object) }
     }
 
     func remove(_ object: T) {
-        queue.sync(flags: .barrier) {
-            self.storage.remove(object)
-        }
+        storage.withLock { $0.hashTable.remove(object) }
     }
 
     func removeAllObjects() {
-        queue.sync(flags: .barrier) {
-            self.storage.removeAllObjects()
-        }
+        storage.withLock { $0.hashTable.removeAllObjects() }
     }
 
     func contains(_ anObject: T?) -> Bool {
-        var containsObject: Bool = false
-        queue.sync {
-            containsObject = storage.contains(anObject)
-        }
-        return containsObject
+        storage.withLock { $0.hashTable.contains(anObject) }
     }
 }
