@@ -138,19 +138,22 @@ extension ReactionDeletedEventDTO: EventDTO {
             let message,
             let reaction,
             let userDTO = session.user(id: user.id),
-            let messageDTO = session.message(id: message.id),
-            let reactionDTO = session.reaction(
-                messageId: message.id,
-                userId: user.id,
-                type: reaction.type
-            )
+            let messageDTO = session.message(id: message.id)
         else { return nil }
+
+        // EventDataProcessorMiddleware deletes the reaction DTO before this runs,
+        // so fall back to mapping the event payload directly.
+        let reactionModel = (try? session.reaction(
+            messageId: message.id,
+            userId: user.id,
+            type: reaction.type
+        )?.asModel()) ?? reaction.asModel(messageId: message.id)
 
         return try? ReactionDeletedEvent(
             user: userDTO.asModel(),
             cid: cid,
             message: messageDTO.asModel(),
-            reaction: reactionDTO.asModel(),
+            reaction: reactionModel,
             createdAt: createdAt
         )
     }

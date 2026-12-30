@@ -495,6 +495,101 @@ final class DatabaseSession_Tests: XCTestCase {
         XCTAssertNotNil(messageAfterEvent)
     }
 
+    func test_saveEvent_whenReactionDeletedByAnotherUser_shouldDeleteTheReaction() throws {
+        let channel: ChannelDetailPayload = .dummy(cid: .unique)
+        let messageId: MessageId = .unique
+        let currentUserId: UserId = .unique
+        let currentUser: UserPayload = .dummy(userId: currentUserId)
+        let anotherUser: UserPayload = .dummy(userId: .unique)
+        let currentUserReaction: MessageReactionPayload = .dummy(type: "wow", messageId: messageId, user: currentUser)
+        let anotherUserReaction: MessageReactionPayload = .dummy(type: "love", messageId: messageId, user: anotherUser)
+
+        try database.createCurrentUser(id: currentUserId)
+        try database.writeSynchronously { session in
+            try session.saveChannel(payload: channel, query: nil, cache: nil)
+            try session.saveMessage(
+                payload: .dummy(
+                    messageId: messageId,
+                    latestReactions: [currentUserReaction, anotherUserReaction],
+                    ownReactions: [currentUserReaction],
+                    cid: channel.cid
+                ),
+                syncOwnReactions: true,
+                skipDraftUpdate: false,
+                cache: nil
+            )
+        }
+        let hadAnotherUserReaction = try database.readSynchronously {
+            $0.reaction(messageId: messageId, userId: anotherUser.id, type: "love") != nil
+        }
+        XCTAssertTrue(hadAnotherUserReaction)
+
+        let eventPayload = ReactionDeletedEventDTO(
+            channel: channel,
+            cid: channel.cid,
+            createdAt: .unique,
+            message: .dummy(messageId: messageId, latestReactions: [currentUserReaction], cid: channel.cid),
+            reaction: anotherUserReaction,
+            user: anotherUser
+        )
+        try database.writeSynchronously { session in
+            try session.saveEvent(event: .typeReactionDeletedEvent(eventPayload))
+        }
+
+        let (anotherUserReactionAfter, currentUserReactionAfter) = try database.readSynchronously { session in
+            (
+                session.reaction(messageId: messageId, userId: anotherUser.id, type: "love") != nil,
+                session.reaction(messageId: messageId, userId: currentUserId, type: "wow") != nil
+            )
+        }
+        XCTAssertFalse(anotherUserReactionAfter)
+        XCTAssertTrue(currentUserReactionAfter)
+    }
+
+    func test_saveEvent_whenReactionDeletedByCurrentUser_shouldDeleteTheReactionAndTheOwnReaction() throws {
+        let channel: ChannelDetailPayload = .dummy(cid: .unique)
+        let messageId: MessageId = .unique
+        let currentUserId: UserId = .unique
+        let currentUser: UserPayload = .dummy(userId: currentUserId)
+        let reaction: MessageReactionPayload = .dummy(type: "love", messageId: messageId, user: currentUser)
+
+        try database.createCurrentUser(id: currentUserId)
+        try database.writeSynchronously { session in
+            try session.saveChannel(payload: channel, query: nil, cache: nil)
+            try session.saveMessage(
+                payload: .dummy(messageId: messageId, latestReactions: [reaction], ownReactions: [reaction], cid: channel.cid),
+                syncOwnReactions: true,
+                skipDraftUpdate: false,
+                cache: nil
+            )
+        }
+        let ownReactionsCountBefore = try database.readSynchronously {
+            $0.message(id: messageId)?.ownReactions.count
+        }
+        XCTAssertEqual(ownReactionsCountBefore, 1)
+
+        let eventPayload = ReactionDeletedEventDTO(
+            channel: channel,
+            cid: channel.cid,
+            createdAt: .unique,
+            message: .dummy(messageId: messageId, cid: channel.cid),
+            reaction: reaction,
+            user: currentUser
+        )
+        try database.writeSynchronously { session in
+            try session.saveEvent(event: .typeReactionDeletedEvent(eventPayload))
+        }
+
+        let (reactionExistsAfter, ownReactionsAfter) = try database.readSynchronously { session in
+            (
+                session.reaction(messageId: messageId, userId: currentUserId, type: "love") != nil,
+                session.message(id: messageId)?.ownReactions
+            )
+        }
+        XCTAssertFalse(reactionExistsAfter)
+        XCTAssertEqual(ownReactionsAfter, [])
+    }
+
     func test_saveEvent_whenMessageNewEventComes_whenIsThreadReply_thenShowInsideThreadIsTrue() throws {
         // GIVEN
         let channel: ChannelPayload = .dummy(
