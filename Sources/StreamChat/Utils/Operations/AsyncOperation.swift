@@ -81,7 +81,7 @@ class BaseOperation: Operation, @unchecked Sendable {
         }
         set {
             willChangeValue(for: \.isExecuting)
-            stateQueue.async(flags: .barrier) {
+            stateQueue.sync(flags: .barrier) {
                 self._executing = newValue
             }
             didChangeValue(for: \.isExecuting)
@@ -96,7 +96,7 @@ class BaseOperation: Operation, @unchecked Sendable {
         }
         set {
             willChangeValue(for: \.isFinished)
-            stateQueue.async(flags: .barrier) {
+            stateQueue.sync(flags: .barrier) {
                 self._finished = newValue
             }
             didChangeValue(for: \.isFinished)

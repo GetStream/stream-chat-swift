@@ -192,6 +192,30 @@ final class ConnectionRepository_Tests: XCTestCase {
         XCTAssertCall(SyncRepository_Mock.Signature.cancelRecoveryFlow, on: syncRepository)
     }
 
+    func test_disconnect_immediateConnectFromAnotherQueue_startsNewConnection() throws {
+        repository.completeConnectionIdWaiters(connectionId: "123")
+        XCTAssertEqual(repository.connectionId, "123")
+
+        let disconnectFinished = expectation(description: "disconnect completes")
+        let reconnectStarted = expectation(description: "reconnect starts")
+
+        repository.disconnect(source: .userInitiated) { [repository] in
+            DispatchQueue.global().async {
+                repository?.connect()
+                reconnectStarted.fulfill()
+            }
+            disconnectFinished.fulfill()
+        }
+
+        let disconnectCompletion = try XCTUnwrap(webSocketClient.disconnect_completion)
+        disconnectCompletion()
+
+        wait(for: [disconnectFinished, reconnectStarted], timeout: defaultTimeout)
+
+        XCTAssertNil(repository.connectionId)
+        XCTAssertEqual(webSocketClient.connect_calledCounter, 1)
+    }
+
     func test_disconnect_existingConnectionId_activeMode() throws {
         repository.completeConnectionIdWaiters(connectionId: "123")
         XCTAssertNotNil(repository.connectionId)
@@ -703,6 +727,54 @@ final class ConnectionRepository_Tests: XCTestCase {
 
         XCTAssertEqual(result?.value, connectionId)
         XCTAssertEqual(repository.connectionId, connectionId)
+    }
+
+    func test_provideConnectionId_whenRacingWithCompleteConnectionIdWaiters_neverDropsWaiter() {
+        for index in 0..<50 {
+            repository.completeConnectionIdWaiters(connectionId: nil)
+            let connectionId = "connection-\(index)"
+            let waiterCompleted = expectation(description: "waiter \(index) resolved")
+            let receivedId = AllocatedUnfairLock<ConnectionId?>(nil)
+
+            let group = DispatchGroup()
+            group.enter()
+            DispatchQueue.global(qos: .userInteractive).async {
+                self.repository.provideConnectionId(timeout: 5) { result in
+                    receivedId.value = result.value
+                    waiterCompleted.fulfill()
+                }
+                group.leave()
+            }
+            group.enter()
+            DispatchQueue.global(qos: .userInteractive).async {
+                self.repository.completeConnectionIdWaiters(connectionId: connectionId)
+                group.leave()
+            }
+
+            wait(for: [waiterCompleted], timeout: defaultTimeout)
+            group.wait()
+            XCTAssertEqual(receivedId.value, connectionId)
+        }
+    }
+
+    func test_completeConnectionIdWaiters_cancelsPendingWaiterTimers() {
+        let mockTimer = MockTimer()
+        FakeTimer.mockTimer.value = mockTimer
+        let repository = ConnectionRepository(
+            isClientInActiveMode: true,
+            syncRepository: syncRepository,
+            webSocketEncoder: webSocketRequestEncoder,
+            webSocketClient: webSocketClient,
+            apiClient: apiClient,
+            timerType: FakeTimer.self
+        )
+
+        repository.provideConnectionId(completion: { _ in })
+        repository.provideConnectionId(completion: { _ in })
+        repository.provideConnectionId(completion: { _ in })
+
+        repository.completeConnectionIdWaiters(connectionId: "connection-id")
+        XCTAssertEqual(mockTimer.cancelCallCount, 3)
     }
 
     // MARK: Force ConnectionStatus for Inactive Mode

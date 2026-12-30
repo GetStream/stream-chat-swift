@@ -216,6 +216,35 @@ final class AsyncOperation_Tests: XCTestCase {
         XCTAssertEqual(operationBlockCalls, 1)
         token.invalidate()
     }
+
+    func test_baseOperation_kvoObserversImmediatelyObserveUpdatedState() {
+        let operation = BaseOperation()
+        var observedExecuting: [Bool] = []
+        var observedFinished: [Bool] = []
+
+        let executingToken = operation.observe(\.isExecuting) { op, change in
+            guard !change.isPrior else { return }
+            observedExecuting.append(op.isExecuting)
+        }
+        let finishedToken = operation.observe(\.isFinished) { op, change in
+            guard !change.isPrior else { return }
+            observedFinished.append(op.isFinished)
+        }
+
+        for _ in 0..<25 {
+            operation.isExecuting = true
+            operation.isExecuting = false
+            operation.isFinished = true
+            operation.isFinished = false
+        }
+
+        executingToken.invalidate()
+        finishedToken.invalidate()
+
+        let expected = Array(repeating: [true, false], count: 25).flatMap { $0 }
+        XCTAssertEqual(observedExecuting, expected)
+        XCTAssertEqual(observedFinished, expected)
+    }
 }
 
 // MARK: Test Helpers

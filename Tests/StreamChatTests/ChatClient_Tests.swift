@@ -499,6 +499,53 @@ final class ChatClient_Tests: XCTestCase {
         XCTAssertEqual(testEnv.apiClient?.request_endpoint?.method, .delete)
     }
 
+    func test_logout_whenCurrentDevice_andReconnectingBeforeRemoveDeviceCompletes_doesNotClearNewUserAuth() throws {
+        var environment = testEnv.environment
+        environment.authenticationRepositoryBuilder = {
+            AuthenticationRepository(
+                apiClient: $0,
+                databaseContainer: $1,
+                connectionRepository: $2,
+                tokenExpirationRetryStrategy: $3,
+                timerType: $4
+            )
+        }
+        let client = ChatClient(
+            config: inMemoryStorageConfig,
+            environment: environment
+        )
+        let connectionRepository = try XCTUnwrap(client.connectionRepository as? ConnectionRepository_Mock)
+        connectionRepository.disconnectResult = .success(())
+        connectionRepository.connectResult = .success(())
+
+        let oldUserId = UserId.unique
+        client.setToken(token: .unique(userId: oldUserId))
+        try testEnv.databaseContainer?.writeSynchronously {
+            try $0.saveCurrentUser(payload: .dummy(userId: oldUserId, role: .admin))
+            try $0.saveCurrentDevice(.unique)
+        }
+
+        let logoutExpectation = expectation(description: "logout completes")
+        client.logout(removeDevice: true) {
+            logoutExpectation.fulfill()
+        }
+        wait(for: [logoutExpectation], timeout: defaultTimeout)
+
+        XCTAssertEqual(testEnv.apiClient?.request_endpoint?.path, .deleteDevice)
+        let delayedDeleteDeviceCompletion = try XCTUnwrap(
+            testEnv.apiClient?.request_completion as? (Result<EmptyResponse, Error>) -> Void
+        )
+
+        let newUserId = UserId.unique
+        let newToken = Token.unique(userId: newUserId)
+        client.setToken(token: newToken)
+
+        delayedDeleteDeviceCompletion(.success(EmptyResponse()))
+
+        XCTAssertEqual(client.authenticationRepository.currentToken, newToken)
+        XCTAssertEqual(client.authenticationRepository.currentUserId, newUserId)
+    }
+
     func test_logout_whenNoCurrentDevice_doesNotRemoveDevice_shouldClearToken() throws {
         // GIVEN
         let client = ChatClient(

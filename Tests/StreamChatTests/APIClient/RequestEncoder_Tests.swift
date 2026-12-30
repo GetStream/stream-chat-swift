@@ -646,4 +646,34 @@ final class RequestEncoder_Tests: XCTestCase {
         let userJSON = try JSONDecoder.default.decode(TestUser.self, from: userString.data(using: .utf8)!)
         XCTAssertEqual(userJSON, TestUser(name: "Luke", age: 22))
     }
+
+    func test_endpointRequiringToken_whenDelegateIsNil_failsImmediatelyWithMissingToken() throws {
+        encoder.connectionDetailsProviderDelegate = nil
+        let endpoint = Endpoint<Data>(
+            path: .createGuest,
+            method: .get,
+            requiresConnectionId: false,
+            requiresToken: true
+        )
+
+        let result = try waitFor { encoder.encodeRequest(for: endpoint, completion: $0) }
+        XCTAssertTrue(result.error is ClientError.MissingToken)
+
+        XCTAssertThrowsError(try encoder.encodeRequest(for: endpoint)) { error in
+            XCTAssertTrue(error is ClientError.MissingToken)
+        }
+    }
+
+    func test_endpointRequiringConnectionId_whenDelegateIsNil_failsImmediatelyWithMissingConnectionId() throws {
+        encoder.connectionDetailsProviderDelegate = nil
+        let endpoint = Endpoint<Data>(
+            path: .createGuest,
+            method: .get,
+            requiresConnectionId: true,
+            requiresToken: false
+        )
+
+        let result = try waitFor { encoder.encodeRequest(for: endpoint, completion: $0) }
+        XCTAssertTrue(result.error is ClientError.MissingConnectionId)
+    }
 }

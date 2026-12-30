@@ -71,6 +71,8 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
     /// The component responsible to update a channel member.
     private let channelMemberUpdater: ChannelMemberUpdater
 
+    let watchState: ChannelWatchState
+
     private lazy var eventSender: TypingEventsSender = self.environment.eventSenderBuilder(
         client.databaseContainer,
         client.apiClient
@@ -234,6 +236,7 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
         channelMemberUpdater = self.environment.memberUpdaterBuilder(client.databaseContainer, client.apiClient)
         pollsRepository = client.pollsRepository
         draftsRepository = client.draftMessagesRepository
+        watchState = ChannelWatchState(isWatching: channelQuery.options.contains(.watch))
 
         super.init()
 
@@ -242,8 +245,9 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
     }
 
     override public func synchronize(_ completion: (@MainActor (_ error: Error?) -> Void)? = nil) {
+        let stopGeneration = channelQuery.options.contains(.watch) ? watchState.beginWatching() : nil
         client.syncRepository.startTrackingChannelController(self)
-        synchronize(isInRecoveryMode: false, completion)
+        synchronize(isInRecoveryMode: false, watchStopGeneration: stopGeneration, completion)
     }
 
     // MARK: - Actions
@@ -703,7 +707,12 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
             parameter: nil
         )
 
-        synchronize(isInRecoveryMode: false, completion)
+        synchronize(
+            isInRecoveryMode: false,
+            watchStopGeneration: watchState.currentWatchStopGeneration(),
+            respectWatchIntent: true,
+            completion
+        )
     }
 
     /// Sends the start typing event and schedule a timer to send the stop typing event.
@@ -1614,14 +1623,15 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
             return
         }
 
+        let stopGeneration = watchState.beginWatching()
         client.syncRepository.startTrackingChannelController(self)
 
-        updater.startWatching(cid: cid, includeScheduledMessages: channelQuery.includeScheduledMessages, isInRecoveryMode: isInRecoveryMode) { error in
-            self.state = error.map { .remoteDataFetchFailed(ClientError(with: $0)) } ?? .remoteDataFetched
-            self.callback {
-                completion?(error)
-            }
-        }
+        performStartWatching(
+            cid: cid,
+            isInRecoveryMode: isInRecoveryMode,
+            stopGeneration: stopGeneration,
+            completion: completion
+        )
     }
 
     /// Stop watching a channel
@@ -1648,10 +1658,14 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
             return
         }
 
+        let stopIntentGeneration = watchState.beginStopping()
         client.syncRepository.stopTrackingChannelController(self)
 
         updater.stopWatching(cid: cid) { error in
-            self.state = error.map { .remoteDataFetchFailed(ClientError(with: $0)) } ?? .localDataFetched
+            self.watchState.endStopping()
+            if self.watchState.isCurrentIntent(generation: stopIntentGeneration) {
+                self.state = error.map { .remoteDataFetchFailed(ClientError(with: $0)) } ?? .localDataFetched
+            }
             self.callback {
                 completion?(error)
             }
@@ -2134,10 +2148,19 @@ public class ChatChannelController: DataController, DelegateCallable, DataStoreP
     // MARK: - Internal
 
     func recoverWatchedChannel(recovery: Bool, completion: @escaping @MainActor (Error?) -> Void) {
-        if cid != nil, isChannelAlreadyCreated {
-            startWatching(isInRecoveryMode: recovery, completion: completion)
+        guard let stopGeneration = watchState.currentWatchStopGeneration() else {
+            callback { completion(nil) }
+            return
+        }
+        if let cid, isChannelAlreadyCreated {
+            performStartWatching(
+                cid: cid,
+                isInRecoveryMode: recovery,
+                stopGeneration: stopGeneration,
+                completion: completion
+            )
         } else {
-            synchronize(isInRecoveryMode: recovery, completion)
+            synchronize(isInRecoveryMode: recovery, watchStopGeneration: stopGeneration, completion)
         }
     }
     
@@ -2252,26 +2275,92 @@ public enum MessageOrdering: Sendable {
 // MARK: - Helpers
 
 private extension ChatChannelController {
-    func synchronize(
+    func performStartWatching(
+        cid: ChannelId,
         isInRecoveryMode: Bool,
-        _ completion: (@MainActor (_ error: Error?) -> Void)? = nil
+        stopGeneration: UInt64,
+        completion: (@MainActor (Error?) -> Void)? = nil
     ) {
-        let channelCreatedCallback = isChannelAlreadyCreated ? nil : channelCreated(forwardErrorTo: setLocalStateBasedOnError)
-        updater.update(
-            channelQuery: channelQuery,
-            isInRecoveryMode: isInRecoveryMode,
-            onChannelCreated: channelCreatedCallback,
-            completion: { result in
-                switch result {
-                case .success:
-                    self.state = .remoteDataFetched
-                    self.callback { completion?(nil) }
-                case let .failure(error):
-                    self.state = .remoteDataFetchFailed(ClientError(with: error))
-                    self.callback { completion?(error) }
+        watchState.whenStopsComplete {
+            guard !self.watchState.wasSupersededByStop(stopGeneration: stopGeneration) else {
+                self.callback {
+                    completion?(nil)
+                }
+                return
+            }
+
+            self.updater.startWatching(
+                cid: cid,
+                includeScheduledMessages: self.channelQuery.includeScheduledMessages,
+                isInRecoveryMode: isInRecoveryMode
+            ) { error in
+                guard !self.watchState.wasSupersededByStop(stopGeneration: stopGeneration) else {
+                    if error == nil, self.watchState.beginCompensatingStopIfNeeded(after: stopGeneration) {
+                        self.updater.stopWatching(cid: cid) { _ in
+                            self.watchState.endStopping()
+                        }
+                    }
+                    self.callback {
+                        completion?(error)
+                    }
+                    return
+                }
+                self.state = error.map { .remoteDataFetchFailed(ClientError(with: $0)) } ?? .remoteDataFetched
+                self.callback {
+                    completion?(error)
                 }
             }
-        )
+        }
+    }
+
+    func synchronize(
+        isInRecoveryMode: Bool,
+        watchStopGeneration: UInt64? = nil,
+        respectWatchIntent: Bool = false,
+        _ completion: (@MainActor (_ error: Error?) -> Void)? = nil
+    ) {
+        let performUpdate: @Sendable () -> Void = {
+            if let watchStopGeneration, self.watchState.wasSupersededByStop(stopGeneration: watchStopGeneration) {
+                self.callback { completion?(nil) }
+                return
+            }
+            var query = self.channelQuery
+            if respectWatchIntent, !self.watchState.isWatching {
+                query.options.remove(.watch)
+            }
+            let channelCreatedCallback = self.isChannelAlreadyCreated ? nil : self.channelCreated(forwardErrorTo: self.setLocalStateBasedOnError)
+            self.updater.update(
+                channelQuery: query,
+                isInRecoveryMode: isInRecoveryMode,
+                onChannelCreated: channelCreatedCallback,
+                completion: { result in
+                    if let watchStopGeneration, self.watchState.wasSupersededByStop(stopGeneration: watchStopGeneration) {
+                        if case let .success(payload) = result,
+                           self.watchState.beginCompensatingStopIfNeeded(after: watchStopGeneration) {
+                            self.updater.stopWatching(cid: payload.channel.cid) { _ in
+                                self.watchState.endStopping()
+                            }
+                        }
+                        self.callback { completion?(result.error) }
+                        return
+                    }
+                    switch result {
+                    case .success:
+                        self.state = .remoteDataFetched
+                        self.callback { completion?(nil) }
+                    case let .failure(error):
+                        self.state = .remoteDataFetchFailed(ClientError(with: error))
+                        self.callback { completion?(error) }
+                    }
+                }
+            )
+        }
+
+        if watchStopGeneration != nil {
+            watchState.whenStopsComplete(performUpdate)
+        } else {
+            performUpdate()
+        }
 
         /// Setup observers if we know the channel `cid` (if it's missing, it'll be set in `set(cid:)`
         /// Otherwise they will be set up after channel creation, in `set(cid:)`.

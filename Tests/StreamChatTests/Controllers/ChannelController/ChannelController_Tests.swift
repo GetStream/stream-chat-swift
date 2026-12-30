@@ -5151,6 +5151,88 @@ final class ChannelController_Tests: XCTestCase {
         XCTAssert(client.syncRepository.activeChannelControllers.allObjects.isEmpty == true)
     }
 
+    func test_startWatching_whenOverlappedByStopWatching_staysNotWatchingAndSendsCompensatingStop() throws {
+        let watchFinished = expectation(description: "watch completes")
+        controller.startWatching(isInRecoveryMode: false) { _ in
+            watchFinished.fulfill()
+        }
+        let delayedWatchCompletion = try XCTUnwrap(env.channelUpdater?.startWatching_completion)
+
+        let stopFinished = expectation(description: "stop completes")
+        controller.stopWatching { _ in
+            stopFinished.fulfill()
+        }
+        env.channelUpdater?.stopWatching_completion?(nil)
+        wait(for: [stopFinished], timeout: defaultTimeout)
+
+        XCTAssertEqual(controller.state, .localDataFetched)
+        XCTAssertFalse(controller.canBeRecovered)
+        XCTAssertFalse(client.syncRepository.activeChannelControllers.contains(controller))
+        XCTAssertEqual(env.channelUpdater?.stopWatching_callCount, 1)
+
+        delayedWatchCompletion(nil)
+        wait(for: [watchFinished], timeout: defaultTimeout)
+
+        XCTAssertEqual(controller.state, .localDataFetched)
+        XCTAssertFalse(controller.canBeRecovered)
+        XCTAssertFalse(controller.watchState.isWatching)
+        XCTAssertFalse(client.syncRepository.activeChannelControllers.contains(controller))
+        XCTAssertEqual(env.channelUpdater?.stopWatching_callCount, 2)
+    }
+
+    func test_synchronize_whenOverlappedByStopWatching_staysNotWatchingAndSendsCompensatingStop() throws {
+        let syncFinished = expectation(description: "synchronize completes")
+        controller.synchronize { _ in
+            syncFinished.fulfill()
+        }
+        let delayedSyncCompletion = try XCTUnwrap(env.channelUpdater?.update_completion)
+
+        let stopFinished = expectation(description: "stop completes")
+        controller.stopWatching { _ in
+            stopFinished.fulfill()
+        }
+        env.channelUpdater?.stopWatching_completion?(nil)
+        wait(for: [stopFinished], timeout: defaultTimeout)
+
+        XCTAssertEqual(controller.state, .localDataFetched)
+        XCTAssertFalse(controller.canBeRecovered)
+        XCTAssertEqual(env.channelUpdater?.stopWatching_callCount, 1)
+
+        delayedSyncCompletion(.success(dummyPayload(with: channelId)))
+        wait(for: [syncFinished], timeout: defaultTimeout)
+
+        XCTAssertEqual(controller.state, .localDataFetched)
+        XCTAssertFalse(controller.canBeRecovered)
+        XCTAssertFalse(controller.watchState.isWatching)
+        XCTAssertEqual(env.channelUpdater?.stopWatching_callCount, 2)
+    }
+
+    func test_startWatching_whenStopWatchingIsInFlight_waitsForStopBeforeWatching() throws {
+        let stopFinished = expectation(description: "stop completes")
+        controller.stopWatching { _ in
+            stopFinished.fulfill()
+        }
+        let delayedStopCompletion = try XCTUnwrap(env.channelUpdater?.stopWatching_completion)
+
+        let watchFinished = expectation(description: "watch completes")
+        controller.startWatching(isInRecoveryMode: false) { _ in
+            watchFinished.fulfill()
+        }
+
+        XCTAssertEqual(env.channelUpdater?.startWatching_callCount, 0)
+
+        delayedStopCompletion(nil)
+        wait(for: [stopFinished], timeout: defaultTimeout)
+
+        XCTAssertEqual(env.channelUpdater?.startWatching_callCount, 1)
+        env.channelUpdater?.startWatching_completion?(nil)
+        wait(for: [watchFinished], timeout: defaultTimeout)
+
+        XCTAssertEqual(controller.state, .remoteDataFetched)
+        XCTAssertTrue(controller.watchState.isWatching)
+        XCTAssertTrue(client.syncRepository.activeChannelControllers.contains(controller))
+    }
+
     // MARK: - Freeze channel
 
     func test_freezeChannel_failsForNewChannels() throws {

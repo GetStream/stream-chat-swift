@@ -100,6 +100,10 @@ class AuthenticationRepository_Mock: AuthenticationRepository, Spy, @unchecked S
         record()
     }
 
+    override func logOutUser(ifGenerationMatches generation: UInt64) {
+        logOutUser()
+    }
+
     override func clearCurrentUserId() {
         record()
     }

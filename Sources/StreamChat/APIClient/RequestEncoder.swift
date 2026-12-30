@@ -144,15 +144,19 @@ class DefaultRequestEncoder: RequestEncoder, @unchecked Sendable {
             return
         }
 
-        log.assert(
-            connectionDetailsProviderDelegate != nil,
-            "The endpoint requires `token` but `connectionDetailsProviderDelegate` is not set.",
-            subsystems: .httpRequests
-        )
-
         let missingTokenError = ClientError.MissingToken("Failed to get `token`, request can't be created.")
 
-        connectionDetailsProviderDelegate?.provideToken(timeout: waiterTimeout) {
+        guard let connectionDetailsProviderDelegate else {
+            log.assert(
+                false,
+                "The endpoint requires `token` but `connectionDetailsProviderDelegate` is not set.",
+                subsystems: .httpRequests
+            )
+            completion(.failure(missingTokenError))
+            return
+        }
+
+        connectionDetailsProviderDelegate.provideToken(timeout: waiterTimeout) {
             switch $0 {
             case let .success(token):
                 var updatedRequest = request
@@ -182,17 +186,21 @@ class DefaultRequestEncoder: RequestEncoder, @unchecked Sendable {
             return
         }
 
-        log.assert(
-            connectionDetailsProviderDelegate != nil,
-            "The endpoint requires `connectionId` but `connectionDetailsProviderDelegate` is not set.",
-            subsystems: .httpRequests
-        )
-
         let missingConnectionIdError = ClientError.MissingConnectionId(
             "Failed to get `connectionId`, request can't be created."
         )
 
-        connectionDetailsProviderDelegate?.provideConnectionId(timeout: waiterTimeout) {
+        guard let connectionDetailsProviderDelegate else {
+            log.assert(
+                false,
+                "The endpoint requires `connectionId` but `connectionDetailsProviderDelegate` is not set.",
+                subsystems: .httpRequests
+            )
+            completion(.failure(missingConnectionIdError))
+            return
+        }
+
+        connectionDetailsProviderDelegate.provideConnectionId(timeout: waiterTimeout) {
             do {
                 switch $0 {
                 case let .success(connectionId):

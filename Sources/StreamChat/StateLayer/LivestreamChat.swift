@@ -22,6 +22,7 @@ public class LivestreamChat: AppStateObserverDelegate, @unchecked Sendable {
     private let handler: LivestreamChatHandling
     private var eventObserver: AnyCancellable?
     @MainActor private var stateBuilder: StateBuilder<LivestreamChatState>
+    let watchState: ChannelWatchState
 
     init(
         channelQuery: ChannelQuery,
@@ -29,6 +30,7 @@ public class LivestreamChat: AppStateObserverDelegate, @unchecked Sendable {
         environment: Environment = .init()
     ) {
         self.client = client
+        watchState = ChannelWatchState(isWatching: channelQuery.options.contains(.watch))
         apiClient = client.apiClient
         appStateObserver = environment.appStateObserverBuilder()
         channelUpdater = environment.channelUpdaterBuilder(
@@ -130,8 +132,20 @@ public class LivestreamChat: AppStateObserverDelegate, @unchecked Sendable {
             handler.populateFromCacheIfEnabled()
             return handler.channelQuery
         }
+        let stopGeneration = channelQuery.options.contains(.watch) ? watchState.beginWatching() : nil
+        if let stopGeneration {
+            await watchState.waitForInFlightStops()
+            guard !watchState.wasSupersededByStop(stopGeneration: stopGeneration) else { return }
+        }
         client.syncRepository.startTrackingLivestreamChat(self)
         try await updateChannelData(channelQuery: channelQuery)
+        if let stopGeneration, watchState.wasSupersededByStop(stopGeneration: stopGeneration) {
+            client.syncRepository.stopTrackingLivestreamChat(self)
+            if watchState.beginCompensatingStopIfNeeded(after: stopGeneration), let cid = try? self.cid {
+                defer { watchState.endStopping() }
+                try? await channelUpdater.stopWatching(cid: cid)
+            }
+        }
     }
 
     /// Start watching the channel which enables server-side events.
@@ -143,8 +157,11 @@ public class LivestreamChat: AppStateObserverDelegate, @unchecked Sendable {
     /// - Throws: An error while communicating with the Stream API.
     public func watch() async throws {
         let cid = try self.cid
+        let stopGeneration = watchState.beginWatching()
+        await watchState.waitForInFlightStops()
+        guard !watchState.wasSupersededByStop(stopGeneration: stopGeneration) else { return }
         client.syncRepository.startTrackingLivestreamChat(self)
-        try await channelUpdater.startWatching(cid: cid, isInRecoveryMode: false)
+        try await performWatch(cid: cid, stopGeneration: stopGeneration)
     }
 
     /// Stop watching the channel which disables server-side events.
@@ -154,8 +171,35 @@ public class LivestreamChat: AppStateObserverDelegate, @unchecked Sendable {
     /// - Throws: An error while communicating with the Stream API.
     public func stopWatching() async throws {
         let cid = try self.cid
+        watchState.beginStopping()
         client.syncRepository.stopTrackingLivestreamChat(self)
+        defer { watchState.endStopping() }
         try await channelUpdater.stopWatching(cid: cid)
+    }
+
+    func recoverWatch(in syncRepository: SyncRepository) async throws -> Bool {
+        guard syncRepository.activeLivestreamChats.contains(self),
+              let stopGeneration = watchState.currentWatchStopGeneration() else {
+            return false
+        }
+        let cid = try self.cid
+        await watchState.waitForInFlightStops()
+        guard !watchState.wasSupersededByStop(stopGeneration: stopGeneration) else { return false }
+        return try await performWatch(cid: cid, stopGeneration: stopGeneration)
+    }
+
+    @discardableResult
+    private func performWatch(cid: ChannelId, stopGeneration: UInt64) async throws -> Bool {
+        try await channelUpdater.startWatching(cid: cid, isInRecoveryMode: false)
+        guard !watchState.wasSupersededByStop(stopGeneration: stopGeneration) else {
+            client.syncRepository.stopTrackingLivestreamChat(self)
+            if watchState.beginCompensatingStopIfNeeded(after: stopGeneration) {
+                defer { watchState.endStopping() }
+                try? await channelUpdater.stopWatching(cid: cid)
+            }
+            return false
+        }
+        return true
     }
 
     // MARK: - Message Pagination

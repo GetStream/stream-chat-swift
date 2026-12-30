@@ -7,19 +7,20 @@ import Foundation
 class ConnectionRepository: @unchecked Sendable {
     private let connectionQueue: DispatchQueue = DispatchQueue(label: "io.getstream.connection-repository", attributes: .concurrent)
     private var _connectionIdWaiters: [String: @Sendable (Result<ConnectionId, Error>) -> Void] = [:]
+    private var _connectionIdWaiterTimers: [String: TimerControl] = [:]
     private var _connectionId: ConnectionId?
     private var _connectionStatus: ConnectionStatus = .initialized
 
     /// The current connection status of the client
     private(set) var connectionStatus: ConnectionStatus {
         get { connectionQueue.sync { _connectionStatus } }
-        set { connectionQueue.async(flags: .barrier) { self._connectionStatus = newValue }}
+        set { connectionQueue.sync(flags: .barrier) { self._connectionStatus = newValue } }
     }
 
     /// The current connection id
     private(set) var connectionId: ConnectionId? {
         get { connectionQueue.sync { _connectionId } }
-        set { connectionQueue.async(flags: .barrier) { self._connectionId = newValue }}
+        set { connectionQueue.sync(flags: .barrier) { self._connectionId = newValue } }
     }
 
     let webSocketConnectEndpoint = AllocatedUnfairLock<Endpoint<EmptyResponse>?>(nil)
@@ -116,11 +117,8 @@ class ConnectionRepository: @unchecked Sendable {
 
         // Disconnect the web socket
         webSocketClient?.disconnect(source: source) { [weak self] in
-            // Reset `connectionId`. This would happen asynchronously by the callback from WebSocketClient anyway, but it's
-            // safer to do it here synchronously to immediately stop all API calls.
-            self?.connectionId = nil
-
-            // Remove all waiters for connectionId
+            // Clear `connectionId` synchronously and complete waiters before running `completion`,
+            // so a `connect()` immediately after disconnect does not observe a stale `connectionId`.
             self?.completeConnectionIdWaiters(connectionId: nil)
 
             completion()
@@ -237,38 +235,44 @@ class ConnectionRepository: @unchecked Sendable {
     }
 
     func provideConnectionId(timeout: TimeInterval = 10, completion: @escaping @Sendable (Result<ConnectionId, Error>) -> Void) {
-        if let connectionId = connectionId {
-            completion(.success(connectionId))
-            return
-        } else if !isClientInActiveMode {
-            // We're in passive mode
-            // We will never have connectionId
-            completion(.failure(ClientError.ClientIsNotInActiveMode()))
-            return
+        let waiterToken = String.newUniqueId
+        let immediateResult: Result<ConnectionId, Error>? = connectionQueue.sync(flags: .barrier) {
+            if let connectionId = _connectionId {
+                return .success(connectionId)
+            } else if !isClientInActiveMode {
+                // We're in passive mode
+                // We will never have connectionId
+                return .failure(ClientError.ClientIsNotInActiveMode())
+            }
+            _connectionIdWaiters[waiterToken] = completion
+            return nil
         }
 
-        let waiterToken = String.newUniqueId
-        connectionQueue.async(flags: .barrier) {
-            self._connectionIdWaiters[waiterToken] = completion
+        if let immediateResult {
+            completion(immediateResult)
+            return
         }
 
         let globalQueue = DispatchQueue.global()
-        timerType.schedule(timeInterval: timeout, queue: globalQueue) { [weak self] in
+        let timer = timerType.schedule(timeInterval: timeout, queue: globalQueue) { [weak self] in
             guard let self = self else { return }
 
-            // Not the nicest, but we need to ensure the read and write below are treated as an atomic operation,
-            // in a queue that is concurrent, whilst the completion needs to be called outside of the barrier'ed operation.
-            // If we call the block as part of the barrier'ed operation, and by any chance this ends up synchronously
-            // calling any queue protected property in this class before the operation is completed, we can potentially crash the app.
-            self.connectionQueue.async(flags: .barrier) {
-                guard let completion = self._connectionIdWaiters[waiterToken] else { return }
-
-                globalQueue.async {
-                    completion(.failure(ClientError.WaiterTimeout()))
-                }
-
-                self._connectionIdWaiters[waiterToken] = nil
+            let waiter = self.connectionQueue.sync(flags: .barrier) {
+                self._connectionIdWaiterTimers.removeValue(forKey: waiterToken)
+                return self._connectionIdWaiters.removeValue(forKey: waiterToken)
             }
+            waiter?(.failure(ClientError.WaiterTimeout()))
+        }
+
+        let shouldCancelTimer: Bool = connectionQueue.sync(flags: .barrier) {
+            guard _connectionIdWaiters[waiterToken] != nil else {
+                return true
+            }
+            _connectionIdWaiterTimers[waiterToken] = timer
+            return false
+        }
+        if shouldCancelTimer {
+            timer.cancel()
         }
     }
 
@@ -289,14 +293,17 @@ class ConnectionRepository: @unchecked Sendable {
         connectionId: String?,
         shouldNotifyWaiters: Bool
     ) {
-        let waiters: [String: @Sendable (Result<ConnectionId, Error>) -> Void] = connectionQueue.sync(flags: .barrier) {
+        let (waiters, waiterTimers): ([String: @Sendable (Result<ConnectionId, Error>) -> Void], [TimerControl]) = connectionQueue.sync(flags: .barrier) {
             _connectionId = connectionId
-            guard shouldNotifyWaiters else { return [:] }
+            guard shouldNotifyWaiters else { return ([:], []) }
             let waiters = _connectionIdWaiters
             _connectionIdWaiters = [:]
-            return waiters
+            let timers = Array(_connectionIdWaiterTimers.values)
+            _connectionIdWaiterTimers.removeAll()
+            return (waiters, timers)
         }
 
+        waiterTimers.forEach { $0.cancel() }
         waiters.forEach { waiter in
             if let connectionId = connectionId {
                 waiter.value(.success(connectionId))

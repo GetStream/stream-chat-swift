@@ -559,11 +559,12 @@ public class ChatClient: @unchecked Sendable {
     ) {
         let currentUserController = currentUserController()
         if removeDevice, let currentUserDevice = currentUserController.currentUser?.currentDevice {
+            let authGeneration = authenticationRepository.authGeneration
             currentUserController.removeDevice(id: currentUserDevice.id) { [weak self] error in
                 if let error {
                     log.error(error)
                 }
-                self?.authenticationRepository.logOutUser()
+                self?.authenticationRepository.logOutUser(ifGenerationMatches: authGeneration)
             }
         } else {
             authenticationRepository.logOutUser()

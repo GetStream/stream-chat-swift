@@ -246,6 +246,40 @@ final class LivestreamChat_Tests: XCTestCase {
         XCTAssertEqual(client.syncRepository.activeLivestreamChats.count, 0)
     }
 
+    func test_watch_whenOverlappedByStopWatching_staysNotWatchingAndSendsCompensatingStop() async throws {
+        let mockUpdater = ChannelUpdater_Mock(
+            channelRepository: client.channelRepository,
+            messageRepository: client.messageRepository,
+            paginationStateHandler: client.makeMessagesPaginationStateHandler(),
+            database: client.databaseContainer,
+            apiClient: client.apiClient
+        )
+        var environment = LivestreamChat.Environment()
+        environment.channelUpdaterBuilder = { _, _, _, _, _ in mockUpdater }
+        let chat = LivestreamChat(channelQuery: channelQuery, client: client, environment: environment)
+
+        let watchStarted = expectation(description: "watch started")
+        mockUpdater.startWatching_onCalled = {
+            watchStarted.fulfill()
+        }
+
+        let watchTask = Task { try await chat.watch() }
+        await fulfillment(of: [watchStarted], timeout: defaultTimeout)
+        let delayedWatchCompletion = try XCTUnwrap(mockUpdater.startWatching_completion)
+
+        mockUpdater.stopWatching_completion_result = .success(())
+        try await chat.stopWatching()
+        XCTAssertFalse(client.syncRepository.activeLivestreamChats.contains(chat))
+        XCTAssertEqual(mockUpdater.stopWatching_callCount, 1)
+
+        delayedWatchCompletion(nil)
+        try await watchTask.value
+
+        XCTAssertFalse(client.syncRepository.activeLivestreamChats.contains(chat))
+        XCTAssertFalse(chat.watchState.isWatching)
+        XCTAssertEqual(mockUpdater.stopWatching_callCount, 2)
+    }
+
     func test_watch_withoutCid_throwsChannelNotCreatedYet() async {
         let livestreamChat = makeLivestreamChatWithoutCid()
 

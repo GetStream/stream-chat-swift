@@ -819,6 +819,44 @@ final class AuthenticationRepository_Tests: XCTestCase {
         XCTAssertNil(repository.currentUserId)
     }
 
+    func test_logOutUser_synchronouslyClearsStateAcrossQueues() {
+        let token = Token.unique(userId: "user-1")
+        repository.connectUser(userInfo: .init(id: "user-1"), tokenProvider: { _ in }, completion: { _ in })
+        repository.setToken(token: token, completeTokenWaiters: false)
+
+        repository.logOutUser()
+
+        let checked = expectation(description: "checked from concurrent queue")
+        DispatchQueue.global(qos: .userInitiated).async {
+            XCTAssertNil(self.repository.tokenProvider)
+            XCTAssertNil(self.repository.currentToken)
+            XCTAssertNil(self.repository.currentUserId)
+            XCTAssertFalse(self.repository.isGettingToken)
+            checked.fulfill()
+        }
+        wait(for: [checked], timeout: defaultTimeout)
+    }
+
+    func test_logOutUserIfGenerationMatches_whenNewSessionStarted_doesNotClearNewSession() {
+        let oldToken = Token.unique(userId: "user-old")
+        repository.setToken(token: oldToken, completeTokenWaiters: false)
+        let oldGeneration = repository.authGeneration
+
+        let newToken = Token.unique(userId: "user-new")
+        repository.setToken(token: newToken, completeTokenWaiters: false)
+
+        repository.logOutUser(ifGenerationMatches: oldGeneration)
+
+        XCTAssertEqual(repository.currentToken, newToken)
+        XCTAssertEqual(repository.currentUserId, "user-new")
+
+        let currentGeneration = repository.authGeneration
+        repository.logOutUser(ifGenerationMatches: currentGeneration)
+
+        XCTAssertNil(repository.currentToken)
+        XCTAssertNil(repository.currentUserId)
+    }
+
     // MARK: Refresh token
 
     func test_refreshToken_returnsError_ifThereIsNoTokenProvider() {
@@ -1012,6 +1050,114 @@ final class AuthenticationRepository_Tests: XCTestCase {
             }
         }
         wait(for: expectations, timeout: defaultTimeout)
+    }
+
+    func test_provideToken_whenRacingWithCompleteTokenWaiters_neverDropsWaiter() {
+        for index in 0..<50 {
+            repository.logOutUser()
+            let token = Token.unique(userId: "user-\(index)")
+            let waiterCompleted = expectation(description: "waiter \(index) resolved")
+            let receivedToken = AllocatedUnfairLock<Token?>(nil)
+
+            let group = DispatchGroup()
+            group.enter()
+            DispatchQueue.global(qos: .userInteractive).async {
+                self.repository.provideToken(timeout: 5) { result in
+                    receivedToken.value = result.value
+                    waiterCompleted.fulfill()
+                }
+                group.leave()
+            }
+            group.enter()
+            DispatchQueue.global(qos: .userInteractive).async {
+                self.repository.completeTokenWaiters(token: token)
+                group.leave()
+            }
+
+            wait(for: [waiterCompleted], timeout: defaultTimeout)
+            group.wait()
+            XCTAssertEqual(receivedToken.value, token)
+        }
+    }
+
+    func test_reset_cancelsAllPendingProvideTokenTimers() {
+        let mockTimer = MockTimer()
+        FakeTimer.mockTimer.value = mockTimer
+        let repository = AuthenticationRepository(
+            apiClient: apiClient,
+            databaseContainer: database,
+            connectionRepository: connectionRepository,
+            tokenExpirationRetryStrategy: retryStrategy,
+            timerType: FakeTimer.self
+        )
+
+        repository.provideToken(completion: { _ in })
+        repository.provideToken(completion: { _ in })
+        repository.provideToken(completion: { _ in })
+
+        repository.reset()
+        XCTAssertEqual(mockTimer.cancelCallCount, 3)
+    }
+
+    func test_tokenFetchModeTransition_doesNotHoldTokenQueue() {
+        final class ReenteringAPIClient: APIClient, @unchecked Sendable {
+            let onEnter = AllocatedUnfairLock<(@Sendable () -> Void)?>(nil)
+            let onExit = AllocatedUnfairLock<(@Sendable () -> Void)?>(nil)
+            let enterCount = AllocatedUnfairLock<Int>(0)
+            let exitCount = AllocatedUnfairLock<Int>(0)
+
+            override func enterTokenFetchMode() {
+                enterCount.withLock { $0 += 1 }
+                onEnter.value?()
+                super.enterTokenFetchMode()
+            }
+
+            override func exitTokenFetchMode() {
+                exitCount.withLock { $0 += 1 }
+                onExit.value?()
+                super.exitTokenFetchMode()
+            }
+        }
+
+        let reenteringAPIClient = ReenteringAPIClient(
+            sessionConfiguration: .ephemeral,
+            requestEncoder: DefaultRequestEncoder(baseURL: .unique(), apiKey: .init(.unique)),
+            requestDecoder: DefaultRequestDecoder(),
+            attachmentDownloader: AttachmentDownloader_Spy(),
+            cdnStorage: CDNStorage_Spy()
+        )
+        let repository = AuthenticationRepository(
+            apiClient: reenteringAPIClient,
+            databaseContainer: database,
+            connectionRepository: connectionRepository,
+            tokenExpirationRetryStrategy: retryStrategy,
+            timerType: DefaultTimer.self
+        )
+
+        let entered = expectation(description: "enterTokenFetchMode called outside tokenQueue")
+        let exited = expectation(description: "exitTokenFetchMode called outside tokenQueue")
+        reenteringAPIClient.onEnter.value = { [weak repository] in
+            XCTAssertEqual(repository?.isGettingToken, true)
+            entered.fulfill()
+        }
+        reenteringAPIClient.onExit.value = { [weak repository] in
+            XCTAssertEqual(repository?.isGettingToken, false)
+            exited.fulfill()
+        }
+
+        repository.connectUser(
+            userInfo: .init(id: .newUniqueId),
+            tokenProvider: { _ in },
+            completion: { _ in }
+        )
+        wait(for: [entered], timeout: defaultTimeout)
+        XCTAssertEqual(reenteringAPIClient.enterCount.value, 1)
+        XCTAssertEqual(reenteringAPIClient.exitCount.value, 0)
+
+        repository.logOutUser()
+        wait(for: [exited], timeout: defaultTimeout)
+        XCTAssertEqual(reenteringAPIClient.enterCount.value, 1)
+        XCTAssertEqual(reenteringAPIClient.exitCount.value, 1)
     }
     
     // MARK: EnvironmentState

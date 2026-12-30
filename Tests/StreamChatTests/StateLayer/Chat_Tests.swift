@@ -139,6 +139,118 @@ final class Chat_Tests: XCTestCase {
         await XCTAssertAsyncFailure(try await chat.stopWatching(), expectedTestError)
         XCTAssertEqual(channelId, env.channelUpdaterMock.stopWatching_cid)
     }
+
+    func test_stopWatching_untracksChatAndClearsWatchBeforeHTTPCompletes() async throws {
+        env.channelUpdaterMock.startWatching_completion_result = .success(())
+        try await chat.watch()
+        XCTAssertTrue(env.client.syncRepository.activeChats.contains(chat))
+        let watchingBefore = await chat.state.channelQuery.options.contains(.watch)
+        XCTAssertTrue(watchingBefore)
+
+        env.channelUpdaterMock.startWatching_completion_result = nil
+        env.channelUpdaterMock.stopWatching_completion_result = nil
+        let stopStarted = expectation(description: "stopWatching HTTP started")
+        env.channelUpdaterMock.stopWatching_onCalled = {
+            stopStarted.fulfill()
+        }
+
+        let stopTask = Task { try await self.chat.stopWatching() }
+        await fulfillment(of: [stopStarted], timeout: defaultTimeout)
+
+        XCTAssertFalse(env.client.syncRepository.activeChats.contains(chat))
+        let watchingDuringStop = await chat.state.channelQuery.options.contains(.watch)
+        XCTAssertFalse(watchingDuringStop)
+        XCTAssertFalse(chat.watchState.isWatching)
+
+        let didRecover = try await chat.recoverWatch(in: env.client.syncRepository)
+        XCTAssertFalse(didRecover)
+        XCTAssertEqual(env.channelUpdaterMock.startWatching_callCount, 1)
+
+        env.channelUpdaterMock.stopWatching_completion?(nil)
+        try await stopTask.value
+    }
+
+    func test_watch_whenOverlappedByStopWatching_staysNotWatchingAndSendsCompensatingStop() async throws {
+        let watchStarted = expectation(description: "watch HTTP started")
+        env.channelUpdaterMock.startWatching_onCalled = {
+            watchStarted.fulfill()
+        }
+
+        let watchTask = Task { try await self.chat.watch() }
+        await fulfillment(of: [watchStarted], timeout: defaultTimeout)
+        let delayedWatchCompletion = try XCTUnwrap(env.channelUpdaterMock.startWatching_completion)
+
+        env.channelUpdaterMock.stopWatching_completion_result = .success(())
+        try await chat.stopWatching()
+        XCTAssertFalse(env.client.syncRepository.activeChats.contains(chat))
+        XCTAssertEqual(env.channelUpdaterMock.stopWatching_callCount, 1)
+
+        delayedWatchCompletion(nil)
+        try await watchTask.value
+
+        XCTAssertFalse(env.client.syncRepository.activeChats.contains(chat))
+        let watchingAfter = await chat.state.channelQuery.options.contains(.watch)
+        XCTAssertFalse(watchingAfter)
+        XCTAssertFalse(chat.watchState.isWatching)
+        XCTAssertEqual(env.channelUpdaterMock.stopWatching_callCount, 2)
+    }
+
+    func test_getWatch_whenOverlappedByStopWatching_staysNotWatchingAndSendsCompensatingStop() async throws {
+        let updateStarted = expectation(description: "get(watch: true) HTTP started")
+        let mockUpdater = env.channelUpdaterMock!
+        mockUpdater.update_onCalled = {
+            updateStarted.fulfill()
+        }
+
+        let getTask = Task { try await self.chat.get(watch: true) }
+        await fulfillment(of: [updateStarted], timeout: defaultTimeout)
+        let delayedUpdateCompletion = try XCTUnwrap(mockUpdater.update_completion)
+
+        mockUpdater.stopWatching_completion_result = .success(())
+        try await chat.stopWatching()
+        XCTAssertFalse(env.client.syncRepository.activeChats.contains(chat))
+        XCTAssertEqual(mockUpdater.stopWatching_callCount, 1)
+
+        delayedUpdateCompletion(.success(makeChannelPayload(messageCount: 1, createdAtOffset: 0)))
+        try await getTask.value
+
+        XCTAssertFalse(env.client.syncRepository.activeChats.contains(chat))
+        let watchingAfter = await chat.state.channelQuery.options.contains(.watch)
+        XCTAssertFalse(watchingAfter)
+        XCTAssertFalse(chat.watchState.isWatching)
+        XCTAssertEqual(mockUpdater.stopWatching_callCount, 2)
+    }
+
+    func test_watch_whenStopWatchingIsInFlight_waitsForStopBeforeWatching() async throws {
+        let stopStarted = expectation(description: "stopWatching HTTP started")
+        env.channelUpdaterMock.stopWatching_onCalled = {
+            stopStarted.fulfill()
+        }
+
+        let stopTask = Task { try await self.chat.stopWatching() }
+        await fulfillment(of: [stopStarted], timeout: defaultTimeout)
+        let delayedStopCompletion = try XCTUnwrap(env.channelUpdaterMock.stopWatching_completion)
+
+        let watchStarted = expectation(description: "watch HTTP started after stop")
+        env.channelUpdaterMock.startWatching_onCalled = {
+            watchStarted.fulfill()
+        }
+        env.channelUpdaterMock.startWatching_completion_result = .success(())
+
+        let watchTask = Task { try await self.chat.watch() }
+        await Task.yield()
+        XCTAssertEqual(env.channelUpdaterMock.startWatching_callCount, 0)
+
+        delayedStopCompletion(nil)
+        try await stopTask.value
+        await fulfillment(of: [watchStarted], timeout: defaultTimeout)
+        try await watchTask.value
+
+        XCTAssertEqual(env.channelUpdaterMock.startWatching_callCount, 1)
+        XCTAssertTrue(env.client.syncRepository.activeChats.contains(chat))
+        let watchingAfter = await chat.state.channelQuery.options.contains(.watch)
+        XCTAssertTrue(watchingAfter)
+    }
     
     // MARK: - Creating a Chat
 

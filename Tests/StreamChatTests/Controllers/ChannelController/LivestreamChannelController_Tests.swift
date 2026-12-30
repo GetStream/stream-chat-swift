@@ -1682,6 +1682,41 @@ extension LivestreamChannelController_Tests {
         XCTAssertTrue(startError is ClientError.ChannelFeatureDisabled)
         XCTAssertTrue(stopError is ClientError.ChannelFeatureDisabled)
     }
+
+    func test_startWatching_whenOverlappedByStopWatching_staysNotWatchingAndSendsCompensatingStop() throws {
+        let mockUpdater = makeMockUpdater()
+        let controller = LivestreamChannelController(
+            channelQuery: channelQuery,
+            client: client,
+            updater: mockUpdater
+        )
+
+        let watchFinished = expectation(description: "watch completes")
+        controller.startWatching(isInRecoveryMode: false) { _ in
+            watchFinished.fulfill()
+        }
+        let delayedWatchCompletion = try XCTUnwrap(mockUpdater.startWatching_completion)
+
+        let stopFinished = expectation(description: "stop completes")
+        controller.stopWatching { _ in
+            stopFinished.fulfill()
+        }
+        mockUpdater.stopWatching_completion?(nil)
+        wait(for: [stopFinished], timeout: defaultTimeout)
+
+        XCTAssertFalse(client.syncRepository.activeLivestreamControllers.contains(controller))
+        XCTAssertEqual(mockUpdater.stopWatching_callCount, 1)
+
+        delayedWatchCompletion(nil)
+        wait(for: [watchFinished], timeout: defaultTimeout)
+
+        XCTAssertFalse(client.syncRepository.activeLivestreamControllers.contains(controller))
+        XCTAssertFalse(controller.watchState.isWatching)
+        XCTAssertEqual(mockUpdater.stopWatching_callCount, 2)
+
+        mockUpdater.stopWatching_completion?(nil)
+        mockUpdater.cleanUp()
+    }
 }
 
 // MARK: - Helpers

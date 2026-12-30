@@ -10,6 +10,7 @@ final class ChannelUpdater_Mock: ChannelUpdater, @unchecked Sendable {
     @Atomic var update_channelQuery: ChannelQuery?
     @Atomic var update_onChannelCreated: ((ChannelId) -> Void)?
     @Atomic var update_completion: ((Result<ChannelPayload, Error>) -> Void)?
+    @Atomic var update_onCalled: (@Sendable () -> Void)?
     @Atomic var update_callCount = 0
 
     typealias ChannelUpdateArguments = (
@@ -155,10 +156,14 @@ final class ChannelUpdater_Mock: ChannelUpdater, @unchecked Sendable {
     @Atomic var startWatching_cid: ChannelId?
     @Atomic var startWatching_includeScheduledMessages: Bool?
     @Atomic var startWatching_isInRecoveryMode: Bool?
+    @Atomic var startWatching_callCount = 0
+    @Atomic var startWatching_onCalled: (@Sendable () -> Void)?
     @Atomic var startWatching_completion: ((Error?) -> Void)?
     @Atomic var startWatching_completion_result: Result<Void, Error>?
 
     @Atomic var stopWatching_cid: ChannelId?
+    @Atomic var stopWatching_callCount = 0
+    @Atomic var stopWatching_onCalled: (@Sendable () -> Void)?
     @Atomic var stopWatching_completion: ((Error?) -> Void)?
     @Atomic var stopWatching_completion_result: Result<Void, Error>?
 
@@ -202,6 +207,7 @@ final class ChannelUpdater_Mock: ChannelUpdater, @unchecked Sendable {
         update_channelQuery = nil
         update_onChannelCreated = nil
         update_completion = nil
+        update_onCalled = nil
 
         updateChannel_arguments = nil
         updateChannel_completion = nil
@@ -318,10 +324,14 @@ final class ChannelUpdater_Mock: ChannelUpdater, @unchecked Sendable {
         startWatching_cid = nil
         startWatching_includeScheduledMessages = nil
         startWatching_isInRecoveryMode = nil
+        startWatching_callCount = 0
+        startWatching_onCalled = nil
         startWatching_completion = nil
         startWatching_completion_result = nil
 
         stopWatching_cid = nil
+        stopWatching_callCount = 0
+        stopWatching_onCalled = nil
         stopWatching_completion = nil
         stopWatching_completion_result = nil
 
@@ -376,6 +386,7 @@ final class ChannelUpdater_Mock: ChannelUpdater, @unchecked Sendable {
         update_onChannelCreated = onChannelCreated
         update_completion = completion
         update_callCount += 1
+        update_onCalled?()
     }
 
     override func updateChannel(
@@ -627,13 +638,17 @@ final class ChannelUpdater_Mock: ChannelUpdater, @unchecked Sendable {
         startWatching_cid = cid
         startWatching_includeScheduledMessages = includeScheduledMessages
         startWatching_isInRecoveryMode = isInRecoveryMode
+        _startWatching_callCount.mutate { $0 += 1 }
         startWatching_completion = completion
+        startWatching_onCalled?()
         startWatching_completion_result?.invoke(with: completion)
     }
 
     override func stopWatching(cid: ChannelId, completion: ((Error?) -> Void)? = nil) {
         stopWatching_cid = cid
+        _stopWatching_callCount.mutate { $0 += 1 }
         stopWatching_completion = completion
+        stopWatching_onCalled?()
         stopWatching_completion_result?.invoke(with: completion)
     }
 

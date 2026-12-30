@@ -114,6 +114,8 @@ public class LivestreamChannelController: AppStateObserverDelegate, @unchecked S
     /// The handler encapsulating the shared livestream state and event handling.
     let handler: LivestreamChatHandling
 
+    let watchState: ChannelWatchState
+
     /// The API client for making direct API calls.
     private let apiClient: APIClient
 
@@ -164,6 +166,7 @@ public class LivestreamChannelController: AppStateObserverDelegate, @unchecked S
         handler: LivestreamChatHandling? = nil
     ) {
         self.client = client
+        watchState = ChannelWatchState(isWatching: channelQuery.options.contains(.watch))
         apiClient = client.apiClient
         appStateObserver = StreamAppStateObserver()
         self.updater = updater ?? ChannelUpdater(
@@ -242,12 +245,26 @@ public class LivestreamChannelController: AppStateObserverDelegate, @unchecked S
     /// - Parameter completion: Called when the synchronization is finished.
     public func synchronize(_ completion: (@MainActor (_ error: Error?) -> Void)? = nil) {
         handler.populateFromCacheIfEnabled()
+        let stopGeneration = channelQuery.options.contains(.watch) ? watchState.beginWatching() : nil
         client.syncRepository.startTrackingLivestreamController(self)
 
-        updateChannelData(
-            channelQuery: channelQuery,
-            completion: completion
-        )
+        let performUpdate: @Sendable () -> Void = {
+            if let stopGeneration, self.watchState.wasSupersededByStop(stopGeneration: stopGeneration) {
+                self.callback { completion?(nil) }
+                return
+            }
+            self.updateChannelData(
+                channelQuery: self.channelQuery,
+                watchStopGeneration: stopGeneration,
+                completion: completion
+            )
+        }
+
+        if stopGeneration != nil {
+            watchState.whenStopsComplete(performUpdate)
+        } else {
+            performUpdate()
+        }
     }
 
     /// Start watching a channel
@@ -262,13 +279,15 @@ public class LivestreamChannelController: AppStateObserverDelegate, @unchecked S
             return
         }
 
+        let stopGeneration = watchState.beginWatching()
         client.syncRepository.startTrackingLivestreamController(self)
 
-        updater.startWatching(cid: cid, isInRecoveryMode: isInRecoveryMode) { error in
-            self.callback {
-                completion?(error)
-            }
-        }
+        performStartWatching(
+            cid: cid,
+            isInRecoveryMode: isInRecoveryMode,
+            stopGeneration: stopGeneration,
+            completion: completion
+        )
     }
 
     /// Stop watching a channel
@@ -283,13 +302,31 @@ public class LivestreamChannelController: AppStateObserverDelegate, @unchecked S
             return
         }
 
+        watchState.beginStopping()
         client.syncRepository.stopTrackingLivestreamController(self)
 
         updater.stopWatching(cid: cid) { error in
+            self.watchState.endStopping()
             self.callback {
                 completion?(error)
             }
         }
+    }
+
+    func recoverWatchedChannel(recovery: Bool, completion: @escaping @MainActor (Error?) -> Void) {
+        guard let cid, let stopGeneration = watchState.currentWatchStopGeneration() else {
+            callback {
+                completion(nil)
+            }
+            return
+        }
+
+        performStartWatching(
+            cid: cid,
+            isInRecoveryMode: recovery,
+            stopGeneration: stopGeneration,
+            completion: completion
+        )
     }
 
     /// Loads previous (older) messages from backend.
@@ -970,13 +1007,55 @@ public class LivestreamChannelController: AppStateObserverDelegate, @unchecked S
 
     // MARK: - Private Methods
 
+    private func performStartWatching(
+        cid: ChannelId,
+        isInRecoveryMode: Bool,
+        stopGeneration: UInt64,
+        completion: (@MainActor (Error?) -> Void)? = nil
+    ) {
+        watchState.whenStopsComplete {
+            guard !self.watchState.wasSupersededByStop(stopGeneration: stopGeneration) else {
+                self.callback {
+                    completion?(nil)
+                }
+                return
+            }
+
+            self.updater.startWatching(cid: cid, isInRecoveryMode: isInRecoveryMode) { error in
+                if self.watchState.wasSupersededByStop(stopGeneration: stopGeneration) {
+                    self.client.syncRepository.stopTrackingLivestreamController(self)
+                    if error == nil, self.watchState.beginCompensatingStopIfNeeded(after: stopGeneration) {
+                        self.updater.stopWatching(cid: cid) { _ in
+                            self.watchState.endStopping()
+                        }
+                    }
+                }
+                self.callback {
+                    completion?(error)
+                }
+            }
+        }
+    }
+
     private func updateChannelData(
         channelQuery: ChannelQuery,
+        watchStopGeneration: UInt64? = nil,
         completion: (@MainActor (Error?) -> Void)? = nil
     ) {
         handler.beginPagination(for: channelQuery)
 
         let requestCompletion: @Sendable (Result<ChannelPayload, Error>) -> Void = { [weak self] result in
+            if let self,
+               let watchStopGeneration,
+               self.watchState.wasSupersededByStop(stopGeneration: watchStopGeneration) {
+                self.client.syncRepository.stopTrackingLivestreamController(self)
+                if case let .success(payload) = result,
+                   self.watchState.beginCompensatingStopIfNeeded(after: watchStopGeneration) {
+                    self.updater.stopWatching(cid: payload.channel.cid) { _ in
+                        self.watchState.endStopping()
+                    }
+                }
+            }
             self?.callback { [weak self] in
                 guard let self = self else { return }
 
