@@ -48,8 +48,8 @@ class AuthenticationRepository: @unchecked Sendable {
     private var _tokenProvider: TokenProvider?
     private var _tokenRequestCompletions: [@Sendable (Error?) -> Void] = []
     private var _tokenWaiters: [String: @Sendable (Result<Token, Error>) -> Void] = [:]
+    private var _tokenWaiterTimers: [String: TimerControl] = [:]
     private let _tokenProviderTimer = AllocatedUnfairLock<TimerControl?>(nil)
-    private let _connectionProviderTimer = AllocatedUnfairLock<TimerControl?>(nil)
 
     private(set) var isGettingToken: Bool {
         get { tokenQueue.sync { _isGettingToken } }
@@ -83,11 +83,6 @@ class AuthenticationRepository: @unchecked Sendable {
     private var tokenProviderTimer: TimerControl? {
         get { _tokenProviderTimer.value }
         set { _tokenProviderTimer.value = newValue }
-    }
-    
-    private var connectionProviderTimer: TimerControl? {
-        get { _connectionProviderTimer.value }
-        set { _connectionProviderTimer.value = newValue }
     }
 
     weak var delegate: AuthenticationRepositoryDelegate?
@@ -199,11 +194,14 @@ class AuthenticationRepository: @unchecked Sendable {
     }
 
     func reset() {
-        connectionProviderTimer?.cancel()
         tokenProviderTimer?.cancel()
-        tokenQueue.sync(flags: .barrier) {
+        let waiterTimers: [TimerControl] = tokenQueue.sync(flags: .barrier) {
             _tokenExpirationRetryStrategy.resetConsecutiveFailures()
+            let timers = Array(_tokenWaiterTimers.values)
+            _tokenWaiterTimers.removeAll()
+            return timers
         }
+        waiterTimers.forEach { $0.cancel() }
     }
 
     func logOutUser() {
@@ -261,30 +259,40 @@ class AuthenticationRepository: @unchecked Sendable {
     }
 
     func provideToken(timeout: TimeInterval = 10, completion: @escaping @Sendable (Result<Token, Error>) -> Void) {
-        if let token = currentToken {
-            completion(.success(token))
+        let waiterToken = String.newUniqueId
+        let existingToken: Token? = tokenQueue.sync(flags: .barrier) {
+            if let token = _currentToken {
+                return token
+            }
+            _tokenWaiters[waiterToken] = completion
+            return nil
+        }
+
+        if let existingToken {
+            completion(.success(existingToken))
             return
         }
 
-        let waiterToken = String.newUniqueId
-        tokenQueue.async(flags: .barrier) {
-            self._tokenWaiters[waiterToken] = completion
+        let globalQueue = DispatchQueue.global()
+        let timer = timerType.schedule(timeInterval: timeout, queue: globalQueue) { [weak self] in
+            guard let self = self else { return }
+
+            let waiter: (@Sendable (Result<Token, Error>) -> Void)? = self.tokenQueue.sync(flags: .barrier) {
+                self._tokenWaiterTimers.removeValue(forKey: waiterToken)
+                return self._tokenWaiters.removeValue(forKey: waiterToken)
+            }
+            waiter?(.failure(ClientError.WaiterTimeout()))
         }
 
-        let globalQueue = DispatchQueue.global()
-        connectionProviderTimer = timerType.schedule(timeInterval: timeout, queue: globalQueue) { [weak self] in
-            guard let self = self else { return }
-            // Not the nicest, but we need to ensure the read and write below are treated as an atomic operation,
-            // in a queue that is concurrent, whilst the completion needs to be called outside of the barrier'ed operation.
-            // If we call the block as part of the barrier'ed operation, and by any chance this ends up synchronously
-            // calling any queue protected property in this class before the operation is completed, we can potentially crash the app.
-            self.tokenQueue.async(flags: .barrier) {
-                guard let completion = self._tokenWaiters[waiterToken] else { return }
-                globalQueue.async {
-                    completion(.failure(ClientError.WaiterTimeout()))
-                }
-                self._tokenWaiters[waiterToken] = nil
+        let shouldCancelTimer: Bool = tokenQueue.sync(flags: .barrier) {
+            guard _tokenWaiters[waiterToken] != nil else {
+                return true
             }
+            _tokenWaiterTimers[waiterToken] = timer
+            return false
+        }
+        if shouldCancelTimer {
+            timer.cancel()
         }
     }
 
@@ -304,15 +312,18 @@ class AuthenticationRepository: @unchecked Sendable {
     }
 
     private func updateToken(token: Token?, notifyTokenWaiters: Bool) {
-        let waiters: [String: @Sendable (Result<Token, Error>) -> Void] = tokenQueue.sync(flags: .barrier) {
+        let (waiters, waiterTimers): ([String: @Sendable (Result<Token, Error>) -> Void], [TimerControl]) = tokenQueue.sync(flags: .barrier) {
             _currentToken = token
             _currentUserId = token?.userId
-            guard notifyTokenWaiters else { return [:] }
+            guard notifyTokenWaiters else { return ([:], []) }
             let waiters = _tokenWaiters
             _tokenWaiters = [:]
-            return waiters
+            let timers = Array(_tokenWaiterTimers.values)
+            _tokenWaiterTimers.removeAll()
+            return (waiters, timers)
         }
 
+        waiterTimers.forEach { $0.cancel() }
         waiters.forEach { waiter in
             if let token = token {
                 waiter.value(.success(token))

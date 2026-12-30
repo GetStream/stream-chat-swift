@@ -729,6 +729,34 @@ final class ConnectionRepository_Tests: XCTestCase {
         XCTAssertEqual(repository.connectionId, connectionId)
     }
 
+    func test_provideConnectionId_whenRacingWithCompleteConnectionIdWaiters_neverDropsWaiter() {
+        for index in 0..<50 {
+            repository.completeConnectionIdWaiters(connectionId: nil)
+            let connectionId = "connection-\(index)"
+            let waiterCompleted = expectation(description: "waiter \(index) resolved")
+            let receivedId = AllocatedUnfairLock<ConnectionId?>(nil)
+
+            let group = DispatchGroup()
+            group.enter()
+            DispatchQueue.global(qos: .userInteractive).async {
+                self.repository.provideConnectionId(timeout: 5) { result in
+                    receivedId.value = result.value
+                    waiterCompleted.fulfill()
+                }
+                group.leave()
+            }
+            group.enter()
+            DispatchQueue.global(qos: .userInteractive).async {
+                self.repository.completeConnectionIdWaiters(connectionId: connectionId)
+                group.leave()
+            }
+
+            wait(for: [waiterCompleted], timeout: defaultTimeout)
+            group.wait()
+            XCTAssertEqual(receivedId.value, connectionId)
+        }
+    }
+
     // MARK: Force ConnectionStatus for Inactive Mode
 
     func test_forceConnectionStatusForInactiveModeIfNeeded_doesNotChangeConnectionStatus_ifActiveMode() {

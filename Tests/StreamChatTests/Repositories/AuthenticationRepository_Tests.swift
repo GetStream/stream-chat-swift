@@ -1031,6 +1031,53 @@ final class AuthenticationRepository_Tests: XCTestCase {
         }
         wait(for: expectations, timeout: defaultTimeout)
     }
+
+    func test_provideToken_whenRacingWithCompleteTokenWaiters_neverDropsWaiter() {
+        for index in 0..<50 {
+            repository.logOutUser()
+            let token = Token.unique(userId: "user-\(index)")
+            let waiterCompleted = expectation(description: "waiter \(index) resolved")
+            let receivedToken = AllocatedUnfairLock<Token?>(nil)
+
+            let group = DispatchGroup()
+            group.enter()
+            DispatchQueue.global(qos: .userInteractive).async {
+                self.repository.provideToken(timeout: 5) { result in
+                    receivedToken.value = result.value
+                    waiterCompleted.fulfill()
+                }
+                group.leave()
+            }
+            group.enter()
+            DispatchQueue.global(qos: .userInteractive).async {
+                self.repository.completeTokenWaiters(token: token)
+                group.leave()
+            }
+
+            wait(for: [waiterCompleted], timeout: defaultTimeout)
+            group.wait()
+            XCTAssertEqual(receivedToken.value, token)
+        }
+    }
+
+    func test_reset_cancelsAllPendingProvideTokenTimers() {
+        let mockTimer = MockTimer()
+        FakeTimer.mockTimer.value = mockTimer
+        let repository = AuthenticationRepository(
+            apiClient: apiClient,
+            databaseContainer: database,
+            connectionRepository: connectionRepository,
+            tokenExpirationRetryStrategy: retryStrategy,
+            timerType: FakeTimer.self
+        )
+
+        repository.provideToken(completion: { _ in })
+        repository.provideToken(completion: { _ in })
+        repository.provideToken(completion: { _ in })
+
+        repository.reset()
+        XCTAssertEqual(mockTimer.cancelCallCount, 3)
+    }
     
     // MARK: EnvironmentState
 

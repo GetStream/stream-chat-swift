@@ -234,38 +234,32 @@ class ConnectionRepository: @unchecked Sendable {
     }
 
     func provideConnectionId(timeout: TimeInterval = 10, completion: @escaping @Sendable (Result<ConnectionId, Error>) -> Void) {
-        if let connectionId = connectionId {
-            completion(.success(connectionId))
-            return
-        } else if !isClientInActiveMode {
-            // We're in passive mode
-            // We will never have connectionId
-            completion(.failure(ClientError.ClientIsNotInActiveMode()))
-            return
+        let waiterToken = String.newUniqueId
+        let immediateResult: Result<ConnectionId, Error>? = connectionQueue.sync(flags: .barrier) {
+            if let connectionId = _connectionId {
+                return .success(connectionId)
+            } else if !isClientInActiveMode {
+                // We're in passive mode
+                // We will never have connectionId
+                return .failure(ClientError.ClientIsNotInActiveMode())
+            }
+            _connectionIdWaiters[waiterToken] = completion
+            return nil
         }
 
-        let waiterToken = String.newUniqueId
-        connectionQueue.async(flags: .barrier) {
-            self._connectionIdWaiters[waiterToken] = completion
+        if let immediateResult {
+            completion(immediateResult)
+            return
         }
 
         let globalQueue = DispatchQueue.global()
         timerType.schedule(timeInterval: timeout, queue: globalQueue) { [weak self] in
             guard let self = self else { return }
 
-            // Not the nicest, but we need to ensure the read and write below are treated as an atomic operation,
-            // in a queue that is concurrent, whilst the completion needs to be called outside of the barrier'ed operation.
-            // If we call the block as part of the barrier'ed operation, and by any chance this ends up synchronously
-            // calling any queue protected property in this class before the operation is completed, we can potentially crash the app.
-            self.connectionQueue.async(flags: .barrier) {
-                guard let completion = self._connectionIdWaiters[waiterToken] else { return }
-
-                globalQueue.async {
-                    completion(.failure(ClientError.WaiterTimeout()))
-                }
-
-                self._connectionIdWaiters[waiterToken] = nil
+            let waiter = self.connectionQueue.sync(flags: .barrier) {
+                self._connectionIdWaiters.removeValue(forKey: waiterToken)
             }
+            waiter?(.failure(ClientError.WaiterTimeout()))
         }
     }
 
