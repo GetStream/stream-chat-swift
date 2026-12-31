@@ -4,7 +4,7 @@
 
 import Foundation
 
-public typealias TokenProvider = @Sendable (@escaping @Sendable (Result<Token, Error>) -> Void) -> Void
+public typealias TokenProvider = UserTokenProvider
 
 enum EnvironmentState {
     case firstConnection
@@ -387,6 +387,9 @@ class AuthenticationRepository: @unchecked Sendable {
         log.debug("Requesting a new token", subsystems: .authentication)
         tokenProvider { [weak self] result in
             switch result {
+            case let .success(newToken) where newToken.userId.isEmpty:
+                log.info("Fetched token does not contain `user_id`")
+                retryFetchIfPossible(ClientError.InvalidToken("Provided token does not contain `user_id`"))
             case let .success(newToken):
                 onTokenReceived(newToken)
                 self?.tokenQueue.sync(flags: .barrier) {
@@ -454,7 +457,7 @@ private extension UserId {
 extension CreateGuestResponse {
     /// The access token of the guest user, verified to belong to the returned user.
     func validatedToken() throws -> Token {
-        let token = try Token(rawValue: accessToken)
+        let token = Token(rawValue: accessToken)
         guard token.userId == user.id else {
             throw ClientError.InvalidToken("Token has different user_id")
         }

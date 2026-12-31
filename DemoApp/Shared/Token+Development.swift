@@ -76,5 +76,5 @@ func _generateUserToken(secret: String, userID: String, expirationDate: Date) ->
     let signatureBase64String = Data(signature).urlSafeBase64EncodedString()
 
     let token = [headerBase64String, payloadBase64String, signatureBase64String].joined(separator: ".")
-    return try? Token(rawValue: token)
+    return Token(rawValue: token)
 }
