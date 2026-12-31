@@ -925,20 +925,24 @@ extension DatabaseSession {
                 case let .typeReactionUpdatedEvent(event):
                     guard let reactionPayload = event.reaction else { break }
                     try saveReaction(payload: reactionPayload, query: nil, cache: nil)
-                case let .typeReactionDeletedEvent(event):
-                    guard
-                        let user = event.user,
-                        let message = event.message,
-                        let reactionPayload = event.reaction,
-                        let dto = reaction(messageId: message.id, userId: user.id, type: reactionPayload.type)
-                    else { break }
-                    dto.message.ownReactions.removeAll(where: { $0 == dto.id })
-                    delete(reaction: dto)
                 default:
                     break
                 }
             } catch {
                 log.warning("Failed to update message reaction in the database, error: \(error)")
+            }
+        }
+
+        // Saving the message does not delete stored reactions missing from `latestReactions`,
+        // so delete the reaction DTO for any user to keep reaction lists in sync.
+        if case let .typeReactionDeletedEvent(event) = event,
+           let reactionPayload = event.reaction {
+            let messageId = event.message?.id ?? reactionPayload.messageId
+            let userId = event.user?.id ?? reactionPayload.userId
+            if let dto = reaction(messageId: messageId, userId: userId, type: reactionPayload.type) {
+                dto.message.ownReactions.removeAll(where: { $0 == dto.id })
+                dto.message.latestReactions.removeAll(where: { $0 == dto.id })
+                delete(reaction: dto)
             }
         }
         
