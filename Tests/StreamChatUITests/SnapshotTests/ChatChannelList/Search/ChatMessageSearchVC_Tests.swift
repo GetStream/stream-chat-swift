@@ -27,10 +27,7 @@ import XCTest
         }
         mockedMessageSearchController = ChatMessageSearchController_Mock.mock(client: mockedClient)
 
-        vc = ChatMessageSearchVC()
-        vc.components = .mock
-        vc.messageSearchController = mockedMessageSearchController
-        vc.appearance.formatters.channelListMessageTimestamp = DefaultMessageTimestampFormatter()
+        vc = makeVC()
     }
 
     override func tearDown() {
@@ -43,21 +40,17 @@ import XCTest
     func test_emptyAppearance() {
         mockedMessageSearchController.messages_mock = []
 
-        vc.currentSearchText = "Some message"
-        vc.executeLifecycleMethods()
-        vc.controller(mockedMessageSearchController, didChangeState: .remoteDataFetched)
-
-        AssertSnapshot(vc, isEmbeddedInNavigationController: true)
+        assertSnapshots { vc in
+            vc.controller(mockedMessageSearchController, didChangeState: .remoteDataFetched)
+        }
     }
 
     func test_loadingAppearance() {
         mockedMessageSearchController.messages_mock = []
 
-        vc.currentSearchText = "Some message"
-        vc.executeLifecycleMethods()
-        vc.controller(mockedMessageSearchController, didChangeState: .initialized)
-
-        AssertSnapshot(vc, isEmbeddedInNavigationController: true)
+        assertSnapshots { vc in
+            vc.controller(mockedMessageSearchController, didChangeState: .initialized)
+        }
     }
 
     func test_defaultAppearance() {
@@ -79,12 +72,10 @@ import XCTest
             )
         ]
 
-        vc.currentSearchText = "Some message"
-        vc.executeLifecycleMethods()
-        vc.controller(mockedMessageSearchController, didChangeMessages: [])
-        vc.controller(mockedMessageSearchController, didChangeState: .remoteDataFetched)
-
-        AssertSnapshot(vc, isEmbeddedInNavigationController: true)
+        assertSnapshots { vc in
+            vc.controller(mockedMessageSearchController, didChangeMessages: [])
+            vc.controller(mockedMessageSearchController, didChangeState: .remoteDataFetched)
+        }
     }
 
     func test_hasEmptyResults() {
@@ -134,5 +125,30 @@ import XCTest
 
         XCTAssertNil(cell.swipeableView.delegate)
         XCTAssertNil(cell.swipeableView.indexPath)
+    }
+
+    // MARK: - Helpers
+
+    private func makeVC() -> ChatMessageSearchVC {
+        let vc = ChatMessageSearchVC()
+        vc.components = .mock
+        vc.messageSearchController = mockedMessageSearchController
+        vc.appearance.formatters.channelListMessageTimestamp = DefaultMessageTimestampFormatter()
+        return vc
+    }
+
+    // The navigation bar avatar can keep the colors of the previous variant, so each variant needs a new view controller.
+    private func assertSnapshots(
+        line: UInt = #line,
+        function: String = #function,
+        update: (ChatMessageSearchVC) -> Void
+    ) {
+        for variant in SnapshotVariant.all {
+            let vc = makeVC()
+            vc.currentSearchText = "Some message"
+            vc.executeLifecycleMethods()
+            update(vc)
+            AssertSnapshot(vc, isEmbeddedInNavigationController: true, variants: [variant], line: line, function: function)
+        }
     }
 }
