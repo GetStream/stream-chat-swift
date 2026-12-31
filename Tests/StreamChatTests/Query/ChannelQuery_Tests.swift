@@ -108,4 +108,35 @@ final class ChannelQuery_Tests: XCTestCase {
 
         XCTAssertTrue(ChannelQuery(cid: .unique, channelQuery: query).includeScheduledMessages)
     }
+
+    func test_metadataProperties_returnChannelInputValues() {
+        let memberA: UserId = .unique
+        let memberB: UserId = .unique
+        let invite: UserId = .unique
+        let imageURL = URL(string: "https://getstream.io/group.png")
+        let channelInput = ChannelInput(
+            name: "Launch Team",
+            imageURL: imageURL,
+            team: "ios",
+            members: [memberA, memberB],
+            invites: [invite],
+            filterTags: [],
+            extraData: [:]
+        )
+        let query = ChannelQuery(type: .messaging, id: nil, channelInput: channelInput)
+
+        XCTAssertEqual(query.name, "Launch Team")
+        XCTAssertEqual(query.imageURL, imageURL)
+        XCTAssertEqual(query.team, "ios")
+        XCTAssertEqual(query.memberIds, [memberA, memberB, invite])
+    }
+
+    func test_metadataProperties_whenNoChannelInput_returnDefaults() {
+        let query = ChannelQuery(cid: .unique)
+
+        XCTAssertNil(query.name)
+        XCTAssertNil(query.imageURL)
+        XCTAssertNil(query.team)
+        XCTAssertTrue(query.memberIds.isEmpty)
+    }
 }

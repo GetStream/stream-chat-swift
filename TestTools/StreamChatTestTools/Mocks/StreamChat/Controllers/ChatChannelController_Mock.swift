@@ -55,6 +55,8 @@ class ChatChannelController_Mock: ChatChannelController, @unchecked Sendable {
     }
 
     var createNewMessageCallCount = 0
+    @Atomic var createNewMessage_text: String?
+    @Atomic var createNewMessage_completion: (@MainActor (Result<MessageId, Error>) -> Void)?
     override func createNewMessage(
         messageId: MessageId? = nil,
         text: String, pinning: MessagePinning? = nil,
@@ -74,6 +76,8 @@ class ChatChannelController_Mock: ChatChannelController, @unchecked Sendable {
         completion: (@MainActor (Result<MessageId, Error>) -> Void)? = nil
     ) {
         createNewMessageCallCount += 1
+        createNewMessage_text = text
+        createNewMessage_completion = completion
     }
 
     @Atomic var scheduleMessageCallCount = 0

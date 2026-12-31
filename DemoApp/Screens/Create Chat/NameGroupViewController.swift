@@ -65,6 +65,9 @@ class NameGroupViewController: UIViewController {
     let searchStackView = UIStackView()
     let promptLabel = UILabel()
     let nameField = UITextField()
+    let deferredCreationStackView = UIStackView()
+    let deferredCreationLabel = UILabel()
+    let deferredCreationSwitch = UISwitch()
     let tableView = UITableView()
 
     lazy var doneButton: UIBarButtonItem = UIBarButtonItem(
@@ -95,9 +98,18 @@ class NameGroupViewController: UIViewController {
         searchStackView.addArrangedSubview(promptLabel)
         searchStackView.addArrangedSubview(nameField)
 
+        deferredCreationLabel.text = "Create on first message"
+        deferredCreationLabel.font = .systemFont(ofSize: 15)
+        deferredCreationStackView.axis = .horizontal
+        deferredCreationStackView.alignment = .center
+        deferredCreationStackView.spacing = 12
+        deferredCreationStackView.addArrangedSubview(deferredCreationLabel)
+        deferredCreationStackView.addArrangedSubview(deferredCreationSwitch)
+
         view.addSubview(mainStackView)
         mainStackView.axis = .vertical
         mainStackView.addArrangedSubview(searchStackView)
+        mainStackView.addArrangedSubview(deferredCreationStackView)
         mainStackView.addArrangedSubview(tableView)
         mainStackView.isLayoutMarginsRelativeArrangement = true
         mainStackView.translatesAutoresizingMaskIntoConstraints = false
@@ -111,6 +123,7 @@ class NameGroupViewController: UIViewController {
 
         NSLayoutConstraint.activate([
             searchStackView.heightAnchor.constraint(equalToConstant: 56),
+            deferredCreationStackView.heightAnchor.constraint(equalToConstant: 44),
             mainStackView.topAnchor.constraint(equalTo: view.layoutMarginsGuide.topAnchor),
             mainStackView.leftAnchor.constraint(equalTo: view.layoutMarginsGuide.leftAnchor),
             mainStackView.bottomAnchor.constraint(equalTo: view.layoutMarginsGuide.bottomAnchor),
@@ -126,16 +139,30 @@ class NameGroupViewController: UIViewController {
             return
         }
         do {
-            let channelController = try client?.channelController(
+            let createsOnFirstMessage = deferredCreationSwitch.isOn
+            guard let channelController = try client?.channelController(
                 createChannelWithId: .init(type: .messaging, id: String(UUID().uuidString.prefix(10))),
                 name: name,
-                members: Set(selectedUsers.map(\.id))
-            )
-            channelController?.synchronize { error in
-                if let error = error {
-                    self.presentAlert(title: "Error when creating the channel", message: error.localizedDescription)
+                members: Set(selectedUsers.map(\.id)),
+                createsChannelOnFirstMessage: createsOnFirstMessage
+            ) else {
+                return
+            }
+            if createsOnFirstMessage {
+                let channelVC = Components.default.channelVC.init()
+                channelVC.channelController = channelController
+                if let rootVC = navigationController?.viewControllers.first {
+                    navigationController?.setViewControllers([rootVC, channelVC], animated: true)
                 } else {
-                    self.navigationController?.popToRootViewController(animated: true)
+                    navigationController?.pushViewController(channelVC, animated: true)
+                }
+            } else {
+                channelController.synchronize { error in
+                    if let error = error {
+                        self.presentAlert(title: "Error when creating the channel", message: error.localizedDescription)
+                    } else {
+                        self.navigationController?.popToRootViewController(animated: true)
+                    }
                 }
             }
         } catch {

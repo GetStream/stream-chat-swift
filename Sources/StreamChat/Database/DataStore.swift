@@ -60,11 +60,29 @@ public struct DataStore {
 
     /// Loads the direct message channel with a user from the **local data store**.
     ///
+    /// - Parameters:
+    ///   - userId: The other participant of the direct message.
+    ///   - type: The channel type to match. Defaults to `.messaging`.
+    ///   - team: An optional team to match. Pass `nil` to match regardless of team.
     /// - Returns: The direct message channel when it is stored locally.
-    /// - Parameter userId: The other participant of the direct message.
-    public func directMessageChannel(with userId: UserId) -> ChatChannel? {
-        try? database.readAndWait { session in
+    public func directMessageChannel(
+        with userId: UserId,
+        type: ChannelType = .messaging,
+        team: TeamId? = nil
+    ) -> ChatChannel? {
+        try? database.readAndWait { session -> ChatChannel? in
             guard let context = session as? NSManagedObjectContext else { return nil }
+            if let currentUserId = session.currentUser?.user.id {
+                let memberIds = Set([currentUserId, userId])
+                return try ChannelDTO.distinctChannel(
+                    type: type,
+                    memberIds: memberIds,
+                    team: team,
+                    matchExactTeam: team != nil,
+                    context: context
+                )?.asModel()
+            }
+            guard type == .messaging, team == nil else { return nil }
             return try ChannelDTO.directMessageChannel(participantId: userId, context: context)?.asModel()
         }
     }

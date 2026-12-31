@@ -68,6 +68,9 @@ public extension ChatClient {
     ///   - filterTags: A list of tags to add to the channel.
     ///   - extraData: Extra data for the new channel.
     ///   - channelListQuery: The channel list query the channel this controller represents is part of.
+    ///   - createsChannelOnFirstMessage: When `true`, ``ChatChannelController/synchronize(_:)`` looks up an existing
+    ///     channel without creating one, and the channel is created on the server only when the first message is sent.
+    ///     Defaults to `false`.
     /// - Throws: `ClientError.CurrentUserDoesNotExist` if there is no currently logged-in user.
     /// - Returns: A new instance of `ChatChannelController`.
     func channelController(
@@ -81,7 +84,8 @@ public extension ChatClient {
         invites: Set<UserId> = [],
         filterTags: Set<String> = [],
         extraData: [String: RawJSON] = [:],
-        channelListQuery: ChannelListQuery? = nil
+        channelListQuery: ChannelListQuery? = nil,
+        createsChannelOnFirstMessage: Bool = false
     ) throws -> ChatChannelController {
         guard let currentUserId = currentUserId else {
             throw ClientError.CurrentUserDoesNotExist()
@@ -102,6 +106,7 @@ public extension ChatClient {
             channelListQuery: channelListQuery,
             client: self,
             isChannelAlreadyCreated: false,
+            createsChannelOnFirstMessage: createsChannelOnFirstMessage,
             messageOrdering: messageOrdering
         )
     }
@@ -125,6 +130,9 @@ public extension ChatClient {
     ///   - filterTags: A list of tags to add to the channel.
     ///   - extraData: Extra data for the new channel.
     ///   - channelListQuery: The channel list query the channel this controller represents is part of.
+    ///   - createsChannelOnFirstMessage: When `true`, ``ChatChannelController/synchronize(_:)`` looks up an existing
+    ///     channel without creating one, and the channel is created on the server only when the first message is sent.
+    ///     Defaults to `false`.
     /// - Throws: `ClientError.CurrentUserDoesNotExist` if there is no currently logged-in user.
     /// - Returns: A new instance of `ChatChannelController`.
     func channelController(
@@ -138,7 +146,8 @@ public extension ChatClient {
         invites: Set<UserId> = [],
         filterTags: Set<String> = [],
         extraData: [String: RawJSON] = [:],
-        channelListQuery: ChannelListQuery? = nil
+        channelListQuery: ChannelListQuery? = nil,
+        createsChannelOnFirstMessage: Bool = false
     ) throws -> ChatChannelController {
         guard let currentUserId = currentUserId else {
             throw ClientError.CurrentUserDoesNotExist()
@@ -159,6 +168,7 @@ public extension ChatClient {
             channelListQuery: channelListQuery,
             client: self,
             isChannelAlreadyCreated: false,
+            createsChannelOnFirstMessage: createsChannelOnFirstMessage,
             messageOrdering: messageOrdering
         )
     }
@@ -181,6 +191,9 @@ public extension ChatClient {
     ///   - filterTags: A list of tags to add to the channel.
     ///   - extraData: Extra data for the new channel.
     ///   - channelListQuery: The channel list query the channel this controller represents is part of.
+    ///   - createsChannelOnFirstMessage: When `true`, ``ChatChannelController/synchronize(_:)`` looks up an existing
+    ///     channel without creating one, and the channel is created on the server only when the first message is sent.
+    ///     Defaults to `false`.
     ///
     /// - Throws:
     ///     - `ClientError.ChannelEmptyMembers` if `members` is empty.
@@ -196,7 +209,8 @@ public extension ChatClient {
         team: String? = nil,
         filterTags: Set<String> = [],
         extraData: [String: RawJSON],
-        channelListQuery: ChannelListQuery? = nil
+        channelListQuery: ChannelListQuery? = nil,
+        createsChannelOnFirstMessage: Bool = false
     ) throws -> ChatChannelController {
         guard let currentUserId = currentUserId else { throw ClientError.CurrentUserDoesNotExist() }
         guard !members.isEmpty else { throw ClientError.ChannelEmptyMembers() }
@@ -215,6 +229,7 @@ public extension ChatClient {
             channelListQuery: channelListQuery,
             client: self,
             isChannelAlreadyCreated: false,
+            createsChannelOnFirstMessage: createsChannelOnFirstMessage,
             messageOrdering: messageOrdering
         )
     }

@@ -3538,6 +3538,413 @@ final class ChannelController_Tests: XCTestCase {
         }
     }
 
+    // MARK: - Deferred Channel Creation
+
+    private func makeDeferredChannelInput(
+        name: String? = nil,
+        members: Set<UserId> = [.unique, .unique]
+    ) -> ChannelInput {
+        ChannelInput(
+            name: name,
+            imageURL: nil,
+            team: nil,
+            members: members,
+            invites: [],
+            filterTags: [],
+            extraData: [:]
+        )
+    }
+
+    func test_deferredSynchronize_whenNotStoredLocally_queriesExistingChannelWithoutCreatingOrTracking() throws {
+        let query = ChannelQuery(
+            type: .messaging,
+            id: nil,
+            channelInput: makeDeferredChannelInput()
+        )
+        let deferredController = ChatChannelController(
+            channelQuery: query,
+            channelListQuery: nil,
+            client: client,
+            environment: env.environment,
+            isChannelAlreadyCreated: false,
+            createsChannelOnFirstMessage: true
+        )
+
+        let exp = expectation(description: "synchronize completes")
+        nonisolated(unsafe) var syncError: Error?
+        deferredController.synchronize { error in
+            syncError = error
+            exp.fulfill()
+        }
+
+        XCTAssertEqual(env.channelUpdater?.findExistingChannel_callCount, 1)
+        XCTAssertEqual(env.channelUpdater?.update_callCount, 0)
+        XCTAssertTrue(client.syncRepository.activeChannelControllers.allObjects.isEmpty)
+
+        env.channelUpdater?.findExistingChannel_completion?(.success(nil))
+        waitForExpectations(timeout: defaultTimeout)
+
+        XCTAssertNil(syncError)
+        XCTAssertFalse(deferredController.isChannelCreated)
+        XCTAssertNil(deferredController.cid)
+        XCTAssertEqual(deferredController.state, DataController.State.remoteDataFetched)
+        XCTAssertTrue(client.syncRepository.activeChannelControllers.allObjects.isEmpty)
+    }
+
+    func test_deferredSynchronize_whenRemoteChannelExists_marksCreatedAndStartsTracking() throws {
+        let existingCid = ChannelId(type: .messaging, id: "!members-\(String.unique)")
+        let query = ChannelQuery(
+            type: .messaging,
+            id: nil,
+            channelInput: makeDeferredChannelInput()
+        )
+        let deferredController = ChatChannelController(
+            channelQuery: query,
+            channelListQuery: nil,
+            client: client,
+            environment: env.environment,
+            isChannelAlreadyCreated: false,
+            createsChannelOnFirstMessage: true
+        )
+
+        let exp = expectation(description: "synchronize completes")
+        deferredController.synchronize { _ in
+            exp.fulfill()
+        }
+
+        XCTAssertEqual(env.channelUpdater?.findExistingChannel_callCount, 1)
+        env.channelUpdater?.findExistingChannel_onChannelFound?(existingCid)
+        env.channelUpdater?.findExistingChannel_completion?(.success(.dummy(channel: .dummy(cid: existingCid))))
+        waitForExpectations(timeout: defaultTimeout)
+
+        XCTAssertTrue(deferredController.isChannelCreated)
+        XCTAssertEqual(deferredController.cid, existingCid)
+        XCTAssertEqual(deferredController.state, DataController.State.remoteDataFetched)
+        XCTAssertEqual(client.syncRepository.activeChannelControllers.count, 1)
+        XCTAssertTrue(client.syncRepository.activeChannelControllers.allObjects.first === deferredController)
+    }
+
+    func test_deferredSynchronize_whenStoredLocally_bindsChannelAndSynchronizesWithBackend() throws {
+        let memberA: UserId = .unique
+        let memberB: UserId = .unique
+        let existingCid = ChannelId(type: .messaging, id: "!members-\(String.unique)")
+        try client.databaseContainer.writeSynchronously { session in
+            try session.saveChannel(
+                payload: .dummy(
+                    channel: .dummy(cid: existingCid),
+                    members: [.dummy(user: .dummy(userId: memberA)), .dummy(user: .dummy(userId: memberB))]
+                )
+            )
+        }
+
+        let query = ChannelQuery(
+            type: .messaging,
+            id: nil,
+            channelInput: makeDeferredChannelInput(members: [memberA, memberB])
+        )
+        let deferredController = ChatChannelController(
+            channelQuery: query,
+            channelListQuery: nil,
+            client: client,
+            environment: env.environment,
+            isChannelAlreadyCreated: false,
+            createsChannelOnFirstMessage: true
+        )
+
+        let exp = expectation(description: "synchronize completes")
+        deferredController.synchronize { _ in
+            exp.fulfill()
+        }
+
+        XCTAssertTrue(deferredController.isChannelCreated)
+        XCTAssertEqual(deferredController.cid, existingCid)
+        XCTAssertEqual(env.channelUpdater?.findExistingChannel_callCount, 0)
+        XCTAssertEqual(env.channelUpdater?.update_callCount, 1)
+        XCTAssertEqual(client.syncRepository.activeChannelControllers.count, 1)
+
+        env.channelUpdater?.update_completion?(.success(.dummy(channel: .dummy(cid: existingCid))))
+        waitForExpectations(timeout: defaultTimeout)
+    }
+
+    func test_deferredSynchronize_whenOffline_failsFastWithConnectionError() throws {
+        let webSocketClient = try XCTUnwrap(client.webSocketClient)
+        client.webSocketClient(webSocketClient, didUpdateConnectionState: .disconnected(source: .systemInitiated))
+
+        let query = ChannelQuery(
+            type: .messaging,
+            id: nil,
+            channelInput: makeDeferredChannelInput()
+        )
+        let deferredController = ChatChannelController(
+            channelQuery: query,
+            channelListQuery: nil,
+            client: client,
+            environment: env.environment,
+            isChannelAlreadyCreated: false,
+            createsChannelOnFirstMessage: true
+        )
+
+        let exp = expectation(description: "synchronize fails offline")
+        nonisolated(unsafe) var syncError: Error?
+        deferredController.synchronize { error in
+            syncError = error
+            exp.fulfill()
+        }
+        waitForExpectations(timeout: defaultTimeout)
+
+        XCTAssertTrue(syncError is ClientError.ConnectionError)
+        XCTAssertEqual(env.channelUpdater?.findExistingChannel_callCount, 0)
+        XCTAssertEqual(env.channelUpdater?.update_callCount, 0)
+        XCTAssertFalse(deferredController.isChannelCreated)
+    }
+
+    func test_deferredCreateNewMessage_createsChannelBeforeSendingMessage() throws {
+        let createdCid = ChannelId(type: .messaging, id: "!members-\(String.unique)")
+        let expectedMessage = ChatMessage.mock()
+        let query = ChannelQuery(
+            type: .messaging,
+            id: nil,
+            channelInput: makeDeferredChannelInput()
+        )
+        let deferredController = ChatChannelController(
+            channelQuery: query,
+            channelListQuery: nil,
+            client: client,
+            environment: env.environment,
+            isChannelAlreadyCreated: false,
+            createsChannelOnFirstMessage: true
+        )
+
+        let exp = expectation(description: "createNewMessage completes")
+        nonisolated(unsafe) var receivedResult: Result<MessageId, Error>?
+        deferredController.createNewMessage(text: "Hello") { result in
+            receivedResult = result
+            exp.fulfill()
+        }
+
+        XCTAssertEqual(env.channelUpdater?.update_callCount, 1)
+        XCTAssertNil(env.channelUpdater?.createNewMessage_cid)
+
+        env.channelUpdater?.update_onChannelCreated?(createdCid)
+        env.channelUpdater?.update_completion?(.success(.dummy(channel: .dummy(cid: createdCid))))
+
+        AssertAsync.willBeEqual(env.channelUpdater?.createNewMessage_cid, createdCid)
+        XCTAssertEqual(env.channelUpdater?.createNewMessage_text, "Hello")
+        XCTAssertTrue(deferredController.isChannelCreated)
+        XCTAssertEqual(client.syncRepository.activeChannelControllers.count, 1)
+
+        env.channelUpdater?.createNewMessage_completion?(.success(expectedMessage))
+        waitForExpectations(timeout: defaultTimeout)
+
+        AssertResultSuccess(try XCTUnwrap(receivedResult), expectedMessage.id)
+    }
+
+    func test_deferredCreateNewMessage_coalescesConcurrentFirstMessagesIntoSingleChannelCreation() {
+        let groupCid = ChannelId(type: .messaging, id: .unique)
+        let query = ChannelQuery(
+            type: groupCid.type,
+            id: groupCid.id,
+            channelInput: makeDeferredChannelInput(name: "Group")
+        )
+        let deferredController = ChatChannelController(
+            channelQuery: query,
+            channelListQuery: nil,
+            client: client,
+            environment: env.environment,
+            isChannelAlreadyCreated: false,
+            createsChannelOnFirstMessage: true
+        )
+
+        let exp1 = expectation(description: "first message completes")
+        let exp2 = expectation(description: "second message completes")
+        deferredController.createNewMessage(text: "First") { _ in exp1.fulfill() }
+        deferredController.createNewMessage(text: "Second") { _ in exp2.fulfill() }
+
+        XCTAssertEqual(env.channelUpdater?.update_callCount, 1)
+
+        env.channelUpdater?.update_onChannelCreated?(groupCid)
+        env.channelUpdater?.update_completion?(.success(.dummy(channel: .dummy(cid: groupCid))))
+
+        AssertAsync.willBeEqual(env.channelUpdater?.createNewMessage_cid, groupCid)
+        XCTAssertTrue(deferredController.isChannelCreated)
+
+        env.channelUpdater?.createNewMessage_completion?(.success(.mock()))
+        exp1.fulfill()
+        wait(for: [exp1, exp2], timeout: defaultTimeout)
+        XCTAssertEqual(env.channelUpdater?.update_callCount, 1)
+    }
+
+    func test_deferredCreateNewMessage_whenOffline_failsFastWithoutCreatingOrSending() throws {
+        let webSocketClient = try XCTUnwrap(client.webSocketClient)
+        client.webSocketClient(webSocketClient, didUpdateConnectionState: .disconnected(source: .systemInitiated))
+
+        let query = ChannelQuery(
+            type: .messaging,
+            id: nil,
+            channelInput: makeDeferredChannelInput()
+        )
+        let deferredController = ChatChannelController(
+            channelQuery: query,
+            channelListQuery: nil,
+            client: client,
+            environment: env.environment,
+            isChannelAlreadyCreated: false,
+            createsChannelOnFirstMessage: true
+        )
+
+        let result: Result<MessageId, Error> = try waitFor { completion in
+            deferredController.createNewMessage(text: "Offline hello") { completion($0) }
+        }
+
+        if case let .failure(error) = result {
+            XCTAssertTrue(error is ClientError.ConnectionError)
+        } else {
+            XCTFail("Expected ClientError.ConnectionError")
+        }
+        XCTAssertEqual(env.channelUpdater?.update_callCount, 0)
+        XCTAssertNil(env.channelUpdater?.createNewMessage_cid)
+        XCTAssertFalse(deferredController.isChannelCreated)
+    }
+
+    func test_deferredCreateNewMessage_whenCreationFails_doesNotSendAndAllowsRetry() throws {
+        let query = ChannelQuery(
+            type: .messaging,
+            id: nil,
+            channelInput: makeDeferredChannelInput()
+        )
+        let deferredController = ChatChannelController(
+            channelQuery: query,
+            channelListQuery: nil,
+            client: client,
+            environment: env.environment,
+            isChannelAlreadyCreated: false,
+            createsChannelOnFirstMessage: true
+        )
+
+        let failExp = expectation(description: "first send fails")
+        nonisolated(unsafe) var firstResult: Result<MessageId, Error>?
+        deferredController.createNewMessage(text: "Try 1") { result in
+            firstResult = result
+            failExp.fulfill()
+        }
+
+        XCTAssertEqual(env.channelUpdater?.update_callCount, 1)
+        env.channelUpdater?.update_completion?(.failure(ClientError.Unknown()))
+        wait(for: [failExp], timeout: defaultTimeout)
+
+        if case let .failure(error) = firstResult {
+            XCTAssertTrue(error is ClientError.Unknown)
+        } else {
+            XCTFail("Expected failure")
+        }
+        XCTAssertFalse(deferredController.isChannelCreated)
+        XCTAssertNil(env.channelUpdater?.createNewMessage_cid)
+
+        let createdCid = ChannelId(type: .messaging, id: "!members-\(String.unique)")
+        let expectedMessage = ChatMessage.mock()
+        let retryExp = expectation(description: "retry succeeds")
+        nonisolated(unsafe) var retryResult: Result<MessageId, Error>?
+        deferredController.createNewMessage(text: "Try 2") { result in
+            retryResult = result
+            retryExp.fulfill()
+        }
+
+        XCTAssertEqual(env.channelUpdater?.update_callCount, 2)
+        env.channelUpdater?.update_onChannelCreated?(createdCid)
+        env.channelUpdater?.update_completion?(.success(.dummy(channel: .dummy(cid: createdCid))))
+
+        AssertAsync.willBeEqual(env.channelUpdater?.createNewMessage_cid, createdCid)
+        env.channelUpdater?.createNewMessage_completion?(.success(expectedMessage))
+        wait(for: [retryExp], timeout: defaultTimeout)
+
+        AssertResultSuccess(try XCTUnwrap(retryResult), expectedMessage.id)
+    }
+
+    func test_deferredCreateNewMessage_whileLookupInFlight_whenChannelFound_sendsWithoutCreating() throws {
+        let query = ChannelQuery(
+            type: .messaging,
+            id: nil,
+            channelInput: makeDeferredChannelInput()
+        )
+        let deferredController = ChatChannelController(
+            channelQuery: query,
+            channelListQuery: nil,
+            client: client,
+            environment: env.environment,
+            isChannelAlreadyCreated: false,
+            createsChannelOnFirstMessage: true
+        )
+
+        deferredController.synchronize()
+        XCTAssertEqual(env.channelUpdater?.findExistingChannel_callCount, 1)
+
+        let sendExp = expectation(description: "message sent to found channel")
+        nonisolated(unsafe) var sendResult: Result<MessageId, Error>?
+        deferredController.createNewMessage(text: "Hello existing") { result in
+            sendResult = result
+            sendExp.fulfill()
+        }
+
+        XCTAssertEqual(env.channelUpdater?.update_callCount, 0)
+        XCTAssertNil(env.channelUpdater?.createNewMessage_cid)
+
+        let existingCid = ChannelId(type: .messaging, id: "!members-\(String.unique)")
+        let expectedMessage = ChatMessage.mock()
+        env.channelUpdater?.findExistingChannel_onChannelFound?(existingCid)
+        env.channelUpdater?.findExistingChannel_completion?(.success(.dummy(channel: .dummy(cid: existingCid))))
+
+        AssertAsync.willBeEqual(env.channelUpdater?.createNewMessage_cid, existingCid)
+        XCTAssertEqual(env.channelUpdater?.update_callCount, 0)
+
+        env.channelUpdater?.createNewMessage_completion?(.success(expectedMessage))
+        wait(for: [sendExp], timeout: defaultTimeout)
+        AssertResultSuccess(try XCTUnwrap(sendResult), expectedMessage.id)
+    }
+
+    func test_deferredCreateNewMessage_whileLookupInFlight_whenNotFound_createsOnceAndSendsQueuedMessagesInOrder() throws {
+        let query = ChannelQuery(
+            type: .messaging,
+            id: nil,
+            channelInput: makeDeferredChannelInput()
+        )
+        let deferredController = ChatChannelController(
+            channelQuery: query,
+            channelListQuery: nil,
+            client: client,
+            environment: env.environment,
+            isChannelAlreadyCreated: false,
+            createsChannelOnFirstMessage: true
+        )
+
+        deferredController.synchronize()
+        XCTAssertEqual(env.channelUpdater?.findExistingChannel_callCount, 1)
+
+        let exp1 = expectation(description: "first queued message")
+        let exp2 = expectation(description: "second queued message")
+
+        deferredController.createNewMessage(text: "First") { _ in
+            exp1.fulfill()
+        }
+        deferredController.createNewMessage(text: "Second") { _ in
+            exp2.fulfill()
+        }
+
+        XCTAssertEqual(env.channelUpdater?.update_callCount, 0)
+
+        env.channelUpdater?.findExistingChannel_completion?(.success(nil))
+
+        AssertAsync.willBeEqual(env.channelUpdater?.update_callCount, 1)
+
+        let createdCid = ChannelId(type: .messaging, id: "!members-\(String.unique)")
+        env.channelUpdater?.createNewMessage_completion_result = .success(.mock())
+        env.channelUpdater?.update_onChannelCreated?(createdCid)
+        env.channelUpdater?.update_completion?(.success(.dummy(channel: .dummy(cid: createdCid))))
+
+        wait(for: [exp1, exp2], timeout: defaultTimeout)
+        XCTAssertEqual(env.channelUpdater?.update_callCount, 1)
+        XCTAssertEqual(env.channelUpdater?.createNewMessage_texts, ["First", "Second"])
+    }
+
     func test_createNewMessage_sendsNewMessagePendingEvent() throws {
         let exp = expectation(description: "should complete create new message")
 

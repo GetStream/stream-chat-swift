@@ -3093,6 +3093,161 @@ final class ChannelUpdater_Tests: XCTestCase {
         XCTAssertNil(channel?.pushPreference?.disabledUntil)
     }
 
+    // MARK: - FindExistingChannel
+
+    func test_findExistingChannel_withCid_queriesChannelsByCidAndSavesMatch() throws {
+        let cid = ChannelId.unique
+        var query = ChannelQuery(cid: cid, pageSize: 25, membersLimit: 50)
+        query.includeScheduledMessages = true
+
+        nonisolated(unsafe) var foundCid: ChannelId?
+        nonisolated(unsafe) var receivedResult: Result<ChannelPayload?, Error>?
+        let exp = expectation(description: "findExistingChannel completes")
+
+        channelUpdater.findExistingChannel(
+            channelQuery: query,
+            isInRecoveryMode: false,
+            onChannelFound: { foundCid = $0 },
+            completion: {
+                receivedResult = $0
+                exp.fulfill()
+            }
+        )
+
+        let body = try XCTUnwrap(apiClient.request_endpoint?.bodyAsDictionary())
+        let filterConditions = try XCTUnwrap(body["filter_conditions"] as? [String: Any])
+        XCTAssertEqual(filterConditions["cid"] as? [String: String], ["$eq": cid.rawValue])
+        XCTAssertEqual(body["limit"] as? Int, 1)
+        XCTAssertEqual(body["message_limit"] as? Int, 25)
+        XCTAssertEqual(body["member_limit"] as? Int, 50)
+        XCTAssertEqual(body["include_scheduled_messages"] as? Bool, true)
+
+        let payload = ChannelPayload.dummy(channel: .dummy(cid: cid))
+        apiClient.test_simulateResponse(.success(ChannelListPayload(channels: [payload])))
+
+        waitForExpectations(timeout: defaultTimeout)
+
+        XCTAssertEqual(foundCid, cid)
+        XCTAssertEqual(try receivedResult?.get()?.channel.cid, cid)
+        let saved: ChatChannel? = try database.readSynchronously { try $0.channel(cid: cid)?.asModel() }
+        XCTAssertEqual(saved?.cid, cid)
+    }
+
+    func test_findExistingChannel_withMembers_filtersDistinctChannelAndTeam() throws {
+        let memberA: UserId = "user-a"
+        let memberB: UserId = "user-b"
+        let query = ChannelQuery(
+            type: .messaging,
+            id: nil,
+            channelInput: ChannelInput(
+                name: nil,
+                imageURL: nil,
+                team: "alpha",
+                members: [memberB, memberA],
+                invites: [],
+                filterTags: [],
+                extraData: [:]
+            )
+        )
+
+        nonisolated(unsafe) var foundCid: ChannelId?
+        nonisolated(unsafe) var receivedResult: Result<ChannelPayload?, Error>?
+        let exp = expectation(description: "findExistingChannel completes")
+
+        channelUpdater.findExistingChannel(
+            channelQuery: query,
+            isInRecoveryMode: false,
+            onChannelFound: { foundCid = $0 },
+            completion: {
+                receivedResult = $0
+                exp.fulfill()
+            }
+        )
+
+        let body = try XCTUnwrap(apiClient.request_endpoint?.bodyAsDictionary())
+        let filterConditions = try XCTUnwrap(body["filter_conditions"] as? [String: Any])
+        let andFilters = try XCTUnwrap(filterConditions["$and"] as? [[String: Any]])
+        XCTAssertTrue(andFilters.contains { ($0["type"] as? [String: String]) == ["$eq": ChannelType.messaging.rawValue] })
+        XCTAssertTrue(andFilters.contains { ($0["members"] as? [String: [String]]) == ["$eq": ["user-a", "user-b"]] })
+        XCTAssertTrue(andFilters.contains { ($0["team"] as? [String: String]) == ["$eq": "alpha"] })
+
+        let nonDistinctPayload = ChannelPayload.dummy(channel: .dummy(cid: ChannelId(type: .messaging, id: "custom-group"), team: "alpha"))
+        let wrongTeamPayload = ChannelPayload.dummy(channel: .dummy(cid: ChannelId(type: .messaging, id: "!members-wrong"), team: "beta"))
+        let matchingCid = ChannelId(type: .messaging, id: "!members-match")
+        let matchingPayload = ChannelPayload.dummy(channel: .dummy(cid: matchingCid, team: "alpha"))
+
+        apiClient.test_simulateResponse(.success(ChannelListPayload(channels: [nonDistinctPayload, wrongTeamPayload, matchingPayload])))
+
+        waitForExpectations(timeout: defaultTimeout)
+
+        XCTAssertEqual(foundCid, matchingCid)
+        XCTAssertEqual(try receivedResult?.get()?.channel.cid, matchingCid)
+    }
+
+    func test_findExistingChannel_whenNoMatch_returnsNilWithoutSaving() throws {
+        let query = ChannelQuery(
+            type: .messaging,
+            id: nil,
+            channelInput: ChannelInput(
+                name: nil,
+                imageURL: nil,
+                team: nil,
+                members: [.unique, .unique],
+                invites: [],
+                filterTags: [],
+                extraData: [:]
+            )
+        )
+
+        nonisolated(unsafe) var foundCalled = false
+        nonisolated(unsafe) var receivedResult: Result<ChannelPayload?, Error>?
+        let exp = expectation(description: "findExistingChannel completes")
+
+        channelUpdater.findExistingChannel(
+            channelQuery: query,
+            isInRecoveryMode: false,
+            onChannelFound: { _ in foundCalled = true },
+            completion: {
+                receivedResult = $0
+                exp.fulfill()
+            }
+        )
+
+        apiClient.test_simulateResponse(.success(ChannelListPayload(channels: [])))
+
+        waitForExpectations(timeout: defaultTimeout)
+
+        XCTAssertFalse(foundCalled)
+        XCTAssertNil(try receivedResult?.get())
+    }
+
+    func test_findExistingChannel_whenApiFails_propagatesError() {
+        let query = ChannelQuery(cid: .unique)
+        let expectedError = ClientError.Unknown()
+
+        nonisolated(unsafe) var receivedResult: Result<ChannelPayload?, Error>?
+        let exp = expectation(description: "findExistingChannel completes")
+
+        channelUpdater.findExistingChannel(
+            channelQuery: query,
+            isInRecoveryMode: false,
+            completion: {
+                receivedResult = $0
+                exp.fulfill()
+            }
+        )
+
+        apiClient.test_simulateResponse(Result<ChannelListPayload, Error>.failure(expectedError))
+
+        waitForExpectations(timeout: defaultTimeout)
+
+        if case let .failure(error) = receivedResult {
+            XCTAssertTrue(error is ClientError.Unknown)
+        } else {
+            XCTFail("Expected failure")
+        }
+    }
+
     // MARK: - Helpers
 
     private func updateChannel(

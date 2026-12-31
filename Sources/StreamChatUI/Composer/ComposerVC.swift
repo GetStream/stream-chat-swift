@@ -581,7 +581,9 @@ open class ComposerVC: _ViewController,
             for: .touchUpInside
         )
 
-        channelController?.delegate = self
+        if channelController?.delegate == nil {
+            channelController?.delegate = self
+        }
 
         setupAttachmentsView()
         setupVoiceRecordingView()
@@ -946,6 +948,53 @@ open class ComposerVC: _ViewController,
             content.clear()
             pendingMediaItems.removeAll()
             attachmentPreviewImages.removeAll()
+        } else if let channelController,
+                  channelController.createsChannelOnFirstMessage,
+                  !channelController.isChannelCreated {
+            let unsentContent = content
+            let unsentPendingMediaItems = pendingMediaItems
+            let unsentAttachmentPreviewImages = attachmentPreviewImages
+
+            removeMentionUserIfNotIncluded(in: text)
+
+            let attachments = content.attachments
+            let mentionedUserIds = content.mentionedUsers.map(\.id)
+            let quotedMessageId = content.quotingMessage?.id
+            let skipEnrichUrl = content.skipEnrichUrl
+            let extraData = content.extraData
+
+            content.clear()
+            pendingMediaItems.removeAll()
+            attachmentPreviewImages.removeAll()
+
+            channelController.createNewMessage(
+                text: text,
+                pinning: nil,
+                attachments: attachments,
+                mentionedUserIds: mentionedUserIds,
+                quotedMessageId: quotedMessageId,
+                skipEnrichUrl: skipEnrichUrl,
+                extraData: extraData
+            ) { [weak self] result in
+                guard let self else { return }
+                switch result {
+                case .success:
+                    let channel = self.channelController?.channel
+                    let skipSlowMode = channel?.ownCapabilities.contains(.skipSlowMode) == true
+                    if !unsentContent.hasCommand, !skipSlowMode, let cooldownDuration = channel?.cooldownDuration {
+                        self.cooldownTracker.start(with: cooldownDuration)
+                    }
+                case .failure:
+                    if self.content.isEmpty {
+                        self.attachmentPreviewImages = unsentAttachmentPreviewImages
+                        self.pendingMediaItems = unsentPendingMediaItems
+                        self.content = unsentContent
+                    }
+                    if self.presentedViewController == nil {
+                        self.presentAlert(title: L10n.Alert.Poll.genericErrorTitle)
+                    }
+                }
+            }
         } else {
             createNewMessage(text: text)
 
@@ -1074,17 +1123,19 @@ open class ComposerVC: _ViewController,
     /// Creates a new message and notifies the delegate that a new message was created.
     /// - Parameter text: The text content of the message.
     open func createNewMessage(text: String) {
-        guard let cid = channelController?.cid else { return }
+        guard let channelController else { return }
+        guard channelController.cid != nil || channelController.createsChannelOnFirstMessage else { return }
 
         removeMentionUserIfNotIncluded(in: text)
 
         if let threadParentMessageId = content.threadMessage?.id {
-            let messageController = channelController?.client.messageController(
+            guard let cid = channelController.cid else { return }
+            let messageController = channelController.client.messageController(
                 cid: cid,
                 messageId: threadParentMessageId
             )
 
-            messageController?.createNewReply(
+            messageController.createNewReply(
                 text: text,
                 pinning: nil,
                 attachments: content.attachments,
@@ -1097,7 +1148,7 @@ open class ComposerVC: _ViewController,
             return
         }
 
-        channelController?.createNewMessage(
+        channelController.createNewMessage(
             text: text,
             pinning: nil,
             attachments: content.attachments,
