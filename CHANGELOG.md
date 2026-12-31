@@ -11,11 +11,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Add `includeLargeChannels` to `CurrentChatUserController.loadAllUnreads()` [#4503](https://github.com/GetStream/stream-chat-swift/pull/4503)
 - Add `ChatChannel.canCreateAttachment` [#4508](https://github.com/GetStream/stream-chat-swift/pull/4508)
 - Add `matchedTerms` to `UnifiedSearchMessageResult` [#4512](https://github.com/GetStream/stream-chat-swift/pull/4512)
+- Add `updatePoll()`, `partialUpdatePoll()`, `updatePollOption()` and `deletePollOption()` to `PollController` [#4517](https://github.com/GetStream/stream-chat-swift/pull/4517)
+- Add `PollListController` and `PollList` for querying polls [#4517](https://github.com/GetStream/stream-chat-swift/pull/4517)
+- Add `isInvisible` to `CurrentChatUserController.updateUserData()` and `ConnectedUser.update()` [#4518](https://github.com/GetStream/stream-chat-swift/pull/4518)
 ### 🐞 Fixed
 - Fix duplicate mark read requests for channels that are already read [#4490](https://github.com/GetStream/stream-chat-swift/pull/4490)
 - Recreate a damaged local database on the next app launch [#4513](https://github.com/GetStream/stream-chat-swift/pull/4513)
 - Send delivery receipts for channels loaded with `ChannelList` and `ChatClient.queryGroupedChannels` [#4500](https://github.com/GetStream/stream-chat-swift/pull/4500)
 - Fix draft messages losing local attachments when they also include a remote-URL attachment [#4510](https://github.com/GetStream/stream-chat-swift/pull/4510)
+- Fix polls keeping a removed vote limit, removed options with their votes, and outdated voters [#4517](https://github.com/GetStream/stream-chat-swift/pull/4517)
+- Fix the current user's votes missing from `Poll.ownVotes` after a poll becomes anonymous [#4517](https://github.com/GetStream/stream-chat-swift/pull/4517)
 - Fix another user's removed reaction staying in the reaction list [#4519](https://github.com/GetStream/stream-chat-swift/pull/4519)
 ### 🔄 Changed
 - Editing or deleting a message after the channel's edit or delete window fails with `ClientError.MessageEditWindowExpired` or `ClientError.MessageDeleteWindowExpired` [#4495](https://github.com/GetStream/stream-chat-swift/pull/4495)

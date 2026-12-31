@@ -26,6 +26,7 @@ class PollDTO: NSManagedObject {
     @NSManaged var latestVotes: Set<PollVoteDTO>
     @NSManaged var message: MessageDTO?
     @NSManaged var options: NSOrderedSet
+    @NSManaged var queries: Set<PollListQueryDTO>
     @NSManaged var latestVotesByOption: Set<PollOptionDTO>
     @NSManaged var nameTranslations: [String: String]?
     @NSManaged var descriptionTranslations: [String: String]?
@@ -74,6 +75,38 @@ class PollDTO: NSManagedObject {
         PollDTO.applyPrefetchingState(to: request)
         request.sortDescriptors = [NSSortDescriptor(keyPath: \PollDTO.updatedAt, ascending: false)]
         request.predicate = NSPredicate(format: "id == %@", pollId)
+        return request
+    }
+
+    static func pollListFetchRequest(query: PollListQuery) -> NSFetchRequest<PollDTO> {
+        let request = NSFetchRequest<PollDTO>(entityName: PollDTO.entityName)
+        PollDTO.applyPrefetchingState(to: request)
+        request.predicate = NSPredicate(format: "ANY queries.queryHash == %@", query.queryHash)
+
+        var sortDescriptors = query.sort.compactMap { sorting -> NSSortDescriptor? in
+            switch sorting.key {
+            case .createdAt:
+                return NSSortDescriptor(keyPath: \PollDTO.createdAt, ascending: sorting.isAscending)
+            case .id:
+                return NSSortDescriptor(keyPath: \PollDTO.id, ascending: sorting.isAscending)
+            case .isClosed:
+                return NSSortDescriptor(keyPath: \PollDTO.isClosed, ascending: sorting.isAscending)
+            case .name:
+                return NSSortDescriptor(keyPath: \PollDTO.name, ascending: sorting.isAscending)
+            case .updatedAt:
+                return NSSortDescriptor(keyPath: \PollDTO.updatedAt, ascending: sorting.isAscending)
+            default:
+                return nil
+            }
+        }
+        // Matches the order of the server, where `id` is descending when the other keys have different directions.
+        if sortDescriptors.isEmpty {
+            sortDescriptors = [NSSortDescriptor(keyPath: \PollDTO.createdAt, ascending: true)]
+        }
+        if !query.sort.contains(where: { $0.key == .id }) {
+            sortDescriptors.append(NSSortDescriptor(keyPath: \PollDTO.id, ascending: sortDescriptors.allSatisfy(\.ascending)))
+        }
+        request.sortDescriptors = sortDescriptors
         return request
     }
 }
@@ -149,11 +182,30 @@ extension PollDTO {
     }
 }
 
+private extension PollPayload {
+    // The vote counts of the payload can include votes of options that were removed from the poll.
+    var voteCountsByCurrentOption: [String: Int] {
+        let optionIds = Set(options.map(\.id))
+        return voteCountsByOption.filter { optionIds.contains($0.key) }
+    }
+
+    var voteCountOfCurrentOptions: Int {
+        let removedVoteCount = voteCountsByOption.values.reduce(0, +) - voteCountsByCurrentOption.values.reduce(0, +)
+        return voteCount - removedVoteCount
+    }
+}
+
 extension NSManagedObjectContext {
     @discardableResult
     func savePoll(payload: PollPayload, cache: PreWarmedCache?, fromEvent: Bool) throws -> PollDTO {
         let pollDto = PollDTO.loadOrCreate(pollId: payload.id, context: self, cache: cache)
-        
+
+        // Deleting an option changes the vote counts, so it happens before they are set from the payload.
+        let optionIds = Set(payload.options.map(\.id))
+        for option in pollDto.options.array as? [PollOptionDTO] ?? [] where !optionIds.contains(option.id) {
+            try deletePollOption(id: option.id, pollId: payload.id)
+        }
+
         pollDto.allowAnswers = payload.allowAnswers
         pollDto.allowUserSuggestedOptions = payload.allowUserSuggestedOptions
         pollDto.answersCount = payload.answersCount
@@ -166,12 +218,10 @@ extension NSManagedObjectContext {
         pollDto.originalLanguage = I18n.originalLanguage(from: payload.nameI18n)
         pollDto.descriptionOriginalLanguage = I18n.originalLanguage(from: payload.descriptionI18n)
         pollDto.updatedAt = payload.updatedAt.bridgeDate
-        pollDto.voteCount = payload.voteCount
-        pollDto.voteCountsByOption = payload.voteCountsByOption
+        pollDto.voteCount = payload.voteCountOfCurrentOptions
+        pollDto.voteCountsByOption = payload.voteCountsByCurrentOption
         pollDto.isClosed = payload.isClosed ?? false
-        if let maxVotesAllowed = payload.maxVotesAllowed {
-            pollDto.maxVotesAllowed = NSNumber(value: maxVotesAllowed)
-        }
+        pollDto.maxVotesAllowed = payload.maxVotesAllowed.map { NSNumber(value: $0) }
         pollDto.votingVisibility = payload.votingVisibility.rawValue
         
         if !payload.custom.isEmpty {
@@ -183,28 +233,25 @@ extension NSManagedObjectContext {
         if let userPayload = payload.createdBy {
             pollDto.createdBy = try saveUser(payload: userPayload, query: nil, cache: cache)
         } else {
-            pollDto.createdBy = UserDTO.loadOrCreate(id: payload.createdById, context: self, cache: cache)
+            pollDto.createdBy = user(id: payload.createdById)
         }
-        pollDto.options = try NSOrderedSet(
-            array: payload.options.map { payload in
-                let optionDto = try savePollOption(
-                    payload: payload,
-                    pollId: payload.id,
-                    cache: cache
-                )
-                optionDto.poll = pollDto
-                return optionDto
-            }
-        )
+        let optionDtos = try payload.options.map { payload in
+            let optionDto = try savePollOption(
+                payload: payload,
+                pollId: payload.id,
+                cache: cache
+            )
+            optionDto.poll = pollDto
+            return optionDto
+        }
+        let optionDtosById = Dictionary(optionDtos.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        pollDto.options = NSOrderedSet(array: optionDtos)
+        for optionDto in optionDtos where payload.latestVotesByOption[optionDto.id] == nil {
+            optionDto.latestVotes = []
+        }
         pollDto.latestVotesByOption = try Set(
             payload.latestVotesByOption.compactMap { optionId, votesByOption in
-                let optionDto = PollOptionDTO.loadOrCreate(
-                    pollId: payload.id,
-                    optionId: optionId,
-                    context: self,
-                    cache: cache
-                )
-                optionDto.poll = pollDto
+                guard let optionDto = optionDtosById[optionId] else { return nil }
                 optionDto.latestVotes = Set(
                     try votesByOption.compactMap { vote in
                         let voteDto = try savePollVote(payload: vote, query: nil, cache: cache)
@@ -245,6 +292,22 @@ extension NSManagedObjectContext {
         return pollDto
     }
     
+    @discardableResult
+    func savePolls(payload: QueryPollsResponse, query: PollListQuery) -> [PollDTO] {
+        let cache = payload.getPayloadToModelIdMappings(context: self)
+        // The payload is saved like an event payload, because own votes are missing from it and the local ones have to be kept.
+        let polls = payload.polls.compactMapLoggingError {
+            try savePoll(payload: $0, cache: cache, fromEvent: true)
+        }
+        let queryDTO = PollListQueryDTO.loadOrCreate(queryHash: query.queryHash, context: self)
+        if query.pagination.cursor == nil {
+            queryDTO.polls = Set(polls)
+        } else {
+            queryDTO.polls.formUnion(polls)
+        }
+        return polls
+    }
+
     func poll(id: String) throws -> PollDTO? {
         PollDTO.load(pollId: id, context: self)
     }

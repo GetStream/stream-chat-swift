@@ -259,6 +259,150 @@ public class PollController: DataController, DelegateCallable, DataStoreProvider
         )
     }
     
+    /// Updates the whole poll.
+    ///
+    /// Properties you leave out are reset to their defaults, except `enforceUniqueVote`, which keeps its value,
+    /// and `votingVisibility`, which stays anonymous when an anonymous poll already has votes or answers.
+    /// Use ``partialUpdatePoll(name:allowAnswers:allowUserSuggestedOptions:description:enforceUniqueVote:isClosed:maxVotesAllowed:votingVisibility:extraData:unsetProperties:completion:)``
+    /// to change only some of the properties.
+    ///
+    /// - Parameters:
+    ///   - name: The name of the poll.
+    ///   - allowAnswers: Whether users can add their own answers.
+    ///   - allowUserSuggestedOptions: Whether users can suggest options.
+    ///   - description: The description of the poll.
+    ///   - enforceUniqueVote: Whether a user can vote for one option only. The current value is kept if `nil` is passed.
+    ///   - isClosed: Whether the poll is closed for voting.
+    ///   - maxVotesAllowed: The maximum number of votes per user.
+    ///   - votingVisibility: The visibility of the votes.
+    ///   - options: The existing options to keep, with their current or changed text and custom data. Options you leave out
+    ///   are removed. Use ``suggestPollOption(text:position:extraData:completion:)`` to add an option.
+    ///   - extraData: The custom data of the poll.
+    ///   - completion: A closure to be called upon completion, with an optional `Error` if something went wrong.
+    public func updatePoll(
+        name: String,
+        allowAnswers: Bool? = nil,
+        allowUserSuggestedOptions: Bool? = nil,
+        description: String? = nil,
+        enforceUniqueVote: Bool? = nil,
+        isClosed: Bool? = nil,
+        maxVotesAllowed: Int? = nil,
+        votingVisibility: VotingVisibility? = nil,
+        options: [PollOption],
+        extraData: [String: RawJSON]? = nil,
+        completion: (@MainActor (Error?) -> Void)? = nil
+    ) {
+        pollsRepository.updatePoll(
+            pollId: pollId,
+            name: name,
+            allowAnswers: allowAnswers,
+            allowUserSuggestedOptions: allowUserSuggestedOptions,
+            description: description,
+            enforceUniqueVote: enforceUniqueVote,
+            isClosed: isClosed,
+            maxVotesAllowed: maxVotesAllowed,
+            votingVisibility: votingVisibility,
+            options: options,
+            custom: extraData
+        ) { error in
+            self.callback {
+                completion?(error)
+            }
+        }
+    }
+
+    /// Updates only the given properties of the poll.
+    ///
+    /// Properties you leave out keep their values. The options of the poll can't be changed with this method.
+    /// Use ``updatePollOption(optionId:text:extraData:completion:)``, ``deletePollOption(optionId:completion:)`` or
+    /// ``suggestPollOption(text:position:extraData:completion:)`` instead.
+    ///
+    /// - Parameters:
+    ///   - name: The name of the poll.
+    ///   - allowAnswers: Whether users can add their own answers.
+    ///   - allowUserSuggestedOptions: Whether users can suggest options.
+    ///   - description: The description of the poll. An empty string clears it.
+    ///   - enforceUniqueVote: Whether a user can vote for one option only.
+    ///   - isClosed: Whether the poll is closed for voting.
+    ///   - maxVotesAllowed: The maximum number of votes per user. To clear the limit, leave this out and pass
+    ///   `["max_votes_allowed": .nil]` as `extraData`. Clearing the limit fails if the poll has no limit.
+    ///   - votingVisibility: The visibility of the votes.
+    ///   - extraData: The custom fields to set. Other custom fields keep their values.
+    ///   - unsetProperties: The names of the custom fields to remove. Only custom fields can be removed.
+    ///   - completion: A closure to be called upon completion, with an optional `Error` if something went wrong.
+    public func partialUpdatePoll(
+        name: String? = nil,
+        allowAnswers: Bool? = nil,
+        allowUserSuggestedOptions: Bool? = nil,
+        description: String? = nil,
+        enforceUniqueVote: Bool? = nil,
+        isClosed: Bool? = nil,
+        maxVotesAllowed: Int? = nil,
+        votingVisibility: VotingVisibility? = nil,
+        extraData: [String: RawJSON]? = nil,
+        unsetProperties: [String]? = nil,
+        completion: (@MainActor (Error?) -> Void)? = nil
+    ) {
+        pollsRepository.partialUpdatePoll(
+            pollId: pollId,
+            name: name,
+            allowAnswers: allowAnswers,
+            allowUserSuggestedOptions: allowUserSuggestedOptions,
+            description: description,
+            enforceUniqueVote: enforceUniqueVote,
+            isClosed: isClosed,
+            maxVotesAllowed: maxVotesAllowed,
+            votingVisibility: votingVisibility,
+            custom: extraData,
+            unset: unsetProperties
+        ) { error in
+            self.callback {
+                completion?(error)
+            }
+        }
+    }
+
+    /// Updates the text and custom data of a poll option.
+    ///
+    /// - Parameters:
+    ///   - optionId: The identifier of the option to update.
+    ///   - text: The new text. It must differ from the current text of every option in the poll, including this one.
+    ///   - extraData: The custom data of the option. The current custom data is cleared if `nil` is passed.
+    ///   - completion: A closure to be called upon completion, with an optional `Error` if something went wrong.
+    public func updatePollOption(
+        optionId: String,
+        text: String,
+        extraData: [String: RawJSON]? = nil,
+        completion: (@MainActor (Error?) -> Void)? = nil
+    ) {
+        pollsRepository.updatePollOption(
+            pollId: pollId,
+            optionId: optionId,
+            text: text,
+            custom: extraData
+        ) { error in
+            self.callback {
+                completion?(error)
+            }
+        }
+    }
+
+    /// Deletes an option of the poll together with its votes.
+    ///
+    /// - Parameters:
+    ///   - optionId: The identifier of the option to delete.
+    ///   - completion: A closure to be called upon completion, with an optional `Error` if something went wrong.
+    public func deletePollOption(
+        optionId: String,
+        completion: (@MainActor (Error?) -> Void)? = nil
+    ) {
+        pollsRepository.deletePollOption(pollId: pollId, optionId: optionId) { error in
+            self.callback {
+                completion?(error)
+            }
+        }
+    }
+
     // MARK: - private
     
     private func startObserversIfNeeded() {

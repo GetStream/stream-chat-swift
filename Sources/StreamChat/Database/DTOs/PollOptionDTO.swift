@@ -85,6 +85,7 @@ extension PollOptionDTO {
 }
 
 extension NSManagedObjectContext {
+    @discardableResult
     func savePollOption(
         payload: PollOptionPayload,
         pollId: String,
@@ -109,5 +110,25 @@ extension NSManagedObjectContext {
     
     func option(id: String, pollId: String) throws -> PollOptionDTO? {
         PollOptionDTO.load(optionId: id, context: self)
+    }
+
+    func deletePollOption(id: String, pollId: String) throws {
+        // The relationships are cleared right away, because the poll can be converted to a model in the same write.
+        for vote in PollVoteDTO.load(optionId: id, pollId: pollId, context: self) {
+            vote.option = nil
+            vote.poll = nil
+            delete(vote)
+        }
+        if let poll = try poll(id: pollId), var voteCountsByOption = poll.voteCountsByOption {
+            voteCountsByOption[id] = nil
+            poll.voteCountsByOption = voteCountsByOption
+            // Votes that aren't synced yet are missing from `voteCount`, so it can't be reduced by the count of the option.
+            poll.voteCount = voteCountsByOption.values.reduce(0, +)
+        }
+        // Options are stored by their id only, so the stored one can belong to another poll.
+        guard let option = try option(id: id, pollId: pollId), option.poll?.id == pollId else { return }
+        option.poll?.latestVotesByOption.remove(option)
+        option.poll = nil
+        delete(option)
     }
 }

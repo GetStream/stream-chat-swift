@@ -381,6 +381,107 @@ final class ConnectionRepository_Tests: XCTestCase {
         XCTAssertTrue(engine.send_jsonMessages.isEmpty)
     }
 
+    func test_webSocketReconnection_doesNotResendInvisible() throws {
+        for isInvisible in [true, false] {
+            let engine = WebSocketEngine_Mock()
+            let webSocketClient = makeWebSocketClient(engine: engine)
+            let token = Token.unique(userId: "luke")
+            let delegate = ConnectionDetailsProviderDelegate_Spy()
+            delegate.provideTokenResult = .success(token)
+            webSocketRequestEncoder.connectionDetailsProviderDelegate = delegate
+            repository = makeRepository(webSocketClient: webSocketClient)
+            let userInfo = UserInfo(
+                id: "luke",
+                name: "Luke",
+                imageURL: URL(string: "https://path/to/image"),
+                isInvisible: isInvisible,
+                language: .english,
+                privacySettings: .init(typingIndicators: .init(enabled: true)),
+                extraData: ["color": .string("blue")]
+            )
+            repository.updateWebSocketEndpoint(with: token, userInfo: userInfo)
+
+            webSocketClient.connect()
+            engine.simulateConnectionSuccess()
+            XCTAssertEqual(try invisible(inAuthFrame: engine.send_jsonMessages.last), isInvisible)
+
+            repository.handleConnectionUpdate(
+                state: .connected(healthCheckInfo: HealthCheckInfo(connectionId: .unique)),
+                onExpiredToken: {}
+            )
+            engine.simulateDisconnect()
+            webSocketClient.connect()
+            engine.simulateConnectionSuccess()
+
+            XCTAssertEqual(engine.send_jsonMessages.count, 2)
+            let frame = try XCTUnwrap(engine.send_jsonMessages.last)
+            AssertJSONEqual(frame, [
+                "token": token.rawValue,
+                "products": ["chat"] as NSArray,
+                "user_details": [
+                    "id": "luke",
+                    "name": "Luke",
+                    "image": "https://path/to/image",
+                    "language": "en",
+                    "privacy_settings": ["typing_indicators": ["enabled": true]],
+                    "custom": ["color": "blue"]
+                ] as [String: Any]
+            ])
+        }
+    }
+
+    func test_webSocketReconnection_whenNeverConnected_resendsInvisible() throws {
+        let engine = WebSocketEngine_Mock()
+        let webSocketClient = makeWebSocketClient(engine: engine)
+        let token = Token.unique(userId: "luke")
+        let delegate = ConnectionDetailsProviderDelegate_Spy()
+        delegate.provideTokenResult = .success(token)
+        webSocketRequestEncoder.connectionDetailsProviderDelegate = delegate
+        repository = makeRepository(webSocketClient: webSocketClient)
+        repository.updateWebSocketEndpoint(with: token, userInfo: UserInfo(id: "luke", isInvisible: true))
+
+        webSocketClient.connect()
+        engine.simulateConnectionSuccess()
+        repository.handleConnectionUpdate(state: .disconnected(source: .systemInitiated), onExpiredToken: {})
+        engine.simulateDisconnect()
+        webSocketClient.connect()
+        engine.simulateConnectionSuccess()
+
+        XCTAssertEqual(engine.send_jsonMessages.count, 2)
+        XCTAssertEqual(try invisible(inAuthFrame: engine.send_jsonMessages.last), true)
+    }
+
+    func test_updateWebSocketEndpoint_afterConnected_sendsNewInvisible() throws {
+        let engine = WebSocketEngine_Mock()
+        let webSocketClient = makeWebSocketClient(engine: engine)
+        let token = Token.unique(userId: "luke")
+        let delegate = ConnectionDetailsProviderDelegate_Spy()
+        delegate.provideTokenResult = .success(token)
+        webSocketRequestEncoder.connectionDetailsProviderDelegate = delegate
+        repository = makeRepository(webSocketClient: webSocketClient)
+        repository.updateWebSocketEndpoint(with: token, userInfo: UserInfo(id: "luke", isInvisible: true))
+
+        webSocketClient.connect()
+        engine.simulateConnectionSuccess()
+        repository.handleConnectionUpdate(
+            state: .connected(healthCheckInfo: HealthCheckInfo(connectionId: .unique)),
+            onExpiredToken: {}
+        )
+        engine.simulateDisconnect()
+        repository.updateWebSocketEndpoint(with: token, userInfo: UserInfo(id: "luke", isInvisible: false))
+        webSocketClient.connect()
+        engine.simulateConnectionSuccess()
+
+        XCTAssertEqual(engine.send_jsonMessages.count, 2)
+        XCTAssertEqual(try invisible(inAuthFrame: engine.send_jsonMessages.last), false)
+    }
+
+    private func invisible(inAuthFrame frame: Data?) throws -> Bool? {
+        let json = try JSONSerialization.jsonObject(with: XCTUnwrap(frame)) as? [String: Any]
+        let userDetails = try XCTUnwrap(json?["user_details"] as? [String: Any])
+        return userDetails["invisible"] as? Bool
+    }
+
     private func makeWebSocketClient(engine: WebSocketEngine_Mock) -> WebSocketClient {
         var environment = WebSocketClient.Environment.mock
         environment.createEngine = { _, _, _ in engine }

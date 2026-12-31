@@ -10,6 +10,7 @@ final class CurrentUserUpdater_Mock: CurrentUserUpdater, @unchecked Sendable {
     @Atomic var updateUserData_currentUserId: UserId?
     @Atomic var updateUserData_name: String?
     @Atomic var updateUserData_imageURL: URL?
+    @Atomic var updateUserData_isInvisible: Bool?
     @Atomic var updateUserData_userExtraData: [String: RawJSON]?
     @Atomic var updateUserData_privacySettings: UserPrivacySettings?
     @Atomic var updateUserData_unset: Set<String>?
@@ -62,6 +63,7 @@ final class CurrentUserUpdater_Mock: CurrentUserUpdater, @unchecked Sendable {
         currentUserId: UserId,
         name: String?,
         imageURL: URL?,
+        isInvisible: Bool?,
         privacySettings: UserPrivacySettings?,
         role: UserRole?,
         teamsRole: [TeamId: UserRole]?,
@@ -72,6 +74,7 @@ final class CurrentUserUpdater_Mock: CurrentUserUpdater, @unchecked Sendable {
         updateUserData_currentUserId = currentUserId
         updateUserData_name = name
         updateUserData_imageURL = imageURL
+        updateUserData_isInvisible = isInvisible
         updateUserData_userExtraData = userExtraData
         updateUserData_privacySettings = privacySettings
         updateUserData_unset = unset
@@ -172,6 +175,7 @@ final class CurrentUserUpdater_Mock: CurrentUserUpdater, @unchecked Sendable {
         updateUserData_currentUserId = nil
         updateUserData_name = nil
         updateUserData_imageURL = nil
+        updateUserData_isInvisible = nil
         updateUserData_privacySettings = nil
         updateUserData_userExtraData = nil
         updateUserData_unset = nil

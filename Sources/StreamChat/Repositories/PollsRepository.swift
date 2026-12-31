@@ -184,6 +184,84 @@ class PollsRepository: @unchecked Sendable {
         }
     }
     
+    func updatePoll(
+        pollId: String,
+        name: String,
+        allowAnswers: Bool?,
+        allowUserSuggestedOptions: Bool?,
+        description: String?,
+        enforceUniqueVote: Bool?,
+        isClosed: Bool?,
+        maxVotesAllowed: Int?,
+        votingVisibility: VotingVisibility?,
+        options: [PollOption],
+        custom: [String: RawJSON]?,
+        completion: (@Sendable (Error?) -> Void)? = nil
+    ) {
+        let request = UpdatePollRequest(
+            allowAnswers: allowAnswers,
+            allowUserSuggestedOptions: allowUserSuggestedOptions,
+            custom: custom,
+            description: description,
+            enforceUniqueVote: enforceUniqueVote,
+            id: pollId,
+            isClosed: isClosed,
+            maxVotesAllowed: maxVotesAllowed,
+            name: name,
+            options: options.map { PollOptionRequest(custom: $0.extraData, id: $0.id, text: $0.text) },
+            votingVisibility: votingVisibility
+        )
+        apiClient.request(endpoint: .updatePoll(updatePollRequest: request)) {
+            self.saveUpdatedPoll(from: $0, completion: completion)
+        }
+    }
+
+    func partialUpdatePoll(
+        pollId: String,
+        name: String?,
+        allowAnswers: Bool?,
+        allowUserSuggestedOptions: Bool?,
+        description: String?,
+        enforceUniqueVote: Bool?,
+        isClosed: Bool?,
+        maxVotesAllowed: Int?,
+        votingVisibility: VotingVisibility?,
+        custom: [String: RawJSON]?,
+        unset: [String]?,
+        completion: (@Sendable (Error?) -> Void)? = nil
+    ) {
+        let properties: [String: RawJSON?] = [
+            "allow_answers": allowAnswers.map { .bool($0) },
+            "allow_user_suggested_options": allowUserSuggestedOptions.map { .bool($0) },
+            "description": description.map { .string($0) },
+            "enforce_unique_vote": enforceUniqueVote.map { .bool($0) },
+            "is_closed": isClosed.map { .bool($0) },
+            "max_votes_allowed": maxVotesAllowed.map { .number(Double($0)) },
+            "name": name.map { .string($0) },
+            "voting_visibility": votingVisibility.map { .string($0.rawValue) }
+        ]
+        let set = (custom ?? [:]).merging(properties.compactMapValues { $0 }) { _, property in property }
+        let request = UpdatePollPartialRequestBody(set: set.isEmpty ? nil : set, unset: unset)
+        apiClient.request(endpoint: .updatePollPartial(pollId: pollId, updatePollPartialRequest: request)) {
+            self.saveUpdatedPoll(from: $0, completion: completion)
+        }
+    }
+
+    // The payload is saved like an event payload, because own votes are missing from it and the local ones have to be kept.
+    private func saveUpdatedPoll(
+        from result: Result<PollPayloadResponse, Error>,
+        completion: (@Sendable (Error?) -> Void)?
+    ) {
+        switch result {
+        case let .success(response):
+            database.write({ session in
+                try session.savePoll(payload: response.poll, cache: nil, fromEvent: true)
+            }, completion: { completion?($0) })
+        case let .failure(error):
+            completion?(error)
+        }
+    }
+
     func closePoll(
         pollId: String,
         completion: (@Sendable (Error?) -> Void)? = nil
@@ -234,6 +312,67 @@ class PollsRepository: @unchecked Sendable {
         )
     }
     
+    func updatePollOption(
+        pollId: String,
+        optionId: String,
+        text: String,
+        custom: [String: RawJSON]?,
+        completion: (@Sendable (Error?) -> Void)? = nil
+    ) {
+        let request = UpdatePollOptionRequest(custom: custom, id: optionId, text: text)
+        apiClient.request(
+            endpoint: .updatePollOption(pollId: pollId, updatePollOptionRequest: request)
+        ) { (result: Result<PollOptionResponse, Error>) in
+            switch result {
+            case let .success(response):
+                self.database.write({ session in
+                    guard try session.option(id: optionId, pollId: pollId)?.poll?.id == pollId else { return }
+                    let option = try session.savePollOption(payload: response.pollOption, pollId: pollId, cache: nil)
+                    // Observers of the poll and the message aren't notified about changes in the option.
+                    if let poll = option.poll {
+                        poll.id = poll.id
+                    }
+                    if let message = option.poll?.message {
+                        message.id = message.id
+                    }
+                }, completion: { completion?($0) })
+            case let .failure(error):
+                completion?(error)
+            }
+        }
+    }
+
+    func deletePollOption(
+        pollId: String,
+        optionId: String,
+        completion: (@Sendable (Error?) -> Void)? = nil
+    ) {
+        apiClient.request(
+            endpoint: .deletePollOption(pollId: pollId, optionId: optionId)
+        ) { (result: Result<EmptyResponse, Error>) in
+            if let error = result.error {
+                completion?(error)
+                return
+            }
+            self.database.write({ session in
+                try session.deletePollOption(id: optionId, pollId: pollId)
+            }, completion: { completion?($0) })
+        }
+    }
+
+    func queryPolls(_ query: PollListQuery) async throws -> PollListResponse {
+        let response = try await apiClient.request(endpoint: .queryPolls(queryPollsRequest: query.toRequest()))
+        let polls = try await withCheckedThrowingContinuation { continuation in
+            database.write(
+                converting: { session in
+                    session.savePolls(payload: response, query: query).compactMapLoggingError { try $0.asModel() }
+                },
+                completion: { continuation.resume(with: $0) }
+            )
+        }
+        return PollListResponse(polls: polls, next: response.next.flatMap { $0.isEmpty ? nil : $0 })
+    }
+
     func queryPollVotes(
         query: PollVoteListQuery,
         completion: (@Sendable (Result<VotePaginationResponse, Error>) -> Void)? = nil
@@ -306,6 +445,11 @@ class PollsRepository: @unchecked Sendable {
         }
     }
     
+    struct PollListResponse: Sendable {
+        let polls: [Poll]
+        let next: String?
+    }
+
     struct VotePaginationResponse {
         var votes: [PollVote]
         var next: String?
