@@ -495,9 +495,19 @@
         <relationship name="latestVotesByOption" optional="YES" toMany="YES" deletionRule="Nullify" destinationEntity="PollOptionDTO" inverseName="pollLatestVotes" inverseEntity="PollOptionDTO"/>
         <relationship name="message" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="MessageDTO" inverseName="poll" inverseEntity="MessageDTO"/>
         <relationship name="options" optional="YES" toMany="YES" deletionRule="Nullify" ordered="YES" destinationEntity="PollOptionDTO" inverseName="poll" inverseEntity="PollOptionDTO"/>
+        <relationship name="queries" optional="YES" toMany="YES" deletionRule="Nullify" destinationEntity="PollListQueryDTO" inverseName="polls" inverseEntity="PollListQueryDTO"/>
         <uniquenessConstraints>
             <uniquenessConstraint>
                 <constraint value="id"/>
+            </uniquenessConstraint>
+        </uniquenessConstraints>
+    </entity>
+    <entity name="PollListQueryDTO" representedClassName="PollListQueryDTO" syncable="YES">
+        <attribute name="queryHash" attributeType="String"/>
+        <relationship name="polls" optional="YES" toMany="YES" deletionRule="Nullify" destinationEntity="PollDTO" inverseName="queries" inverseEntity="PollDTO"/>
+        <uniquenessConstraints>
+            <uniquenessConstraint>
+                <constraint value="queryHash"/>
             </uniquenessConstraint>
         </uniquenessConstraints>
     </entity>

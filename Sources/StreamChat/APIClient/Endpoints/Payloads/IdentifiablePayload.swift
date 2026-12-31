@@ -104,6 +104,16 @@ extension QueryUsersResponse: IdentifiablePayloadProxy {
     }
 }
 
+extension QueryPollsResponse: IdentifiablePayloadProxy {
+    func fillIds(cache: inout [DatabaseType: Set<DatabaseId>]) {
+        polls.forEach { poll in
+            poll.createdBy?.fillIds(cache: &cache)
+            poll.latestAnswers.compactMap(\.user).fillIds(cache: &cache)
+            poll.latestVotesByOption.values.joined().compactMap(\.user).fillIds(cache: &cache)
+        }
+    }
+}
+
 extension MessageReactionsPayload: IdentifiablePayloadProxy {
     func fillIds(cache: inout [DatabaseType: Set<DatabaseId>]) {
         reactions.fillIds(cache: &cache)

@@ -690,6 +690,10 @@ class DatabaseSession_Mock: DatabaseSession {
         try underlyingSession.savePoll(payload: payload, cache: cache, fromEvent: fromEvent)
     }
     
+    func savePolls(payload: QueryPollsResponse, query: PollListQuery) -> [PollDTO] {
+        underlyingSession.savePolls(payload: payload, query: query)
+    }
+
     func savePollVotes(
         payload: PollVoteListResponse,
         query: PollVoteListQuery?,
@@ -742,6 +746,14 @@ class DatabaseSession_Mock: DatabaseSession {
     
     func deletePoll(pollId: String) throws -> PollDTO? {
         try underlyingSession.deletePoll(pollId: pollId)
+    }
+
+    func deletePollOption(id: String, pollId: String) throws {
+        try underlyingSession.deletePollOption(id: id, pollId: pollId)
+    }
+
+    func savePollOption(payload: PollOptionPayload, pollId: String, cache: PreWarmedCache?) throws -> PollOptionDTO {
+        try underlyingSession.savePollOption(payload: payload, pollId: pollId, cache: cache)
     }
     
     func removePollVote(with id: String, pollId: String) throws -> PollVoteDTO? {

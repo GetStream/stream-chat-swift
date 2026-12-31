@@ -111,6 +111,10 @@ final class EndpointPathTests: XCTestCase {
         XCTAssertFalse(EndpointPath.queryPollVotes(pollId: "test_poll").shouldBeQueuedOffline)
         XCTAssertFalse(EndpointPath.castPollVote(messageId: "test_message", pollId: "test_poll").shouldBeQueuedOffline)
         XCTAssertFalse(EndpointPath.deletePollVote(messageId: "test_message", pollId: "test_poll", voteId: "test_vote").shouldBeQueuedOffline)
+        XCTAssertFalse(EndpointPath.deletePollOption(pollId: "test_poll", optionId: "test_option").shouldBeQueuedOffline)
+        XCTAssertFalse(EndpointPath.queryPolls.shouldBeQueuedOffline)
+        XCTAssertFalse(EndpointPath.updatePoll.shouldBeQueuedOffline)
+        XCTAssertFalse(EndpointPath.updatePollOption(pollId: "test_poll").shouldBeQueuedOffline)
     }
 
     func test_reminders_shouldNOTBeQueuedOffline() {
@@ -319,6 +323,10 @@ final class EndpointPathTests: XCTestCase {
         assertResultEncodingAndDecoding(.queryPollVotes(pollId: "test_poll"))
         assertResultEncodingAndDecoding(.castPollVote(messageId: "test_message", pollId: "test_poll"))
         assertResultEncodingAndDecoding(.deletePollVote(messageId: "test_message", pollId: "test_poll", voteId: "test_vote"))
+        assertResultEncodingAndDecoding(.deletePollOption(pollId: "test_poll", optionId: "test_option"))
+        assertResultEncodingAndDecoding(.queryPolls)
+        assertResultEncodingAndDecoding(.updatePoll)
+        assertResultEncodingAndDecoding(.updatePollOption(pollId: "test_poll"))
 
         assertResultEncodingAndDecoding(.queryDrafts)
         assertResultEncodingAndDecoding(.getDraft(type: "messaging", id: "draft_channel"))

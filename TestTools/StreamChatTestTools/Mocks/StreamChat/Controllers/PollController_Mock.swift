@@ -16,6 +16,14 @@ final class PollController_Mock: PollController, @unchecked Sendable {
     @Atomic var closePollVote_completion_result: Result<Void, Error>?
     @Atomic var suggestPollOption_called = false
     @Atomic var suggestPollOption_completion_result: Result<Void, Error>?
+    @Atomic var updatePoll_called = false
+    @Atomic var updatePoll_completion_result: Result<Void, Error>?
+    @Atomic var partialUpdatePoll_called = false
+    @Atomic var partialUpdatePoll_completion_result: Result<Void, Error>?
+    @Atomic var updatePollOption_called = false
+    @Atomic var updatePollOption_completion_result: Result<Void, Error>?
+    @Atomic var deletePollOption_called = false
+    @Atomic var deletePollOption_completion_result: Result<Void, Error>?
 
     var poll_simulated: Poll?
     override var poll: Poll? {
@@ -74,5 +82,57 @@ final class PollController_Mock: PollController, @unchecked Sendable {
     ) {
         suggestPollOption_called = true
         suggestPollOption_completion_result?.invoke(with: completion)
+    }
+
+    override func updatePoll(
+        name: String,
+        allowAnswers: Bool? = nil,
+        allowUserSuggestedOptions: Bool? = nil,
+        description: String? = nil,
+        enforceUniqueVote: Bool? = nil,
+        isClosed: Bool? = nil,
+        maxVotesAllowed: Int? = nil,
+        votingVisibility: VotingVisibility? = nil,
+        options: [PollOption],
+        extraData: [String: RawJSON]? = nil,
+        completion: (@MainActor (Error?) -> Void)? = nil
+    ) {
+        updatePoll_called = true
+        updatePoll_completion_result?.invoke(with: completion)
+    }
+
+    override func partialUpdatePoll(
+        name: String? = nil,
+        allowAnswers: Bool? = nil,
+        allowUserSuggestedOptions: Bool? = nil,
+        description: String? = nil,
+        enforceUniqueVote: Bool? = nil,
+        isClosed: Bool? = nil,
+        maxVotesAllowed: Int? = nil,
+        votingVisibility: VotingVisibility? = nil,
+        extraData: [String: RawJSON]? = nil,
+        unsetProperties: [String]? = nil,
+        completion: (@MainActor (Error?) -> Void)? = nil
+    ) {
+        partialUpdatePoll_called = true
+        partialUpdatePoll_completion_result?.invoke(with: completion)
+    }
+
+    override func updatePollOption(
+        optionId: String,
+        text: String,
+        extraData: [String: RawJSON]? = nil,
+        completion: (@MainActor (Error?) -> Void)? = nil
+    ) {
+        updatePollOption_called = true
+        updatePollOption_completion_result?.invoke(with: completion)
+    }
+
+    override func deletePollOption(
+        optionId: String,
+        completion: (@MainActor (Error?) -> Void)? = nil
+    ) {
+        deletePollOption_called = true
+        deletePollOption_completion_result?.invoke(with: completion)
     }
 }
