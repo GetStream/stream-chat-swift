@@ -364,6 +364,21 @@ extension ChatClient {
     }
 }
 
+// MARK: - Factory Methods for Creating Poll Lists
+
+extension ChatClient {
+    /// Creates an instance of ``PollList`` which represents an array of polls matching to the specified ``PollListQuery``.
+    ///
+    /// Loaded polls are stored in ``PollListState/polls``. Call ``PollList/get()`` for loading the first page.
+    ///
+    /// - Parameter query: The query specifies which polls are part of the list and how polls are sorted.
+    ///
+    /// - Returns: An instance of ``PollList`` which represents actions and the current state of the list.
+    public func makePollList(with query: PollListQuery = .init()) -> PollList {
+        PollList(query: query, client: self)
+    }
+}
+
 // MARK: - Factory Methods for Creating Scheduled Message Lists
 
 extension ChatClient {

@@ -147,4 +147,86 @@ final class PollsEndpoints_Tests: XCTestCase {
         XCTAssertEqual(endpoint.requiresToken, true)
         XCTAssertNil(endpoint.queryItems)
     }
+
+    func test_updatePoll() throws {
+        let request = UpdatePollRequest(
+            allowAnswers: true,
+            custom: ["color": .string("red")],
+            id: "test",
+            maxVotesAllowed: 2,
+            name: "Updated",
+            options: [PollOptionRequest(custom: ["rank": .number(1)], id: "option", text: "Option")],
+            votingVisibility: .anonymous
+        )
+        let endpoint = Endpoint<PollPayloadResponse>.updatePoll(updatePollRequest: request)
+
+        let expectedBody: [String: Any] = [
+            "allow_answers": true,
+            "custom": ["color": "red"],
+            "id": "test",
+            "max_votes_allowed": 2,
+            "name": "Updated",
+            "options": [["custom": ["rank": 1], "id": "option", "text": "Option"]],
+            "voting_visibility": "anonymous"
+        ]
+        let body = try AnyEndpoint(endpoint).bodyAsDictionary()
+
+        XCTAssertEqual(endpoint.method, .put)
+        XCTAssertEqual(endpoint.path.value, "/api/v2/polls")
+        XCTAssertEqual(endpoint.requiresConnectionId, false)
+        XCTAssertEqual(endpoint.requiresToken, true)
+        XCTAssertNil(endpoint.queryItems)
+        XCTAssertEqual(body as NSDictionary, expectedBody as NSDictionary)
+    }
+
+    func test_updatePollOption() throws {
+        let request = UpdatePollOptionRequest(custom: ["color": .string("red")], id: "option", text: "Updated")
+        let endpoint = Endpoint<PollOptionResponse>.updatePollOption(pollId: "test", updatePollOptionRequest: request)
+
+        let expectedBody: [String: Any] = ["custom": ["color": "red"], "id": "option", "text": "Updated"]
+        let body = try AnyEndpoint(endpoint).bodyAsDictionary()
+
+        XCTAssertEqual(endpoint.method, .put)
+        XCTAssertEqual(endpoint.path.value, "/api/v2/polls/test/options")
+        XCTAssertEqual(endpoint.requiresConnectionId, false)
+        XCTAssertEqual(endpoint.requiresToken, true)
+        XCTAssertNil(endpoint.queryItems)
+        XCTAssertEqual(body as NSDictionary, expectedBody as NSDictionary)
+    }
+
+    func test_deletePollOption() {
+        let endpoint = Endpoint<EmptyResponse>.deletePollOption(pollId: "test", optionId: "option")
+
+        XCTAssertEqual(endpoint.method, .delete)
+        XCTAssertEqual(endpoint.path.value, "/api/v2/polls/test/options/option")
+        XCTAssertEqual(endpoint.requiresConnectionId, false)
+        XCTAssertEqual(endpoint.requiresToken, true)
+        XCTAssertNil(endpoint.queryItems)
+        XCTAssertNil(endpoint.body)
+    }
+
+    func test_queryPolls() throws {
+        let request = QueryPollsRequest(
+            filter: Filter<PollListFilterScope>.equal(.isClosed, to: true),
+            limit: 10,
+            next: "cursor",
+            sort: [SortParamRequest(direction: -1, field: "created_at")]
+        )
+        let endpoint = Endpoint<QueryPollsResponse>.queryPolls(queryPollsRequest: request)
+
+        let expectedBody: [String: Any] = [
+            "filter": ["is_closed": ["$eq": true]],
+            "limit": 10,
+            "next": "cursor",
+            "sort": [["direction": -1, "field": "created_at"]]
+        ]
+        let body = try AnyEndpoint(endpoint).bodyAsDictionary()
+
+        XCTAssertEqual(endpoint.method, .post)
+        XCTAssertEqual(endpoint.path.value, "/api/v2/polls/query")
+        XCTAssertEqual(endpoint.requiresConnectionId, false)
+        XCTAssertEqual(endpoint.requiresToken, true)
+        XCTAssertNil(endpoint.queryItems)
+        XCTAssertEqual(body as NSDictionary, expectedBody as NSDictionary)
+    }
 }
