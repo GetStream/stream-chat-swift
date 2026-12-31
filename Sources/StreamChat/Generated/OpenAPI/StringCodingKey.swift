@@ -266,6 +266,7 @@ extension StringCodingKey {
     static let pollId: StringCodingKey = "poll_id"
     static let pollOption: StringCodingKey = "poll_option"
     static let pollVote: StringCodingKey = "poll_vote"
+    static let polls: StringCodingKey = "polls"
     static let predefinedFilter: StringCodingKey = "predefined_filter"
     static let preferences: StringCodingKey = "preferences"
     static let presence: StringCodingKey = "presence"

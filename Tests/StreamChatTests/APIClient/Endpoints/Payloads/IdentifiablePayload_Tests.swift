@@ -246,6 +246,19 @@ final class IdentifiablePayload_Tests: XCTestCase {
         XCTAssertEqual(userIds, ["u3"])
     }
 
+    func test_QueryPollsResponse_isIdentifiablePayload_recursively() {
+        let poll = dummyPollPayload(
+            id: "poll",
+            latestAnswers: [dummyPollVotePayload(pollId: "poll", isAnswer: true, user: .dummy(userId: "answerer"))],
+            latestVotesByOption: ["option": [dummyPollVotePayload(optionId: "option", pollId: "poll", user: .dummy(userId: "voter"))]],
+            user: .dummy(userId: "creator")
+        )
+
+        let ids = QueryPollsResponse(polls: [poll]).recursivelyGetAllIds()
+
+        XCTAssertEqual(ids, [UserDTO.className: ["answerer", "creator", "voter"]])
+    }
+
     func test_bigChannelListPayload_recursivelyIdentifiablePayload() throws {
         let channelsCount = 4 // ChannelDetailPayload
         let userCount = 4 // UserPayload

@@ -26,6 +26,7 @@ enum EndpointPath: Codable {
     case deleteImage
     case deleteMessage(id: String)
     case deletePoll(pollId: String)
+    case deletePollOption(pollId: String, optionId: String)
     case deletePollVote(messageId: String, pollId: String, voteId: String)
     case deleteReaction(id: String, type: String)
     case deleteReminder(messageId: String)
@@ -61,6 +62,7 @@ enum EndpointPath: Codable {
     case queryMembers
     case queryMessageMarks(id: String)
     case queryPollVotes(pollId: String)
+    case queryPolls
     case queryReactions(id: String)
     case queryReminders
     case queryScheduledMessages
@@ -93,6 +95,8 @@ enum EndpointPath: Codable {
     case updateMemberPartial(type: String, id: String)
     case updateMessage(id: String)
     case updateMessagePartial(id: String)
+    case updatePoll
+    case updatePollOption(pollId: String)
     case updatePollPartial(pollId: String)
     case updatePushNotificationPreferences
     case updateReminder(messageId: String)
@@ -153,6 +157,8 @@ enum EndpointPath: Codable {
             return "/api/v2/chat/messages/\(APIHelper.escapedPathItem(id))"
         case let .deletePoll(pollId: pollId):
             return "/api/v2/polls/\(APIHelper.escapedPathItem(pollId))"
+        case let .deletePollOption(pollId: pollId, optionId: optionId):
+            return "/api/v2/polls/\(APIHelper.escapedPathItem(pollId))/options/\(APIHelper.escapedPathItem(optionId))"
         case let .deletePollVote(messageId: messageId, pollId: pollId, voteId: voteId):
             return "/api/v2/chat/messages/\(APIHelper.escapedPathItem(messageId))/polls/\(APIHelper.escapedPathItem(pollId))/vote/\(APIHelper.escapedPathItem(voteId))"
         case let .deleteReaction(id: id, type: type):
@@ -223,6 +229,8 @@ enum EndpointPath: Codable {
             return "/api/v2/chat/messages/\(APIHelper.escapedPathItem(id))/marks/query"
         case let .queryPollVotes(pollId: pollId):
             return "/api/v2/polls/\(APIHelper.escapedPathItem(pollId))/votes"
+        case .queryPolls:
+            return "/api/v2/polls/query"
         case let .queryReactions(id: id):
             return "/api/v2/chat/messages/\(APIHelper.escapedPathItem(id))/reactions"
         case .queryReminders:
@@ -287,6 +295,10 @@ enum EndpointPath: Codable {
             return "/api/v2/chat/messages/\(APIHelper.escapedPathItem(id))"
         case let .updateMessagePartial(id: id):
             return "/api/v2/chat/messages/\(APIHelper.escapedPathItem(id))"
+        case .updatePoll:
+            return "/api/v2/polls"
+        case let .updatePollOption(pollId: pollId):
+            return "/api/v2/polls/\(APIHelper.escapedPathItem(pollId))/options"
         case let .updatePollPartial(pollId: pollId):
             return "/api/v2/polls/\(APIHelper.escapedPathItem(pollId))"
         case .updatePushNotificationPreferences:
@@ -668,6 +680,16 @@ extension Endpoint {
     static func deletePoll(pollId: String, requiresConnectionId: Bool = false) -> Endpoint<EmptyResponse> {
         return .init(
             path: .deletePoll(pollId: pollId),
+            method: .delete,
+            queryItems: nil,
+            requiresConnectionId: requiresConnectionId,
+            body: nil
+        )
+    }
+
+    static func deletePollOption(pollId: String, optionId: String, requiresConnectionId: Bool = false) -> Endpoint<EmptyResponse> {
+        return .init(
+            path: .deletePollOption(pollId: pollId, optionId: optionId),
             method: .delete,
             queryItems: nil,
             requiresConnectionId: requiresConnectionId,
@@ -1196,6 +1218,16 @@ extension Endpoint {
         )
     }
 
+    static func queryPolls(queryPollsRequest: QueryPollsRequest, requiresConnectionId: Bool = false) -> Endpoint<QueryPollsResponse> {
+        return .init(
+            path: .queryPolls,
+            method: .post,
+            queryItems: nil,
+            requiresConnectionId: requiresConnectionId,
+            body: queryPollsRequest
+        )
+    }
+
     static func queryReactions(
         id: String,
         queryReactionsRequest: QueryReactionsRequest,
@@ -1638,6 +1670,26 @@ extension Endpoint {
             queryItems: nil,
             requiresConnectionId: requiresConnectionId,
             body: updateMessagePartialRequest
+        )
+    }
+
+    static func updatePoll(updatePollRequest: UpdatePollRequest, requiresConnectionId: Bool = false) -> Endpoint<PollPayloadResponse> {
+        return .init(
+            path: .updatePoll,
+            method: .put,
+            queryItems: nil,
+            requiresConnectionId: requiresConnectionId,
+            body: updatePollRequest
+        )
+    }
+
+    static func updatePollOption(pollId: String, updatePollOptionRequest: UpdatePollOptionRequest, requiresConnectionId: Bool = false) -> Endpoint<PollOptionResponse> {
+        return .init(
+            path: .updatePollOption(pollId: pollId),
+            method: .put,
+            queryItems: nil,
+            requiresConnectionId: requiresConnectionId,
+            body: updatePollOptionRequest
         )
     }
 

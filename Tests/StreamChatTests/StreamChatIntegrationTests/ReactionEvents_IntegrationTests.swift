@@ -254,4 +254,124 @@ final class ReactionEvents_IntegrationTests: XCTestCase {
         XCTAssertEqual(event.reaction.score, eventPayload.reaction?.score)
         XCTAssertEqual(event.createdAt, eventPayload.createdAt)
     }
+
+    func test_reactionDeletedEventDTO_toDomainEvent_whenReactionAlreadyDeletedFromDatabase() throws {
+        let session = DatabaseContainer_Spy(kind: .inMemory).viewContext
+
+        let channel: ChannelDetailPayload = .dummy(cid: .unique)
+        let message: MessagePayload = .dummy(messageId: .unique, authorUserId: .unique, cid: channel.cid)
+        let user: UserPayload = .dummy(userId: .unique)
+        let reaction: MessageReactionPayload = .dummy(type: "love", messageId: message.id, user: user)
+
+        let eventPayload = ReactionDeletedEventDTO(
+            channel: channel,
+            cid: channel.cid,
+            createdAt: .unique,
+            message: message,
+            reaction: reaction,
+            user: user
+        )
+
+        try session.saveUser(payload: user)
+        _ = try session.saveChannel(payload: channel, query: nil, cache: nil)
+        _ = try session.saveMessage(payload: message, cache: nil)
+
+        let event = try XCTUnwrap(eventPayload.toDomainEvent(session: session) as? ReactionDeletedEvent)
+        XCTAssertEqual(event.cid, eventPayload.cid)
+        XCTAssertEqual(event.message.id, message.id)
+        XCTAssertEqual(event.user.id, user.id)
+        XCTAssertEqual(event.reaction.type, reaction.type)
+        XCTAssertEqual(event.reaction.author.id, user.id)
+        XCTAssertEqual(event.createdAt, eventPayload.createdAt)
+    }
+
+    @MainActor
+    func test_ReactionDeletedEvent_fromAnotherUser_removesReactionFromReactionListControllerAndEmitsEvent() throws {
+        let channel: ChannelDetailPayload = .dummy(cid: .unique)
+        let messageId: MessageId = .unique
+        let currentUser: UserPayload = .dummy(userId: currentUserId)
+        let anotherUser: UserPayload = .dummy(userId: .unique)
+        let currentUserReaction: MessageReactionPayload = .dummy(type: "wow", messageId: messageId, user: currentUser)
+        let anotherUserReaction: MessageReactionPayload = .dummy(type: "love", messageId: messageId, user: anotherUser)
+
+        try client.databaseContainer.writeSynchronously { session in
+            try session.saveChannel(payload: channel, query: nil, cache: nil)
+            try session.saveMessage(
+                payload: .dummy(
+                    messageId: messageId,
+                    latestReactions: [currentUserReaction, anotherUserReaction],
+                    ownReactions: [currentUserReaction],
+                    cid: channel.cid
+                ),
+                syncOwnReactions: true,
+                skipDraftUpdate: false,
+                cache: nil
+            )
+        }
+
+        let reactionListController = client.reactionListController(for: messageId)
+        let reactionListChanged = expectation(description: "reaction list controller updated")
+        let reactionListDelegate = ReactionListDelegateStub { controller, _ in
+            if controller.reactions.map(\.author.id) == [self.currentUserId] {
+                reactionListChanged.fulfill()
+            }
+        }
+        reactionListController.delegate = reactionListDelegate
+        XCTAssertEqual(Set(reactionListController.reactions.map(\.author.id)), [currentUserId, anotherUser.id])
+
+        let eventsController = client.eventsController()
+        let eventReceived = expectation(description: "ReactionDeletedEvent received")
+        let eventsDelegate = EventsDelegateStub { event in
+            if let deletedEvent = event as? ReactionDeletedEvent {
+                XCTAssertEqual(deletedEvent.message.id, messageId)
+                XCTAssertEqual(deletedEvent.user.id, anotherUser.id)
+                XCTAssertEqual(deletedEvent.reaction.type, "love")
+                eventReceived.fulfill()
+            }
+        }
+        eventsController.delegate = eventsDelegate
+
+        let eventDTO = ReactionDeletedEventDTO(
+            channel: channel,
+            cid: channel.cid,
+            createdAt: .unique,
+            message: .dummy(messageId: messageId, latestReactions: [currentUserReaction], cid: channel.cid),
+            reaction: anotherUserReaction,
+            user: anotherUser
+        )
+
+        client.eventNotificationCenter.process(WSEvent.typeReactionDeletedEvent(eventDTO))
+
+        wait(for: [reactionListChanged, eventReceived], timeout: defaultTimeout)
+        XCTAssertEqual(reactionListController.reactions.map(\.author.id), [currentUserId])
+    }
+}
+
+@MainActor
+private final class ReactionListDelegateStub: ChatReactionListControllerDelegate {
+    private let onDidChange: (ChatReactionListController, [ListChange<ChatMessageReaction>]) -> Void
+
+    init(onDidChange: @escaping (ChatReactionListController, [ListChange<ChatMessageReaction>]) -> Void) {
+        self.onDidChange = onDidChange
+    }
+
+    func controller(
+        _ controller: ChatReactionListController,
+        didChangeReactions changes: [ListChange<ChatMessageReaction>]
+    ) {
+        onDidChange(controller, changes)
+    }
+}
+
+@MainActor
+private final class EventsDelegateStub: EventsControllerDelegate {
+    private let onReceive: (Event) -> Void
+
+    init(onReceive: @escaping (Event) -> Void) {
+        self.onReceive = onReceive
+    }
+
+    func eventsController(_ controller: EventsController, didReceiveEvent event: Event) {
+        onReceive(event)
+    }
 }

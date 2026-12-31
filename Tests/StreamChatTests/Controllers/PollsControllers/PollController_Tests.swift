@@ -346,4 +346,223 @@ final class PollController_Tests: XCTestCase {
         // Assert completion is called.
         XCTAssertTrue(completionIsCalled)
     }
+
+    // MARK: - Update poll
+
+    func test_updatePoll_forwardsArgumentsAndSuccess() throws {
+        let expectation = expectation(description: "update-poll")
+        controller.updatePoll(
+            name: "Updated",
+            allowAnswers: true,
+            allowUserSuggestedOptions: false,
+            description: "Description",
+            enforceUniqueVote: true,
+            isClosed: false,
+            maxVotesAllowed: 2,
+            votingVisibility: .anonymous,
+            options: [PollOption(id: "option", text: "Option")],
+            extraData: ["color": .string("red")]
+        ) {
+            XCTAssertNil($0)
+            expectation.fulfill()
+        }
+
+        client.mockPollsRepository.updatePoll_completion?(nil)
+        client.mockPollsRepository.updatePoll_completion = nil
+        wait(for: [expectation], timeout: defaultTimeout)
+
+        let request = try XCTUnwrap(client.mockPollsRepository.updatePoll_request)
+        XCTAssertEqual(request.id, pollId)
+        XCTAssertEqual(request.name, "Updated")
+        XCTAssertEqual(request.allowAnswers, true)
+        XCTAssertEqual(request.allowUserSuggestedOptions, false)
+        XCTAssertEqual(request.description, "Description")
+        XCTAssertEqual(request.enforceUniqueVote, true)
+        XCTAssertEqual(request.isClosed, false)
+        XCTAssertEqual(request.maxVotesAllowed, 2)
+        XCTAssertEqual(request.votingVisibility, .anonymous)
+        XCTAssertEqual(request.options?.map(\.id), ["option"])
+        XCTAssertEqual(request.custom, ["color": .string("red")])
+    }
+
+    func test_updatePoll_propagatesError() {
+        let error = TestError()
+        let expectation = expectation(description: "update-poll")
+        controller.updatePoll(name: "Updated", options: []) {
+            XCTAssertEqual($0 as? TestError, error)
+            expectation.fulfill()
+        }
+
+        client.mockPollsRepository.updatePoll_completion?(error)
+        client.mockPollsRepository.updatePoll_completion = nil
+        wait(for: [expectation], timeout: defaultTimeout)
+    }
+
+    func test_updatePoll_whenControllerIsReleased_callsCompletion() {
+        let expectation = expectation(description: "update-poll")
+        var releasedController: PollController? = client.pollController(messageId: messageId, pollId: pollId)
+        releasedController?.updatePoll(name: "Updated", options: []) { _ in
+            expectation.fulfill()
+        }
+        releasedController = nil
+
+        client.mockPollsRepository.updatePoll_completion?(nil)
+        client.mockPollsRepository.updatePoll_completion = nil
+        wait(for: [expectation], timeout: defaultTimeout)
+    }
+
+    // MARK: - Partial update poll
+
+    func test_partialUpdatePoll_forwardsArgumentsAndSuccess() {
+        let expectation = expectation(description: "partial-update-poll")
+        controller.partialUpdatePoll(
+            name: "Updated",
+            allowAnswers: true,
+            allowUserSuggestedOptions: false,
+            description: "",
+            enforceUniqueVote: true,
+            isClosed: false,
+            maxVotesAllowed: 2,
+            votingVisibility: .anonymous,
+            extraData: ["color": .string("red")],
+            unsetProperties: ["size"]
+        ) {
+            XCTAssertNil($0)
+            expectation.fulfill()
+        }
+
+        client.mockPollsRepository.partialUpdatePoll_completion?(nil)
+        client.mockPollsRepository.partialUpdatePoll_completion = nil
+        wait(for: [expectation], timeout: defaultTimeout)
+
+        XCTAssertEqual(client.mockPollsRepository.partialUpdatePoll_pollId, pollId)
+        let expectedProperties: [String: AnyHashable] = [
+            "allowAnswers": true,
+            "allowUserSuggestedOptions": false,
+            "custom": ["color": RawJSON.string("red")],
+            "description": "",
+            "enforceUniqueVote": true,
+            "isClosed": false,
+            "maxVotesAllowed": 2,
+            "name": "Updated",
+            "unset": ["size"],
+            "votingVisibility": VotingVisibility.anonymous
+        ]
+        XCTAssertEqual(client.mockPollsRepository.partialUpdatePoll_properties, expectedProperties)
+    }
+
+    func test_partialUpdatePoll_propagatesError() {
+        let error = TestError()
+        let expectation = expectation(description: "partial-update-poll")
+        controller.partialUpdatePoll(name: "Updated") {
+            XCTAssertEqual($0 as? TestError, error)
+            expectation.fulfill()
+        }
+
+        client.mockPollsRepository.partialUpdatePoll_completion?(error)
+        client.mockPollsRepository.partialUpdatePoll_completion = nil
+        wait(for: [expectation], timeout: defaultTimeout)
+
+        XCTAssertEqual(client.mockPollsRepository.partialUpdatePoll_properties, ["name": "Updated"])
+    }
+
+    // MARK: - Update poll option
+
+    func test_updatePollOption_forwardsArgumentsAndSuccess() throws {
+        let expectation = expectation(description: "update-poll-option")
+        controller.updatePollOption(optionId: "option", text: "Updated", extraData: ["color": .string("red")]) {
+            XCTAssertNil($0)
+            expectation.fulfill()
+        }
+
+        client.mockPollsRepository.updatePollOption_completion?(nil)
+        client.mockPollsRepository.updatePollOption_completion = nil
+        wait(for: [expectation], timeout: defaultTimeout)
+
+        let request = try XCTUnwrap(client.mockPollsRepository.updatePollOption_request)
+        XCTAssertEqual(request.id, "option")
+        XCTAssertEqual(request.text, "Updated")
+        XCTAssertEqual(request.custom, ["color": .string("red")])
+    }
+
+    func test_updatePollOption_propagatesError() {
+        let error = TestError()
+        let expectation = expectation(description: "update-poll-option")
+        controller.updatePollOption(optionId: "option", text: "Updated") {
+            XCTAssertEqual($0 as? TestError, error)
+            expectation.fulfill()
+        }
+
+        client.mockPollsRepository.updatePollOption_completion?(error)
+        client.mockPollsRepository.updatePollOption_completion = nil
+        wait(for: [expectation], timeout: defaultTimeout)
+    }
+
+    func test_updatePollOption_whenOnlyTheOptionChanges_notifiesDelegate() throws {
+        try client.databaseContainer.createCurrentUser(id: currentUserId)
+        let poll = dummyPollPayload(id: pollId, options: [dummyPollOptionPayload(id: "option", text: "Initial")])
+        try client.databaseContainer.writeSynchronously { session in
+            try session.savePoll(payload: poll, cache: nil)
+        }
+        XCTAssertEqual(controller.poll?.options.map(\.text), ["Initial"])
+
+        let expectation = expectation(description: "delegate is notified")
+        let delegate = PollDelegate { poll in
+            guard poll.options.map(\.text) == ["Updated"] else { return }
+            expectation.fulfill()
+        }
+        controller.delegate = delegate
+
+        let repository = PollsRepository(database: client.databaseContainer, apiClient: client.mockAPIClient)
+        repository.updatePollOption(pollId: pollId, optionId: "option", text: "Updated", custom: nil)
+        let response = PollOptionResponse(pollOption: dummyPollOptionPayload(id: "option", text: "Updated"))
+        client.mockAPIClient.test_simulateResponse(.success(response))
+
+        wait(for: [expectation], timeout: defaultTimeout)
+        XCTAssertEqual(controller.poll?.options.map(\.text), ["Updated"])
+        client.mockAPIClient.cleanUp()
+    }
+
+    // MARK: - Delete poll option
+
+    func test_deletePollOption_forwardsArgumentsAndSuccess() {
+        let expectation = expectation(description: "delete-poll-option")
+        controller.deletePollOption(optionId: "option") {
+            XCTAssertNil($0)
+            expectation.fulfill()
+        }
+
+        client.mockPollsRepository.deletePollOption_completion?(nil)
+        client.mockPollsRepository.deletePollOption_completion = nil
+        wait(for: [expectation], timeout: defaultTimeout)
+
+        XCTAssertEqual(client.mockPollsRepository.deletePollOption_optionId, "option")
+    }
+
+    func test_deletePollOption_propagatesError() {
+        let error = TestError()
+        let expectation = expectation(description: "delete-poll-option")
+        controller.deletePollOption(optionId: "option") {
+            XCTAssertEqual($0 as? TestError, error)
+            expectation.fulfill()
+        }
+
+        client.mockPollsRepository.deletePollOption_completion?(error)
+        client.mockPollsRepository.deletePollOption_completion = nil
+        wait(for: [expectation], timeout: defaultTimeout)
+    }
+}
+
+private final class PollDelegate: PollControllerDelegate {
+    private let onUpdate: @Sendable (Poll) -> Void
+
+    nonisolated init(onUpdate: @escaping @Sendable (Poll) -> Void) {
+        self.onUpdate = onUpdate
+    }
+
+    func pollController(_ pollController: PollController, didUpdatePoll poll: EntityChange<Poll>) {
+        onUpdate(poll.item)
+    }
+
+    func pollController(_ pollController: PollController, didUpdateCurrentUserVotes votes: [ListChange<PollVote>]) {}
 }
