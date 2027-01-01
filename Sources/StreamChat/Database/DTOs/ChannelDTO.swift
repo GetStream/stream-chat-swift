@@ -1,5 +1,5 @@
 //
-// Copyright © 2026 Stream.io Inc. All rights reserved.
+// Copyright © 2027 Stream.io Inc. All rights reserved.
 //
 
 import CoreData
@@ -108,10 +108,10 @@ class ChannelDTO: NSManagedObject {
             let newUnreadCount = currentUserUnread?.unreadMessageCount ?? 0
             let newHasUnreadSorting: Int16 = (newUnreadCount > 0 || (currentUserUnread?.softUnread ?? false)) ? 1 : 0
             if newUnreadCount != currentUserUnreadMessagesCount {
-                currentUserUnreadMessagesCount = newUnreadCount
+                setPrimitiveValue(NSNumber(value: newUnreadCount), forKey: #keyPath(ChannelDTO.currentUserUnreadMessagesCount))
             }
             if newHasUnreadSorting != hasUnreadSorting {
-                hasUnreadSorting = newHasUnreadSorting
+                setPrimitiveValue(NSNumber(value: newHasUnreadSorting), forKey: #keyPath(ChannelDTO.hasUnreadSorting))
             }
         }
 
@@ -138,7 +138,7 @@ class ChannelDTO: NSManagedObject {
         // When truncating the channel, we need to reset the newestMessageAt so that
         // the channel can render newer messages in the UI.
         if changedKeys.contains("truncatedAt"), newestMessageAt != nil {
-            newestMessageAt = nil
+            setPrimitiveValue(nil, forKey: #keyPath(ChannelDTO.newestMessageAt))
         }
         
         // Update the date for sorting every time new message in this channel arrive.
@@ -150,11 +150,11 @@ class ChannelDTO: NSManagedObject {
             lastDate = createdAt
         }
         if lastDate != defaultSortingAt {
-            defaultSortingAt = lastDate
+            setPrimitiveValue(lastDate, forKey: #keyPath(ChannelDTO.defaultSortingAt))
         }
         let newQueryTimestamp = max(lastDate.bridgeDate, touchedAt?.bridgeDate ?? .distantPast).bridgeDate
         if newQueryTimestamp != queryTimestamp {
-            queryTimestamp = newQueryTimestamp
+            setPrimitiveValue(newQueryTimestamp, forKey: #keyPath(ChannelDTO.queryTimestamp))
         }
     }
 

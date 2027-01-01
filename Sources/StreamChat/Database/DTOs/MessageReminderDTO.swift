@@ -1,5 +1,5 @@
 //
-// Copyright © 2026 Stream.io Inc. All rights reserved.
+// Copyright © 2027 Stream.io Inc. All rights reserved.
 //
 
 import CoreData
@@ -22,9 +22,13 @@ class MessageReminderDTO: NSManagedObject {
     override func willSave() {
         super.willSave()
 
+        guard !isDeleted else {
+            return
+        }
+
         let newSortingRemindAt = remindAt ?? .distantFuture.bridgeDate
         if sortingRemindAt != newSortingRemindAt {
-            sortingRemindAt = newSortingRemindAt
+            setPrimitiveValue(newSortingRemindAt, forKey: #keyPath(MessageReminderDTO.sortingRemindAt))
         }
     }
 

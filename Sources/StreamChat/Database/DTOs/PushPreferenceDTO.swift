@@ -1,5 +1,5 @@
 //
-// Copyright © 2026 Stream.io Inc. All rights reserved.
+// Copyright © 2027 Stream.io Inc. All rights reserved.
 //
 
 import CoreData
@@ -17,13 +17,17 @@ class PushPreferenceDTO: NSManagedObject {
     override func willSave() {
         super.willSave()
 
-        // Trigger currentUser update whenever push preference is updated.
-        if let currentUser = self.currentUser, hasPersistentChangedValues, !currentUser.hasChanges {
-            currentUser.unreadMessagesCount = currentUser.unreadMessagesCount
+        guard !isDeleted else {
+            return
         }
 
         // Trigger currentUser update whenever push preference is updated.
-        if let channel = self.channel, hasPersistentChangedValues, !channel.hasChanges {
+        if let currentUser = self.currentUser, hasPersistentChangedValues, !currentUser.hasChanges, !currentUser.isDeleted {
+            currentUser.unreadMessagesCount = currentUser.unreadMessagesCount
+        }
+
+        // Trigger channel update whenever push preference is updated.
+        if let channel = self.channel, hasPersistentChangedValues, !channel.hasChanges, !channel.isDeleted {
             channel.id = channel.id
         }
     }

@@ -1,5 +1,5 @@
 //
-// Copyright © 2026 Stream.io Inc. All rights reserved.
+// Copyright © 2027 Stream.io Inc. All rights reserved.
 //
 
 import CoreData
@@ -147,13 +147,13 @@ class MessageDTO: NSManagedObject {
         }
 
         if let channel = channel, self.cid != channel.cid {
-            self.cid = channel.cid
+            setPrimitiveValue(channel.cid, forKey: #keyPath(MessageDTO.cid))
         }
 
         if let locationEndAt = location?.endAt?.bridgeDate {
             let isActiveLiveLocation = locationEndAt > Date()
             if isActiveLiveLocation != self.isActiveLiveLocation {
-                self.isActiveLiveLocation = isActiveLiveLocation
+                setPrimitiveValue(NSNumber(value: isActiveLiveLocation), forKey: #keyPath(MessageDTO.isActiveLiveLocation))
             }
         }
 
@@ -177,7 +177,7 @@ class MessageDTO: NSManagedObject {
     fileprivate func prepareDefaultSortKeyIfNeeded() {
         let newSortingKey = locallyCreatedAt ?? createdAt
         if defaultSortingKey != newSortingKey {
-            defaultSortingKey = newSortingKey
+            setPrimitiveValue(newSortingKey, forKey: #keyPath(MessageDTO.defaultSortingKey))
         }
     }
 

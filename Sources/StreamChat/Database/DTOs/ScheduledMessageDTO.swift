@@ -1,5 +1,5 @@
 //
-// Copyright © 2026 Stream.io Inc. All rights reserved.
+// Copyright © 2027 Stream.io Inc. All rights reserved.
 //
 
 import CoreData
@@ -58,7 +58,7 @@ class ScheduledMessageDTO: NSManagedObject {
             isPendingSendNow: isPendingSendNow
         ) != .failed
         if isPending != newIsPending {
-            isPending = newIsPending
+            setPrimitiveValue(NSNumber(value: newIsPending), forKey: #keyPath(ScheduledMessageDTO.isPending))
         }
         // The channel observers observe the channels, so changes of its scheduled messages are propagated to them.
         if let channel, !channel.hasChanges, !channel.isDeleted {
