@@ -1,5 +1,5 @@
 //
-// Copyright © 2026 Stream.io Inc. All rights reserved.
+// Copyright © 2027 Stream.io Inc. All rights reserved.
 //
 
 @testable import StreamChat
@@ -232,16 +232,18 @@ final class ActiveLiveLocationsEndTimeTracker_Tests: XCTestCase {
         )
 
         tracker = ActiveLiveLocationsEndTimeTracker(database: database, apiClient: apiClient)
-        // The start queues the write that schedules the work item.
-        database.writableContext.performAndWait {}
-        let hasWorkItem = database.writableContext.performAndWait { tracker.workItems[messageId] != nil }
+        database.backgroundReadOnlyContext.performAndWait {}
 
-        XCTAssertTrue(hasWorkItem)
+        XCTAssertNotNil(tracker.workItems[messageId])
     }
 
     func test_tracker_whenCreated_doesNotWaitForTheDatabase() throws {
-        let unblock = database.writableContext.blockQueue()
-        defer { unblock() }
+        let unblockWriter = database.writableContext.blockQueue()
+        let unblockReader = database.backgroundReadOnlyContext.blockQueue()
+        defer {
+            unblockReader()
+            unblockWriter()
+        }
 
         try waitFor { done in
             DispatchQueue.global().async { [database, apiClient] in

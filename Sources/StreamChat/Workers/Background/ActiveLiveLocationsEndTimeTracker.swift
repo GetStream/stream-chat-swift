@@ -1,16 +1,25 @@
 //
-// Copyright © 2026 Stream.io Inc. All rights reserved.
+// Copyright © 2027 Stream.io Inc. All rights reserved.
 //
 
 import Foundation
 
+struct ActiveLiveLocationItem: Sendable {
+    let messageId: MessageId
+    let endAt: Date?
+}
+
 /// An observer type that observes all active live locations in the database.
-typealias ActiveLiveLocationsObserver = StateLayerDatabaseObserver<ListResult, MessageDTO, MessageDTO>
+typealias ActiveLiveLocationsObserver = StateLayerDatabaseObserver<ListResult, ActiveLiveLocationItem, MessageDTO>
 
 /// A worker that is responsible for tracking when the end time of active locations is reached.
 class ActiveLiveLocationsEndTimeTracker: Worker, @unchecked Sendable {
     private let activeLiveLocationsObserver: ActiveLiveLocationsObserver
-    internal var workItems: [String: DispatchWorkItem] = [:]
+    private let _workItems = AllocatedUnfairLock([String: DispatchWorkItem]())
+    internal var workItems: [String: DispatchWorkItem] {
+        _workItems.value
+    }
+
     private let queue = DispatchQueue(label: "io.getstream.ActiveLiveLocationsEndTimeTracker")
 
     override init(
@@ -18,8 +27,10 @@ class ActiveLiveLocationsEndTimeTracker: Worker, @unchecked Sendable {
         apiClient: APIClient
     ) {
         activeLiveLocationsObserver = ActiveLiveLocationsObserver(
-            context: database.writableContext,
-            fetchRequest: MessageDTO.activeLiveLocationMessagesFetchRequest()
+            database: database,
+            fetchRequest: MessageDTO.activeLiveLocationMessagesFetchRequest(),
+            itemCreator: { ActiveLiveLocationItem(messageId: $0.id, endAt: $0.location?.endAt?.bridgeDate) },
+            itemReuseKeyPaths: (\ActiveLiveLocationItem.messageId, \MessageDTO.id)
         )
         super.init(database: database, apiClient: apiClient)
         startObserving()
@@ -31,36 +42,33 @@ class ActiveLiveLocationsEndTimeTracker: Worker, @unchecked Sendable {
         }
     }
 
-    private func handle(changes: [ListChange<MessageDTO>]) {
+    private func handle(changes: [ListChange<ActiveLiveLocationItem>]) {
         guard !changes.isEmpty else {
             return
         }
 
-        nonisolated(unsafe) let unsafeChanges = changes
-        database.write { _ in
-            for change in unsafeChanges {
-                switch change {
-                case .insert(let message, _):
-                    guard let endAt = message.location?.endAt?.bridgeDate else { continue }
-                    self.scheduleInactiveLocation(for: message.id, at: endAt)
-                case .remove(let message, _):
-                    self.setInactiveLocation(for: message.id)
-                    self.cancelWorkItem(for: message.id)
-                case .move, .update:
-                    break
-                }
+        for change in changes {
+            switch change {
+            case let .insert(item, _):
+                guard let endAt = item.endAt else { continue }
+                scheduleInactiveLocation(for: item.messageId, at: endAt)
+            case let .remove(item, _):
+                setInactiveLocation(for: item.messageId)
+                cancelWorkItem(for: item.messageId)
+            case .move, .update:
+                break
             }
         }
     }
 
     private func scheduleInactiveLocation(for messageId: String, at endAt: Date) {
-        // Cancel any existing work item for the same messageId
-        cancelWorkItem(for: messageId)
-
         let workItem = DispatchWorkItem { [weak self] in
             self?.setInactiveLocation(for: messageId)
         }
-        workItems[messageId] = workItem
+        _workItems.withLock { items in
+            items[messageId]?.cancel()
+            items[messageId] = workItem
+        }
 
         let endAtTime = endAt.timeIntervalSinceNow
         queue.asyncAfter(deadline: .now() + endAtTime, execute: workItem)
@@ -85,7 +93,9 @@ class ActiveLiveLocationsEndTimeTracker: Worker, @unchecked Sendable {
     }
 
     private func cancelWorkItem(for messageId: String) {
-        workItems[messageId]?.cancel()
-        workItems.removeValue(forKey: messageId)
+        _workItems.withLock { items in
+            items[messageId]?.cancel()
+            items.removeValue(forKey: messageId)
+        }
     }
 }
