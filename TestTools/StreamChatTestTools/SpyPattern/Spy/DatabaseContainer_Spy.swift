@@ -1,5 +1,5 @@
 //
-// Copyright © 2026 Stream.io Inc. All rights reserved.
+// Copyright © 2027 Stream.io Inc. All rights reserved.
 //
 
 import CoreData
@@ -335,8 +335,9 @@ extension DatabaseContainer {
             messageDTO.localMessageState = localState
             messageDTO.reactionCounts = reactionCounts.mapKeys(\.rawValue)
             messageDTO.reactionScores = reactionScores.mapKeys(\.rawValue)
+            let context = session as! NSManagedObjectContext
             messageDTO.reactionGroups = Set(reactionGroups.map { type, groupPayload in
-                MessageReactionGroupDTO(type: type, payload: groupPayload, context: self.viewContext)
+                MessageReactionGroupDTO(type: type, payload: groupPayload, context: context)
             })
 
             for idx in 0..<numberOfReplies {
