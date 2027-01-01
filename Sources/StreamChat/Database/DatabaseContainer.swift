@@ -18,15 +18,20 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
 
     let fetchCache = FetchCache()
 
+    override func newBackgroundContext() -> NSManagedObjectContext {
+        let context = super.newBackgroundContext()
+        context.mergePolicy = NSMergePolicy.mergeByPropertyObjectTrump
+        context.setChatClientConfig(chatClientConfig)
+        context.setFetchCache(fetchCache)
+        return context
+    }
+
     /// We use `writableContext` for having just one place to save changes
     /// so it’s not possible to have conflicts when saving payloads from various sources.
     /// All writes are happening serially using this context and its `write { }` methods.
     lazy var writableContext: NSManagedObjectContext = {
         let context = newBackgroundContext()
         context.automaticallyMergesChangesFromParent = true
-        context.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
-        context.setChatClientConfig(chatClientConfig)
-        context.setFetchCache(fetchCache)
         return context
     }()
 
@@ -48,13 +53,10 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
         // serve reads from their in-memory cache without a per-read `performAndWait` while preserving
         // read-your-writes semantics.
         context.automaticallyMergesChangesFromParent = false
-        context.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
         backgroundReadOnlyContextRefreshObservers = [
             context.observeChanges(in: writableContext),
             context.observeChanges(in: viewContext)
         ]
-        context.setChatClientConfig(chatClientConfig)
-        context.setFetchCache(fetchCache)
         return context
     }()
 
@@ -144,7 +146,7 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
             setupPersistentStore(completion: persistentStoreCreatedCompletion)
         }
 
-        viewContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
+        viewContext.mergePolicy = NSMergePolicy.mergeByPropertyObjectTrump
         viewContext.automaticallyMergesChangesFromParent = true
         viewContext.setChatClientConfig(chatClientConfig)
         viewContext.setFetchCache(fetchCache)
@@ -376,7 +378,15 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
                 forName: Notification.Name.NSManagedObjectContextDidSave,
                 object: writableContext,
                 queue: nil
-            ) { log.debug("Data saved to DB: \(String(describing: $0.userInfo))", subsystems: .database) }
+            ) { notification in
+                let inserted = (notification.userInfo?[NSInsertedObjectsKey] as? Set<NSManagedObject>)?.count ?? 0
+                let updated = (notification.userInfo?[NSUpdatedObjectsKey] as? Set<NSManagedObject>)?.count ?? 0
+                let deleted = (notification.userInfo?[NSDeletedObjectsKey] as? Set<NSManagedObject>)?.count ?? 0
+                log.debug(
+                    "Data saved to DB: inserted=\(inserted) updated=\(updated) deleted=\(deleted)",
+                    subsystems: .database
+                )
+            }
     }
 
     /// Tries to load a persistent store.
