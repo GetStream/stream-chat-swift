@@ -1,5 +1,5 @@
 //
-// Copyright © 2026 Stream.io Inc. All rights reserved.
+// Copyright © 2027 Stream.io Inc. All rights reserved.
 //
 
 @testable import StreamChat
@@ -103,6 +103,22 @@ final class StateLayerDatabaseObserver_Tests: XCTestCase {
         XCTAssertEqual("second", observer.item?.name)
         XCTAssertEqual("team2", observer.item?.team)
         XCTAssertEqual(2, changeCount)
+    }
+
+    @MainActor
+    func test_startObserving_whenCalledFromMainActor_fetchesOnContextQueue() async throws {
+        let payload = makeChannelPayload(messageCount: 3, createdAtOffset: 0)
+        try await client.mockDatabaseContainer.write { session in
+            try session.saveChannel(payload: payload)
+        }
+
+        let entityObserver = makeChannelObserver()
+        let channel = try entityObserver.startObserving(didChange: { _ in })
+        XCTAssertEqual(channel?.cid, channelId)
+
+        let listObserver = makeMessagesListObserver()
+        let messages = try listObserver.startObserving(didChange: { _ in })
+        XCTAssertEqual(messages.count, 3)
     }
     
     // MARK: Observing List

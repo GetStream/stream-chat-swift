@@ -1,5 +1,5 @@
 //
-// Copyright © 2026 Stream.io Inc. All rights reserved.
+// Copyright © 2027 Stream.io Inc. All rights reserved.
 //
 
 import CoreData
@@ -93,16 +93,24 @@ extension StateLayerDatabaseObserver where ResultType == EntityResult {
     /// - Returns: Returns the current state of the item in the local database.
     @discardableResult
     func startObserving(onContextDidChange: @escaping (Item?, EntityChange<Item>) -> Void) throws -> Item? {
-        changeAggregator.onDidChange = { [weak self] changes in
-            guard let self else { return }
-            guard let change = changes.first else { return }
-            // Runs on the NSManagedObjectContext's queue, therefore skip performAndWait
-            let item = self.updateEntityItem(changes)
-            onContextDidChange(item, EntityChange(listChange: change))
+        nonisolated(unsafe) var result: Result<Item?, Error>!
+        context.performAndWait {
+            changeAggregator.onDidChange = { [weak self] changes in
+                guard let self else { return }
+                guard let change = changes.first else { return }
+                // Runs on the NSManagedObjectContext's queue, therefore skip performAndWait
+                let item = self.updateEntityItem(changes)
+                onContextDidChange(item, EntityChange(listChange: change))
+            }
+            do {
+                frc.delegate = changeAggregator
+                try frc.performFetch()
+                result = .success(updateEntityItem(nil))
+            } catch {
+                result = .failure(error)
+            }
         }
-        frc.delegate = changeAggregator
-        try frc.performFetch()
-        return item
+        return try result.get()
     }
     
     private func updateEntityItem(_ changes: [ListChange<Item>]?) -> Item? {
@@ -177,15 +185,23 @@ extension StateLayerDatabaseObserver where ResultType == ListResult {
     ///
     /// - Returns: Returns the current state of items in the local database.
     @discardableResult func startObserving(onContextDidChange: @escaping ([Item], [ListChange<Item>]) -> Void) throws -> [Item] {
-        changeAggregator.onDidChange = { [weak self] changes in
-            guard let self else { return }
-            // Runs on the NSManagedObjectContext's queue, therefore skip performAndWait
-            let items = self.updateItems(changes)
-            onContextDidChange(items, changes)
+        nonisolated(unsafe) var result: Result<[Item], Error>!
+        context.performAndWait {
+            changeAggregator.onDidChange = { [weak self] changes in
+                guard let self else { return }
+                // Runs on the NSManagedObjectContext's queue, therefore skip performAndWait
+                let items = self.updateItems(changes)
+                onContextDidChange(items, changes)
+            }
+            do {
+                frc.delegate = changeAggregator
+                try frc.performFetch()
+                result = .success(updateItems(nil))
+            } catch {
+                result = .failure(error)
+            }
         }
-        frc.delegate = changeAggregator
-        try frc.performFetch()
-        return items
+        return try result.get()
     }
 
     func startObserving(waitForInitialFetch: Bool, onContextDidChange: @escaping @Sendable ([Item], [ListChange<Item>]) -> Void) {
