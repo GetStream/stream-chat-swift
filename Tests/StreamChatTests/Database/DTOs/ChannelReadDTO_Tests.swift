@@ -1,5 +1,5 @@
 //
-// Copyright © 2026 Stream.io Inc. All rights reserved.
+// Copyright © 2027 Stream.io Inc. All rights reserved.
 //
 
 import CoreData
@@ -963,6 +963,54 @@ final class ChannelReadDTO_Tests: XCTestCase {
 
         // THEN only a single read exists for the channel.
         XCTAssertEqual(reads(cid: cid).count, 1)
+    }
+
+    func test_removeChannels_cascadesDeletionToChannelReads() throws {
+        let cid = ChannelId.unique
+        let memberId = UserId.unique
+        let read = ChannelReadPayload(
+            user: .dummy(userId: memberId),
+            lastReadAt: .init(),
+            lastReadMessageId: .unique,
+            unreadMessagesCount: 2,
+            lastDeliveredAt: nil,
+            lastDeliveredMessageId: nil
+        )
+        try database.writeSynchronously { session in
+            try session.saveChannel(
+                payload: .dummy(channel: .dummy(cid: cid), channelReads: [read])
+            )
+        }
+
+        try database.writeSynchronously { session in
+            session.removeChannels(cids: [cid])
+        }
+
+        let remainingReadCount = try database.readSynchronously { session in
+            let context = try XCTUnwrap(session as? NSManagedObjectContext)
+            let request = NSFetchRequest<ChannelReadDTO>(entityName: ChannelReadDTO.entityName)
+            return try context.count(for: request)
+        }
+        XCTAssertEqual(remainingReadCount, 0)
+    }
+
+    func test_deletingChannelConfig_doesNotCascadeDeleteChannel() throws {
+        let cid = ChannelId.unique
+        try database.createChannel(cid: cid, withMessages: false)
+
+        try database.writeSynchronously { session in
+            let context = try XCTUnwrap(session as? NSManagedObjectContext)
+            let channel = try XCTUnwrap(session.channel(cid: cid))
+            let oldConfig = channel.config
+            let replacementConfig = ChannelConfigDTO(context: context)
+            replacementConfig.createdAt = .init()
+            replacementConfig.updatedAt = .init()
+            channel.config = replacementConfig
+            context.delete(oldConfig)
+        }
+
+        let channelExists = try database.readSynchronously { $0.channel(cid: cid) != nil }
+        XCTAssertTrue(channelExists)
     }
 
     private func reads(cid: ChannelId) -> [ChannelReadDTO] {
