@@ -1,5 +1,5 @@
 //
-// Copyright © 2026 Stream.io Inc. All rights reserved.
+// Copyright © 2027 Stream.io Inc. All rights reserved.
 //
 
 @testable import StreamChat
@@ -36,7 +36,7 @@ final class ManualEventHandler_Mock: ManualEventHandler, @unchecked Sendable {
     var handleCalledWith: [Event] = []
     var handleReturnValue: Event?
 
-    override func handle(_ event: Event) -> Event? {
+    override func handle(_ event: Event, session: DatabaseSession) -> Event? {
         handleCallCount += 1
         handleCalledWith.append(event)
         return handleReturnValue

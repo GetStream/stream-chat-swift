@@ -1,5 +1,5 @@
 //
-// Copyright © 2026 Stream.io Inc. All rights reserved.
+// Copyright © 2027 Stream.io Inc. All rights reserved.
 //
 
 import Combine
@@ -72,7 +72,7 @@ class PersistentEventNotificationCenter: NotificationCenter, EventNotificationCe
 
         database.write({ session in
             events.forEach { event in
-                if let manualEvent = self.manualEventHandler.handle(event.wsEvent ?? event.event) {
+                if let manualEvent = self.manualEventHandler.handle(event.wsEvent ?? event.event, session: session) {
                     manualHandlingEvents.append(manualEvent)
                 } else {
                     middlewareEvents.append(event)
