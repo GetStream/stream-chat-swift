@@ -1,5 +1,5 @@
 //
-// Copyright © 2026 Stream.io Inc. All rights reserved.
+// Copyright © 2027 Stream.io Inc. All rights reserved.
 //
 
 @testable import StreamChat
@@ -114,13 +114,13 @@ final class ChannelMemberListUpdater_Tests: XCTestCase {
 
         // Load query.
         var queryDTO: ChannelMemberListQueryDTO? {
-            FetchCache.clear()
+            database.fetchCache.clear()
             return database.viewContext.channelMemberListQuery(queryHash: query.queryHash)
         }
 
         // Load channel.
         var channelDTO: ChannelDTO? {
-            FetchCache.clear()
+            database.fetchCache.clear()
             return database.viewContext.channel(cid: query.cid)
         }
 

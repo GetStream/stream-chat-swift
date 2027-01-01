@@ -16,6 +16,8 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
         case onDisk(databaseFileURL: URL)
     }
 
+    let fetchCache = FetchCache()
+
     /// We use `writableContext` for having just one place to save changes
     /// so it’s not possible to have conflicts when saving payloads from various sources.
     /// All writes are happening serially using this context and its `write { }` methods.
@@ -24,6 +26,7 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
         context.automaticallyMergesChangesFromParent = true
         context.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
         context.setChatClientConfig(chatClientConfig)
+        context.setFetchCache(fetchCache)
         return context
     }()
 
@@ -51,6 +54,7 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
             context.observeChanges(in: viewContext)
         ]
         context.setChatClientConfig(chatClientConfig)
+        context.setFetchCache(fetchCache)
         return context
     }()
 
@@ -143,8 +147,9 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
         viewContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
         viewContext.automaticallyMergesChangesFromParent = true
         viewContext.setChatClientConfig(chatClientConfig)
+        viewContext.setFetchCache(fetchCache)
 
-        FetchCache.clear()
+        fetchCache.clear()
 
         setupLoggerForDatabaseChanges()
     }
@@ -191,13 +196,14 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
         writableContext.perform {
             log.debug("Starting a database session.", subsystems: .database)
             do {
-                FetchCache.clear()
+                self.fetchCache.clear()
                 try actions(self.writableContext)
-                FetchCache.clear()
+                self.fetchCache.clear()
 
                 if self.writableContext.hasChanges {
                     log.debug("Context has changes. Saving.", subsystems: .database)
                     try self.writableContext.save()
+                    self.fetchCache.clear()
                 } else {
                     log.debug("Context has no changes. Skipping save.", subsystems: .database)
                 }
@@ -208,7 +214,7 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
                 log.error("Failed to save data to DB. Error: \(error)", subsystems: .database)
                 self.handleStoreError(error)
                 self.writableContext.reset()
-                FetchCache.clear()
+                self.fetchCache.clear()
                 completion(error)
             }
         }
@@ -314,7 +320,7 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
                     self?.handleStoreError(error)
                 }
             }
-            FetchCache.clear()
+            self?.fetchCache.clear()
             // Main may be waiting for the writer, so the writer must never wait for main.
             if !deletedObjectIds.isEmpty, let writableContext = self?.writableContext, let backgroundReadOnlyContext = self?.backgroundReadOnlyContext {
                 log.debug("Merging \(deletedObjectIds.count) deletions to contexts", subsystems: .database)
@@ -465,11 +471,11 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
 
             if writableContext.hasChanges {
                 do {
-                    FetchCache.clear()
+                    fetchCache.clear()
                     try writableContext.save()
-                    FetchCache.clear()
+                    fetchCache.clear()
                 } catch {
-                    FetchCache.clear()
+                    fetchCache.clear()
                     log.error("Error resetting ephemeral values: \(error)", subsystems: .database)
                     handleStoreError(error)
                     writableContext.reset()
@@ -499,7 +505,7 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
                 fromRemoteContextSave: [NSUpdatedObjectsKey: updatedObjectIDs],
                 into: [writableContext, backgroundReadOnlyContext]
             )
-            FetchCache.clear()
+            fetchCache.clear()
             log.debug("Ephemeral values reset.", subsystems: .database)
         }
 

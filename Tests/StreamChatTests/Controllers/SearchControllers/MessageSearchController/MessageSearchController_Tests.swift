@@ -1,5 +1,5 @@
 //
-// Copyright © 2026 Stream.io Inc. All rights reserved.
+// Copyright © 2027 Stream.io Inc. All rights reserved.
 //
 
 import Foundation
@@ -86,7 +86,7 @@ final class MessageSearchController_Tests: XCTestCase {
 
         var query: MessageSearchQueryDTO? {
             // Force DB to re-fetch DTO from persistent store
-            FetchCache.clear()
+            client.databaseContainer.fetchCache.clear()
             return client.databaseContainer.viewContext.messageSearchQuery(filterHash: filterHash)
         }
 

@@ -1,5 +1,5 @@
 //
-// Copyright © 2026 Stream.io Inc. All rights reserved.
+// Copyright © 2027 Stream.io Inc. All rights reserved.
 //
 
 import CoreData
@@ -83,6 +83,67 @@ final class FetchCache_Tests: XCTestCase {
         cache.set(request3, objectIds: objectIDs)
 
         XCTAssertEqual(cache.cacheEntriesCount, 3)
+    }
+
+    func test_fetchRequestWrapper_distinguishesOffsetPendingChangesFaultsAndPrefetching() {
+        let cache = FetchCache()
+
+        let base = createRequest()
+        let differentOffset = createRequest()
+        differentOffset.fetchOffset = 5
+
+        let differentPending = createRequest()
+        differentPending.includesPendingChanges = false
+
+        let differentFaults = createRequest()
+        differentFaults.returnsObjectsAsFaults = false
+
+        let differentPrefetch = createRequest()
+        differentPrefetch.relationshipKeyPathsForPrefetching = ["channel"]
+
+        cache.set(base, objectIds: tenIds)
+        cache.set(differentOffset, objectIds: tenIds)
+        cache.set(differentPending, objectIds: tenIds)
+        cache.set(differentFaults, objectIds: tenIds)
+        cache.set(differentPrefetch, objectIds: tenIds)
+
+        XCTAssertEqual(cache.cacheEntriesCount, 5)
+    }
+
+    func test_fetchCache_isIsolatedAcrossDatabaseContainers() throws {
+        let firstContainer = DatabaseContainer_Spy(kind: .inMemory)
+        let secondContainer = DatabaseContainer_Spy(kind: .inMemory)
+        let userId = UserId.unique
+
+        try firstContainer.createUser(id: userId)
+        try secondContainer.createUser(id: userId)
+
+        let firstUser = try firstContainer.readSynchronously { $0.user(id: userId)?.id }
+        let secondUser = try secondContainer.readSynchronously { $0.user(id: userId)?.id }
+
+        XCTAssertEqual(firstUser, userId)
+        XCTAssertEqual(secondUser, userId)
+    }
+
+    func test_fetchCache_bypassesCacheWhenMatchingEntityHasPendingUpdate() throws {
+        let container = DatabaseContainer_Spy(kind: .inMemory)
+        let userId = UserId.unique
+        try container.writeSynchronously { session in
+            try session.saveUser(payload: UserPayload.dummy(userId: userId, isOnline: false))
+        }
+
+        try container.writeSynchronously { session in
+            let context = try XCTUnwrap(session as? NSManagedObjectContext)
+            let onlineRequest = NSFetchRequest<UserDTO>(entityName: UserDTO.entityName)
+            onlineRequest.predicate = NSPredicate(format: "id == %@ AND isOnline == YES", userId)
+
+            XCTAssertTrue(UserDTO.load(by: onlineRequest, context: context).isEmpty)
+
+            let user = try XCTUnwrap(session.user(id: userId))
+            user.isOnline = true
+
+            XCTAssertEqual(UserDTO.load(by: onlineRequest, context: context).map(\.id), [userId])
+        }
     }
     
     // MARK: - Test Data

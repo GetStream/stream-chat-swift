@@ -1,5 +1,5 @@
 //
-// Copyright © 2026 Stream.io Inc. All rights reserved.
+// Copyright © 2027 Stream.io Inc. All rights reserved.
 //
 
 import CoreData
@@ -17,7 +17,7 @@ extension NSEntityDescription {
     ) -> T {
         let obj = T(context: context)
         request.entity = obj.entity
-        FetchCache.shared.set(request, objectIds: [obj.objectID])
+        context.fetchCache?.set(request, objectIds: [obj.objectID])
         return obj
     }
 }
@@ -82,7 +82,10 @@ extension NSManagedObject {
         let entityName = request.entityName ?? T.entityName
         request.entity = NSEntityDescription.entity(forEntityName: entityName, in: context)!
         do {
-            return try context.fetch(request, using: FetchCache.shared)
+            if let cache = context.fetchCache {
+                return try context.fetch(request, using: cache)
+            }
+            return try context.fetch(request)
         } catch {
             log.error("Could not load \(error), \(error.localizedDescription)")
             return []
@@ -91,7 +94,10 @@ extension NSManagedObject {
     
     static func load<T: NSManagedObject>(_ request: NSFetchRequest<T>, context: NSManagedObjectContext) throws -> [T] {
         request.entity = NSEntityDescription.entity(forEntityName: T.entityName, in: context)!
-        return try context.fetch(request, using: FetchCache.shared)
+        if let cache = context.fetchCache {
+            return try context.fetch(request, using: cache)
+        }
+        return try context.fetch(request)
     }
 }
 
@@ -115,6 +121,10 @@ final class FetchCache: @unchecked Sendable {
             return lhs.request.sortDescriptors == rhs.request.sortDescriptors
                 && lhs.request.entityName == rhs.request.entityName
                 && lhs.request.fetchLimit == rhs.request.fetchLimit
+                && lhs.request.fetchOffset == rhs.request.fetchOffset
+                && lhs.request.includesPendingChanges == rhs.request.includesPendingChanges
+                && lhs.request.returnsObjectsAsFaults == rhs.request.returnsObjectsAsFaults
+                && lhs.request.relationshipKeyPathsForPrefetching == rhs.request.relationshipKeyPathsForPrefetching
         }
 
         func hash(into hasher: inout Hasher) {
@@ -131,10 +141,12 @@ final class FetchCache: @unchecked Sendable {
                 hasher.combine(entityName)
             }
             hasher.combine(request.fetchLimit)
+            hasher.combine(request.fetchOffset)
+            hasher.combine(request.includesPendingChanges)
+            hasher.combine(request.returnsObjectsAsFaults)
+            hasher.combine(request.relationshipKeyPathsForPrefetching)
         }
     }
-
-    fileprivate static let shared = FetchCache()
 
     // Guarded by a lock rather than a concurrent queue: `get` is reached from inside
     // `NSManagedObjectContext.performAndWait`, so the calling thread is already blocked. A `sync` on a
@@ -167,22 +179,33 @@ final class FetchCache: @unchecked Sendable {
         return cache.withLock { $0[wrapper] }
     }
 
-    static func clear() {
-        Self.shared.clear()
-    }
-
-    private func clear() {
+    func clear() {
         cache.withLock { $0.removeAll() }
     }
 }
 
 extension NSManagedObjectContext {
+    private static let fetchCacheKey = "io.getstream.chat.fetchCache"
+
+    var fetchCache: FetchCache? {
+        userInfo[Self.fetchCacheKey] as? FetchCache
+    }
+
+    func setFetchCache(_ cache: FetchCache) {
+        performAndWait {
+            userInfo[Self.fetchCacheKey] = cache
+        }
+    }
+
     func fetch<T>(_ request: NSFetchRequest<T>, using cache: FetchCache) throws -> [T] where T: NSFetchRequestResult {
         func canUseCachedIds(_ objectIds: [NSManagedObjectID]) -> Bool {
             // Ignore cache when inserted (but not yet saved) object id is present
             guard !objectIds.contains(where: { $0.isTemporaryID }) else { return false }
-            // Context has pending inserted or deleted objects of this type (can affect ids returned by the fetch request)
-            guard !insertedObjects.contains(where: { $0 is T }) && !deletedObjects.contains(where: { $0 is T }) else { return false }
+            // Context has pending inserted, updated, or deleted objects of this type (can affect ids returned by the fetch request)
+            guard !insertedObjects.contains(where: { $0 is T })
+                && !deletedObjects.contains(where: { $0 is T })
+                && !updatedObjects.contains(where: { $0 is T })
+            else { return false }
             return true
         }
         
