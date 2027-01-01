@@ -720,6 +720,36 @@ final class DatabaseContainer_Tests: XCTestCase {
         XCTAssertFalse(ClientError.Unknown().isSQLiteCorruption)
     }
 
+    func test_isRecoverableByStoreRecreation() {
+        let recoverableErrors: [NSError] = [
+            NSError(domain: NSSQLiteErrorDomain, code: 11),
+            NSError(domain: NSSQLiteErrorDomain, code: 26),
+            NSError(domain: NSCocoaErrorDomain, code: NSFileReadCorruptFileError),
+            NSError(domain: NSCocoaErrorDomain, code: NSPersistentStoreIncompatibleVersionHashError),
+            NSError(domain: NSCocoaErrorDomain, code: NSMigrationMissingSourceModelError),
+            NSError(domain: NSCocoaErrorDomain, code: NSMigrationError),
+            NSError(
+                domain: NSCocoaErrorDomain,
+                code: NSPersistentStoreOpenError,
+                userInfo: [NSUnderlyingErrorKey: NSError(domain: NSSQLiteErrorDomain, code: 26)]
+            )
+        ]
+        for error in recoverableErrors {
+            XCTAssertTrue(error.isRecoverableByStoreRecreation, "\(error)")
+        }
+
+        let nonRecoverableErrors: [NSError] = [
+            NSError(domain: NSCocoaErrorDomain, code: NSFileReadNoPermissionError),
+            NSError(domain: NSCocoaErrorDomain, code: NSFileWriteNoPermissionError),
+            NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError),
+            NSError(domain: NSSQLiteErrorDomain, code: 13),
+            NSError(domain: NSSQLiteErrorDomain, code: 5)
+        ]
+        for error in nonRecoverableErrors {
+            XCTAssertFalse(error.isRecoverableByStoreRecreation, "\(error)")
+        }
+    }
+
     // MARK: -
     
     private func writeDataForAllEntities(to container: DatabaseContainer) throws {

@@ -381,7 +381,7 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
     private func setupPersistentStore(completion: ((Error?) -> Void)? = nil) {
         loadPersistentStores { _, error in
             if let error = error {
-                guard !self.isAppExtension else {
+                guard !self.isAppExtension, error.isRecoverableByStoreRecreation else {
                     completion?(error)
                     return
                 }
@@ -528,6 +528,35 @@ extension Error {
             return true
         }
         return (error.userInfo[NSUnderlyingErrorKey] as? Error)?.isSQLiteCorruption ?? false
+    }
+
+    var isRecoverableByStoreRecreation: Bool {
+        if isSQLiteCorruption {
+            return true
+        }
+        let error = self as NSError
+        if error.domain == NSCocoaErrorDomain {
+            let recoverableCodes: Set<Int> = [
+                NSFileReadCorruptFileError,
+                NSPersistentStoreInvalidTypeError,
+                NSPersistentStoreTypeMismatchError,
+                NSPersistentStoreIncompatibleSchemaError,
+                NSPersistentStoreIncompatibleVersionHashError,
+                NSMigrationError,
+                NSMigrationConstraintViolationError,
+                NSMigrationCancelledError,
+                NSMigrationMissingSourceModelError,
+                NSMigrationMissingMappingModelError,
+                NSMigrationManagerSourceStoreError,
+                NSMigrationManagerDestinationStoreError,
+                NSEntityMigrationPolicyError,
+                NSInferredMappingModelError
+            ]
+            if recoverableCodes.contains(error.code) {
+                return true
+            }
+        }
+        return (error.userInfo[NSUnderlyingErrorKey] as? Error)?.isRecoverableByStoreRecreation ?? false
     }
 }
 
