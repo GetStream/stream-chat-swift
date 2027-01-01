@@ -540,7 +540,7 @@ class MessageDTO: NSManagedObject {
 
     static func numberOfReads(for messageId: MessageId, context: NSManagedObjectContext) -> Int {
         let request = NSFetchRequest<ChannelReadDTO>(entityName: ChannelReadDTO.entityName)
-        request.predicate = NSPredicate(format: "readMessagesFromCurrentUser.id CONTAINS %@", messageId)
+        request.predicate = NSPredicate(format: "ANY readMessagesFromCurrentUser.id == %@", messageId)
         return (try? context.count(for: request)) ?? 0
     }
 

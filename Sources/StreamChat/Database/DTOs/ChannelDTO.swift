@@ -198,6 +198,7 @@ class ChannelDTO: NSManagedObject {
 
         let new = NSEntityDescription.insertNewObject(into: context, for: request)
         new.cid = cid.rawValue
+        new.id = cid.id
         return new
     }
 }
@@ -542,7 +543,7 @@ extension ChannelDTO {
         ChannelDTO.applyPrefetchingState(to: request)
         request.sortDescriptors = [NSSortDescriptor(keyPath: \ChannelDTO.updatedAt, ascending: false)]
         request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
-            NSPredicate(format: "cid CONTAINS ':!members'"),
+            NSPredicate(format: "id BEGINSWITH '!members'"),
             NSPredicate(format: "members.@count == 2"),
             NSPredicate(format: "ANY members.user.id == %@", participantId)
         ])
