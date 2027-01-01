@@ -1,5 +1,5 @@
 //
-// Copyright © 2026 Stream.io Inc. All rights reserved.
+// Copyright © 2027 Stream.io Inc. All rights reserved.
 //
 
 import CoreData
@@ -456,6 +456,55 @@ final class DatabaseContainer_Tests: XCTestCase {
 
         // Assert `resetEphemeralValues` is not called on DatabaseContainer
         XCTAssertFalse(database.resetEphemeralValues_called)
+    }
+
+    func test_resetEphemeralValues_savesRelationshipResets_whenNoBatchUpdatesMatch() throws {
+        let container = DatabaseContainer_Spy(kind: .inMemory)
+        let cid = ChannelId.unique
+        try container.writeSynchronously { session in
+            let user = try session.saveUser(payload: UserPayload.dummy(userId: .unique, isOnline: false))
+            let channelDTO = try session.saveChannel(
+                payload: .dummy(
+                    channel: .dummy(cid: cid),
+                    watchers: [.dummy(userId: .unique, isOnline: false)]
+                )
+            )
+            channelDTO.currentlyTypingUsers = [user]
+        }
+
+        container.resetEphemeralValues()
+
+        let hasPendingWriterChanges = container.writableContext.performAndWait {
+            container.writableContext.hasChanges
+        }
+        XCTAssertFalse(hasPendingWriterChanges)
+        try container.readSynchronously { session in
+            let channelDTO = try XCTUnwrap(session.channel(cid: cid))
+            XCTAssertTrue(channelDTO.currentlyTypingUsers.isEmpty)
+            XCTAssertTrue(channelDTO.watchers.isEmpty)
+            XCTAssertEqual(0, channelDTO.watcherCount)
+        }
+    }
+
+    func test_resetEphemeralValues_whenMainContextIsBusy_doesNotBlockWriter() throws {
+        let container = DatabaseContainer_Spy(kind: .inMemory)
+        try container.writeSynchronously { session in
+            try session.saveUser(payload: UserPayload.dummy(userId: .unique, isOnline: true))
+        }
+
+        let resetFinished = DispatchSemaphore(value: 0)
+        container.viewContext.performAndWait {
+            XCTAssertTrue(Thread.isMainThread)
+            DispatchQueue.global().async {
+                container.resetEphemeralValues()
+                resetFinished.signal()
+            }
+            XCTAssertEqual(
+                resetFinished.wait(timeout: .now() + waitForTimeout),
+                .success,
+                "resetEphemeralValues blocked waiting for main context"
+            )
+        }
     }
 
     func test_messageEntity_hasFetchIndexesForLocalStates() throws {

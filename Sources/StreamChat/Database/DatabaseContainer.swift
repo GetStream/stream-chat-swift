@@ -1,5 +1,5 @@
 //
-// Copyright © 2026 Stream.io Inc. All rights reserved.
+// Copyright © 2027 Stream.io Inc. All rights reserved.
 //
 
 @preconcurrency import CoreData
@@ -452,21 +452,34 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
     /// - Note: CoreData's transient property feature is not used due to lack of support in predicates.
     /// - Important: Batch updates can't be used for relationships, therefore DTOs need to be loaded.
     func resetEphemeralValues() {
+        nonisolated(unsafe) var updatedObjectIDs = [NSManagedObjectID]()
         writableContext.performAndWait {
             let dtoClasses = managedObjectModel.entities
                 .compactMap(\.name)
                 .compactMap { NSClassFromString($0) }
-            
+
             // Reset relationships
             for dtoClass in dtoClasses {
                 dtoClass.resetEphemeralRelationshipValues?(in: writableContext)
             }
-            
+
+            if writableContext.hasChanges {
+                do {
+                    FetchCache.clear()
+                    try writableContext.save()
+                    FetchCache.clear()
+                } catch {
+                    FetchCache.clear()
+                    log.error("Error resetting ephemeral values: \(error)", subsystems: .database)
+                    handleStoreError(error)
+                    writableContext.reset()
+                }
+            }
+
             // Reset properties without relationships
             let allRequests: [NSBatchUpdateRequest] = dtoClasses
                 .compactMap { $0.resetEphemeralValuesBatchRequests?() }
                 .flatMap { $0 }
-            var updatedObjectIDs = [NSManagedObjectID]()
             allRequests.forEach { request in
                 do {
                     request.resultType = .updatedObjectIDsResultType
@@ -481,19 +494,27 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
             }
             guard !updatedObjectIDs.isEmpty else { return }
             log.debug("Merging \(updatedObjectIDs.count) ephemeral updates to contexts", subsystems: .database)
+            // Main may be waiting for the writer, so the writer must never wait for main.
             NSManagedObjectContext.mergeChanges(
                 fromRemoteContextSave: [NSUpdatedObjectsKey: updatedObjectIDs],
-                into: self.allContext
+                into: [writableContext, backgroundReadOnlyContext]
             )
-            do {
-                FetchCache.clear()
-                try writableContext.save()
-                log.debug("Ephemeral values reset.", subsystems: .database)
-            } catch {
-                FetchCache.clear()
-                log.error("Error resetting ephemeral values: \(error)", subsystems: .database)
-                handleStoreError(error)
-            }
+            FetchCache.clear()
+            log.debug("Ephemeral values reset.", subsystems: .database)
+        }
+
+        guard !updatedObjectIDs.isEmpty else { return }
+        let idsToMerge = updatedObjectIDs
+        let mergeIntoViewContext = { [viewContext] in
+            NSManagedObjectContext.mergeChanges(
+                fromRemoteContextSave: [NSUpdatedObjectsKey: idsToMerge],
+                into: [viewContext]
+            )
+        }
+        if Thread.isMainThread {
+            viewContext.performAndWait(mergeIntoViewContext)
+        } else {
+            viewContext.perform(mergeIntoViewContext)
         }
     }
 }
