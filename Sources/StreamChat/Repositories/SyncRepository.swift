@@ -1,5 +1,5 @@
 //
-// Copyright © 2026 Stream.io Inc. All rights reserved.
+// Copyright © 2027 Stream.io Inc. All rights reserved.
 //
 
 import Foundation
@@ -155,14 +155,14 @@ class SyncRepository: @unchecked Sendable {
     func syncLocalState(completion: @escaping @Sendable () -> Void) {
         cancelRecoveryFlow()
 
-        getUser { [weak self] in
-            guard let currentUser = $0 else {
+        getCurrentUserLastSyncDate { [weak self] lastSyncDate in
+            guard let lastSyncDate else {
                 log.error("Current user must exist", subsystems: .offlineSupport)
                 completion()
                 return
             }
 
-            guard let lastSyncAt = currentUser.lastSynchedEventDate?.bridgeDate else {
+            guard let lastSyncAt = lastSyncDate else {
                 log.info("It's the first session of the current user, skipping recovery flow", subsystems: .offlineSupport)
                 self?.updateLastSyncAt(with: Date(), completion: { _ in
                     completion()
@@ -359,11 +359,13 @@ class SyncRepository: @unchecked Sendable {
         }
     }
 
-    private func getUser(completion: @escaping @Sendable (CurrentUserDTO?) -> Void) {
-        nonisolated(unsafe) var user: CurrentUserDTO?
+    private func getCurrentUserLastSyncDate(completion: @escaping @Sendable (Date??) -> Void) {
         database.backgroundReadOnlyContext.perform {
-            user = self.database.backgroundReadOnlyContext.currentUser
-            completion(user)
+            guard let user = self.database.backgroundReadOnlyContext.currentUser else {
+                completion(nil)
+                return
+            }
+            completion(.some(user.lastSynchedEventDate?.bridgeDate))
         }
     }
 
