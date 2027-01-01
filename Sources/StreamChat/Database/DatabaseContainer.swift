@@ -584,19 +584,21 @@ extension NSManagedObjectContext {
                 queue: nil
             ) { [weak self] notification in
                 guard let self else { return }
-                nonisolated(unsafe) let unsafeNotification = notification
-                self.performAndWait {
-                    self.mergeChanges(fromContextDidSave: unsafeNotification)
-                    // Keep the state clean after merging changes
-                    guard self.hasChanges else { return }
-                    self.perform {
-                        do {
-                            try self.save()
-                        } catch {
-                            log.debug("Failed to save merged changes", subsystems: .database)
-                        }
-                    }
+                var changes = [AnyHashable: Any]()
+                if let inserted = notification.userInfo?[NSInsertedObjectsKey] as? Set<NSManagedObject>, !inserted.isEmpty {
+                    changes[NSInsertedObjectsKey] = inserted.map(\.objectID)
                 }
+                if let updated = notification.userInfo?[NSUpdatedObjectsKey] as? Set<NSManagedObject>, !updated.isEmpty {
+                    changes[NSUpdatedObjectsKey] = updated.map(\.objectID)
+                }
+                if let deleted = notification.userInfo?[NSDeletedObjectsKey] as? Set<NSManagedObject>, !deleted.isEmpty {
+                    changes[NSDeletedObjectsKey] = deleted.map(\.objectID)
+                }
+                guard !changes.isEmpty else { return }
+                NSManagedObjectContext.mergeChanges(
+                    fromRemoteContextSave: changes,
+                    into: [self]
+                )
             }
     }
 }
