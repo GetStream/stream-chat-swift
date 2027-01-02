@@ -555,9 +555,27 @@ extension Error {
         return (error.userInfo[NSUnderlyingErrorKey] as? Error)?.isSQLiteCorruption ?? false
     }
 
+    private var isCausedByStoreEnvironment: Bool {
+        let error = self as NSError
+        let sqliteCode = error.domain == NSSQLiteErrorDomain ? error.code : error.userInfo[NSSQLiteErrorDomain] as? Int
+        // SQLITE_PERM, BUSY, LOCKED, NOMEM, READONLY, IOERR, FULL, CANTOPEN and AUTH.
+        if let sqliteCode, [3, 5, 6, 7, 8, 10, 13, 14, 23].contains(sqliteCode & 0xff) {
+            return true
+        }
+        let cocoaCodes = [NSFileReadNoPermissionError, NSFileWriteNoPermissionError, NSFileWriteOutOfSpaceError]
+        if error.domain == NSCocoaErrorDomain, cocoaCodes.contains(error.code) {
+            return true
+        }
+        return (error.userInfo[NSUnderlyingErrorKey] as? Error)?.isCausedByStoreEnvironment ?? false
+    }
+
     var isRecoverableByStoreRecreation: Bool {
         if isSQLiteCorruption {
             return true
+        }
+        // Core Data wraps these in a migration error, but the store itself is intact.
+        if isCausedByStoreEnvironment {
+            return false
         }
         let error = self as NSError
         if error.domain == NSCocoaErrorDomain {

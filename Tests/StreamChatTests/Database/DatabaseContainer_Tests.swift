@@ -773,7 +773,19 @@ final class DatabaseContainer_Tests: XCTestCase {
             NSError(domain: NSCocoaErrorDomain, code: NSFileWriteNoPermissionError),
             NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError),
             NSError(domain: NSSQLiteErrorDomain, code: 13),
-            NSError(domain: NSSQLiteErrorDomain, code: 5)
+            NSError(domain: NSSQLiteErrorDomain, code: 5),
+            NSError(domain: NSCocoaErrorDomain, code: NSMigrationError, userInfo: [NSSQLiteErrorDomain: 13]),
+            NSError(
+                domain: NSCocoaErrorDomain,
+                code: NSMigrationError,
+                userInfo: [
+                    NSUnderlyingErrorKey: NSError(
+                        domain: NSCocoaErrorDomain,
+                        code: NSMigrationError,
+                        userInfo: [NSSQLiteErrorDomain: 13]
+                    )
+                ]
+            )
         ]
         for error in nonRecoverableErrors {
             XCTAssertFalse(error.isRecoverableByStoreRecreation, "\(error)")
