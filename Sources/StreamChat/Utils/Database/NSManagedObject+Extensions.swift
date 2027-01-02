@@ -184,6 +184,25 @@ final class FetchCache: @unchecked Sendable {
     }
 }
 
+private extension NSPredicate {
+    func isIdentifierLookup(entityName: String?) -> Bool {
+        guard let predicate = self as? NSComparisonPredicate,
+              predicate.predicateOperatorType == .equalTo,
+              predicate.leftExpression.expressionType == .keyPath,
+              predicate.rightExpression.expressionType == .constantValue
+        else { return false }
+        switch predicate.leftExpression.keyPath {
+        case idKey:
+            // The id of a channel is optional and is not its identifier.
+            return entityName != ChannelDTO.entityName
+        case #keyPath(ChannelDTO.cid):
+            return entityName == ChannelDTO.entityName
+        default:
+            return false
+        }
+    }
+}
+
 extension NSManagedObjectContext {
     private static let fetchCacheKey = "io.getstream.chat.fetchCache"
 
@@ -201,12 +220,11 @@ extension NSManagedObjectContext {
         func canUseCachedIds(_ objectIds: [NSManagedObjectID]) -> Bool {
             // Ignore cache when inserted (but not yet saved) object id is present
             guard !objectIds.contains(where: { $0.isTemporaryID }) else { return false }
-            // Context has pending inserted, updated, or deleted objects of this type (can affect ids returned by the fetch request)
-            guard !insertedObjects.contains(where: { $0 is T })
-                && !deletedObjects.contains(where: { $0 is T })
-                && !updatedObjects.contains(where: { $0 is T })
-            else { return false }
-            return true
+            // Context has pending inserted or deleted objects of this type (can affect ids returned by the fetch request)
+            guard !insertedObjects.contains(where: { $0 is T }) && !deletedObjects.contains(where: { $0 is T }) else { return false }
+            // Pending updates can't change which object an immutable identifier matches
+            return request.predicate?.isIdentifierLookup(entityName: request.entityName) == true
+                || !updatedObjects.contains(where: { $0 is T })
         }
         
         if let objectIds = cache.get(request), canUseCachedIds(objectIds) {

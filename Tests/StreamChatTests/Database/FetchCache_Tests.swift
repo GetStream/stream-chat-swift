@@ -146,6 +146,27 @@ final class FetchCache_Tests: XCTestCase {
         }
     }
     
+    func test_fetchCache_usesCacheForIdentifierLookup_whenMatchingEntityHasPendingUpdate() throws {
+        let container = DatabaseContainer_Spy(kind: .inMemory)
+        let userId = UserId.unique
+        let otherUserId = UserId.unique
+        try container.createUser(id: userId)
+        try container.createUser(id: otherUserId)
+
+        try container.writeSynchronously { session in
+            let context = try XCTUnwrap(session as? NSManagedObjectContext)
+            let user = try XCTUnwrap(session.user(id: userId))
+            let otherUser = try XCTUnwrap(session.user(id: otherUserId))
+            let request = UserDTO.fetchRequest(id: userId)
+            user.isOnline.toggle()
+
+            // A cached result that differs from the stored one shows which of the two is returned.
+            container.fetchCache.set(request, objectIds: [otherUser.objectID])
+
+            XCTAssertEqual(UserDTO.load(by: request, context: context).map(\.id), [otherUserId])
+        }
+    }
+
     // MARK: - Test Data
 
     private var tenIds: [TestId] {
