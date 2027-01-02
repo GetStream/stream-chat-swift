@@ -72,6 +72,9 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
         return storeURL.appendingPathExtension("corrupt")
     }
 
+    // Set when the on-disk store could not be loaded and was left untouched, so its data is still on the disk.
+    private var skippedStoreMarkerURL: URL?
+
     private var isMarkedCorrupted: Bool {
         corruptionMarkerURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
     }
@@ -122,6 +125,7 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
         let persistentStoreCreatedCompletion: (Error?) -> Void = { [weak self] error in
             if let error = error {
                 log.error("Failed to initialize the local storage with error: \(error). Falling back to the in-memory option.")
+                self?.skippedStoreMarkerURL = self?.corruptionMarkerURL
                 self?.setUpPersistentStoreDescription(with: .inMemory)
                 self?.recreatePersistentStore { error in
                     if let error = error {
@@ -299,6 +303,11 @@ class DatabaseContainer: NSPersistentContainer, @unchecked Sendable {
 
     /// Removes all data from the local storage.
     func removeAllData(completion: (@Sendable (Error?) -> Void)? = nil) {
+        // The skipped store can't be cleared now, so the next launch recreates it instead of loading the removed data.
+        if !isAppExtension, let skippedStoreMarkerURL,
+           !FileManager.default.createFile(atPath: skippedStoreMarkerURL.path, contents: nil) {
+            log.error("Failed to mark the skipped store for removal", subsystems: .database)
+        }
         let entityNames = managedObjectModel.entities.compactMap(\.name)
         writableContext.perform { [weak self] in
             let requests = entityNames

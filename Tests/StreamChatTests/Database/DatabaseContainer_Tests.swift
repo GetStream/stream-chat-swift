@@ -660,6 +660,36 @@ final class DatabaseContainer_Tests: XCTestCase {
         XCTAssertNoThrow(try nextContainer.createUser(extraData: DatabaseContainer.largeExtraData))
     }
 
+    func test_removingAllData_whenStoreWasSkipped_thenNextContainerRecreatesStore() throws {
+        let dbURL = URL.newTemporaryFileURL()
+        let userId = UserId.unique
+        try DatabaseContainer(kind: .onDisk(databaseFileURL: dbURL)).createUser(id: userId)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: dbURL.path)
+        let fallback = DatabaseContainer(kind: .onDisk(databaseFileURL: dbURL))
+        XCTAssertEqual(fallback.persistentStoreDescriptions.first?.url, URL(fileURLWithPath: "/dev/null"))
+
+        let error: Error? = try waitFor { fallback.removeAllData(completion: $0) }
+
+        XCTAssertNil(error)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: dbURL.path)
+        let nextContainer = DatabaseContainer(kind: .onDisk(databaseFileURL: dbURL))
+        XCTAssertEqual(nextContainer.persistentStoreDescriptions.first?.url, dbURL)
+        XCTAssertNil(try nextContainer.readSynchronously { $0.user(id: userId)?.id })
+    }
+
+    func test_skippedStore_whenDataIsNotRemoved_thenNextContainerLoadsStore() throws {
+        let dbURL = URL.newTemporaryFileURL()
+        let userId = UserId.unique
+        try DatabaseContainer(kind: .onDisk(databaseFileURL: dbURL)).createUser(id: userId)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: dbURL.path)
+        _ = DatabaseContainer(kind: .onDisk(databaseFileURL: dbURL))
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: dbURL.path)
+
+        let nextContainer = DatabaseContainer(kind: .onDisk(databaseFileURL: dbURL))
+
+        XCTAssertEqual(try nextContainer.readSynchronously { $0.user(id: userId)?.id }, userId)
+    }
+
     func test_resetEphemeralValues_whenBatchUpdateFailsInCorruptStore_thenStoreIsMarkedAsCorrupt() throws {
         let dbURL = URL.newTemporaryFileURL()
         try DatabaseContainer.createCorruptStore(at: dbURL) { try $0.createUser(extraData: DatabaseContainer.largeExtraData) }
